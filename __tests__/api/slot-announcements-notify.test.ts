@@ -17,6 +17,7 @@ const m = vi.hoisted(() => ({
   notifySlotOffer: vi.fn(),
   quiet: vi.fn(),
   isDemo: vi.fn(),
+  limit: vi.fn(),
 }));
 
 vi.mock("@/lib/salon-context", () => ({ requireSalonStaff: m.requireSalonStaff }));
@@ -32,9 +33,11 @@ vi.mock("@/lib/slot-notifications/send", async (importOriginal) => ({
   notifySlotOffer: m.notifySlotOffer,
 }));
 vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
+vi.mock("@/lib/rate-limit", () => ({ createRateLimit: () => ({ checkAsync: m.limit }) }));
 
 import {
   DEMO_SALON_NOTIFY_MESSAGE,
+  NOTIFY_RATE_LIMIT_MESSAGE,
   POST,
   QUIET_HOURS_MESSAGE,
   SLOT_PASSED_MESSAGE,
@@ -47,7 +50,7 @@ const SERVICE = "11111111-1111-4111-8111-111111111111";
 const EMP = "22222222-2222-4222-8222-222222222222";
 const OTHER_EMP = "33333333-3333-4333-8333-333333333333";
 const SALON_ROW = { id: SALON, name: "Studio", slug: "studio" };
-const RESULT = { candidates: 3, sent: 1, skippedNoConsent: 1, skippedLimit: 1, failed: 0 };
+const RESULT = { candidates: 3, sent: 1, skippedNoConsent: 1, skippedLimit: 1, failed: 0, skippedQuietHours: 0 };
 
 function call(body: unknown) {
   return POST(
@@ -75,6 +78,7 @@ beforeEach(() => {
   m.requireWritableSalon.mockResolvedValue(null);
   m.quiet.mockReturnValue(false);
   m.isDemo.mockReturnValue(false);
+  m.limit.mockResolvedValue({ success: true, remaining: 9, reset: 3_600_000 });
   m.loadFreeSlots.mockResolvedValue({
     found: true,
     salon: SALON_ROW,
@@ -179,6 +183,37 @@ describe("termin (404/409)", () => {
     expect(res.status).toBe(409);
     expect((await res.json()).error).toBe(SLOT_TAKEN_MESSAGE);
     expect(m.notifySlotOffer).not.toHaveBeenCalled();
+  });
+});
+
+describe("limit wysyłek salonu (429)", () => {
+  it("limit wyczerpany → 429 z Retry-After, bez odczytu terminów i wysyłki", async () => {
+    m.limit.mockResolvedValue({ success: false, remaining: 0, reset: 1_234_000 });
+    const res = await call(SLOT);
+    expect(res.status).toBe(429);
+    expect(res.headers.get("retry-after")).toBe("1234");
+    expect((await res.json()).error).toBe(NOTIFY_RATE_LIMIT_MESSAGE);
+    expect(m.loadFreeSlots).not.toHaveBeenCalled();
+    expect(m.notifySlotOffer).not.toHaveBeenCalled();
+  });
+
+  it("klucz limitu: salon z sesji (nie IP ani treść żądania)", async () => {
+    await call(SLOT);
+    expect(m.limit).toHaveBeenCalledWith(SALON);
+  });
+
+  it.each([
+    ["zła treść", { ...SLOT, date: "2026-13-01" }],
+    ["termin minął", { ...SLOT, time: "09:00" }],
+  ])("%s → odmowa przed limitem (nie zużywa wysyłki)", async (_label, body) => {
+    await call(body);
+    expect(m.limit).not.toHaveBeenCalled();
+  });
+
+  it("godziny ciszy → 409 przed limitem", async () => {
+    m.quiet.mockReturnValue(true);
+    expect((await call(SLOT)).status).toBe(409);
+    expect(m.limit).not.toHaveBeenCalled();
   });
 });
 

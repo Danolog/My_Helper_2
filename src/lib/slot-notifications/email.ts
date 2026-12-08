@@ -24,7 +24,7 @@ export interface SlotOfferEmailInput {
   serviceName: string | null;
   /** Pełny link rezerwacji z `?zrodlo=okienko` (`slotAnnouncementUrl`). */
   bookingUrl: string;
-  /** Pełny link `/wypisz/<token>` zgody, na podstawie której idzie wiadomość. */
+  /** Pełny link `/wypisz#<token>` zgody, na podstawie której idzie wiadomość. */
   unsubscribeUrl: string;
 }
 

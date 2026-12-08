@@ -293,7 +293,7 @@ export async function isConsentActive(
 /** Zgoda, na podstawie której wolno wysłać jedną wiadomość (wynik `findSendableConsent`). */
 export type SendableConsent = {
   consentId: string;
-  /** Token linku `/wypisz/<token>` tej zgody: wiadomość musi go mieć. */
+  /** Token linku `/wypisz#<token>` tej zgody: wiadomość musi go mieć. */
   unsubscribeToken: string;
   /** Kontakt z karty (numer albo adres), na który idzie wiadomość: zgodny ze skrótem zgody. */
   contact: string;
@@ -454,7 +454,7 @@ async function salonNameInTx(tx: DbTx, salonId: string): Promise<string> {
 }
 
 /**
- * Strona `/wypisz/<token>` (GET): sam odczyt, bez zapisu. Podgląd linku
+ * Strona `/wypisz#<token>` (GET): sam odczyt, bez zapisu. Podgląd linku
  * w komunikatorze, skaner poczty ani prefetch niczego nie wycofują. Zgoda już
  * wycofana daje od razu stan po wypisaniu. Bez danych klienta.
  */

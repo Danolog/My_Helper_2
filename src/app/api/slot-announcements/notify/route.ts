@@ -4,6 +4,7 @@ import { isValidUuid } from "@/lib/api-validation";
 import { demoSalonRefusal, isDemoSalon } from "@/lib/demo-salon";
 import { isSlotNotificationsOn } from "@/lib/features";
 import { logger } from "@/lib/logger";
+import { createRateLimit } from "@/lib/rate-limit";
 import { isValidDayKey } from "@/lib/salon-clock";
 import { requireSalonStaff } from "@/lib/salon-context";
 import { requireWritableSalon } from "@/lib/salon-write-access";
@@ -20,6 +21,17 @@ export const DEMO_SALON_NOTIFY_MESSAGE = "Salon demonstracyjny nie wysyła wiado
 export const QUIET_HOURS_MESSAGE = "Wiadomości o wolnych terminach wychodzą tylko między 8:00 a 21:00.";
 export const SLOT_PASSED_MESSAGE = "Ten termin już minął.";
 export const SLOT_TAKEN_MESSAGE = "Ten termin nie jest już wolny. Wybierz inny.";
+export const NOTIFY_RATE_LIMIT_MESSAGE = "Za dużo wysyłek w krótkim czasie. Spróbuj ponownie później.";
+
+/**
+ * Limit wysyłek na salon: 10 na godzinę. Liczbę
+ * wiadomości do jednej klientki ogranicza baza (1 na dobę, 2 w tygodniu);
+ * ten limit chroni bazę przed powtórnymi kliknięciami (do 200 transakcji
+ * i odczyt wolnych terminów na każde). Klucz z salonu z sesji, nie z IP:
+ * limit dotyczy salonu, niezależnie od liczby urządzeń personelu. Przy
+ * kanale SMS (każda wiadomość kosztuje salon) limit jest warunkiem scalenia.
+ */
+export const notifyRateLimit = createRateLimit({ interval: 3_600_000, limit: 10, prefix: "slot-notify" });
 
 const optionalUuid = z
   .string()
@@ -55,7 +67,8 @@ function fail(status: number, error: string) {
  * 401; rola bez uprawnień 403; konto bez salonu 404; salon demo 409;
  * salon tylko do odczytu — odpowiedź bramki; zła treść 400; termin spoza
  * najbliższych dni ogłoszenia 400; usługa spoza salonu 404; termin minął,
- * zajęty albo godziny ciszy (21:00–8:00) 409; brak adresu aplikacji 503.
+ * zajęty albo godziny ciszy (21:00–8:00) 409; limit wysyłek salonu 429
+ * z `Retry-After`; brak adresu aplikacji 503.
  * Odpowiedź: same liczby (ile kart, ile wysłano, ile pominięto i dlaczego).
  */
 export async function POST(request: Request) {
@@ -93,6 +106,16 @@ export async function POST(request: Request) {
   if (!days.includes(slot.date)) return fail(400, "Termin spoza najbliższych dni");
   if (hasSlotRequestPassed(slot, now)) return fail(409, SLOT_PASSED_MESSAGE);
   if (isWaitingListSmsQuietTime(now)) return fail(409, QUIET_HOURS_MESSAGE);
+
+  // Limit po sprawdzeniu treści i terminu: literówka ani termin, który minął, nie zużywają
+  // wysyłki; liczy się każde żądanie, które dotknie bazy.
+  const limit = await notifyRateLimit.checkAsync(salonId);
+  if (!limit.success) {
+    return NextResponse.json(
+      { success: false, error: NOTIFY_RATE_LIMIT_MESSAGE },
+      { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil(limit.reset / 1000))) } }
+    );
+  }
 
   try {
     const free = await loadFreeSlots(salonId, { days: [slot.date], serviceId: slot.serviceId, now });

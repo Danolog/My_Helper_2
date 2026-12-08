@@ -24,13 +24,16 @@ export function photoConsentUrl(token: string): string | null {
 }
 
 /**
- * Link wypisania (`/wypisz/<token>`) albo null. Działa jednym kliknięciem bez
- * logowania: strona pyta tylko o potwierdzenie i wycofuje zgodę tego wiersza.
+ * Link wypisania (`/wypisz#<token>`) albo null. Działa bez logowania: strona pyta
+ * tylko o potwierdzenie i wycofuje zgodę tego wiersza. Token we FRAGMENCIE adresu,
+ * jak przy linku zdjęcia: przeglądarka go nie wysyła, więc nie trafia do logu żądań
+ * platformy. Stare linki `/wypisz/<token>` z wiadomości
+ * wysłanych wcześniej przekierowują na tę postać (`src/app/wypisz/[token]/route.ts`).
  */
 export function consentUnsubscribeUrl(token: string): string | null {
   if (!CONSENT_UNSUBSCRIBE_TOKEN_PATTERN.test(token)) return null;
   const origin = linkOrigin();
-  return origin ? `${origin}/wypisz/${token}` : null;
+  return origin ? `${origin}/wypisz#${token}` : null;
 }
 
 /** Link potwierdzenia zgody (`/potwierdz/<token>`) albo null, gdy adresu nie da się użyć w SMS-ie. */

@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
   sendEmail: vi.fn(),
   modules: vi.fn(),
   logInfo: vi.fn(),
+  quiet: vi.fn(),
 }));
 
 vi.mock("@/lib/server/repository", async () => {
@@ -39,6 +40,7 @@ vi.mock("@/lib/email", async (importOriginal) => ({
   sendEmail: h.sendEmail,
 }));
 vi.mock("@/lib/server/modules", () => ({ getSalonModules: h.modules }));
+vi.mock("@/lib/waiting-list", () => ({ isWaitingListSmsQuietTime: h.quiet }));
 vi.mock("@/lib/logger", () => ({ logger: { info: h.logInfo, warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 
 import { SLOT_OFFER_EMAIL_TEMPLATE_VERSION } from "@/lib/slot-notifications/constants";
@@ -76,6 +78,7 @@ beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.test");
   h.modules.mockResolvedValue({ waitingList: true, favoriteSalons: false });
   h.sendEmail.mockResolvedValue({ success: true, notificationId: "n1" });
+  h.quiet.mockReturnValue(false);
 });
 
 afterEach(() => {
@@ -115,7 +118,7 @@ describe("notifySlotOffer", () => {
 
     const result = await notifySlotOffer(INPUT);
 
-    expect(result).toEqual({ candidates: 2, sent: 2, skippedNoConsent: 0, skippedLimit: 0, failed: 0 });
+    expect(result).toEqual({ candidates: 2, sent: 2, skippedNoConsent: 0, skippedLimit: 0, failed: 0, skippedQuietHours: 0 });
     expect(h.findSendable).toHaveBeenCalledWith(expect.anything(), SALON, C1, "okienka", "email");
     const inserts = h.captured.filter((c) => INSERT.test(c.sql));
     expect(inserts).toHaveLength(2);
@@ -132,8 +135,10 @@ describe("notifySlotOffer", () => {
     expect(msg.subject).toContain("Studio Ola & Jan");
     expect(msg.text).toContain("https://app.example.test/s/studio-ola?termin=2026-12-05T14%3A00");
     expect(msg.text).toContain("zrodlo=okienko");
-    expect(msg.text).toContain(`https://app.example.test/wypisz/${TOKEN}`);
-    expect(msg.html).toContain(`/wypisz/${TOKEN}`);
+    // Token wypisania we fragmencie adresu, nie w ścieżce.
+    expect(msg.text).toContain(`https://app.example.test/wypisz#${TOKEN}`);
+    expect(msg.html).toContain(`/wypisz#${TOKEN}`);
+    expect(msg.text).not.toContain(`/wypisz/${TOKEN}`);
   });
 
   it("bez zgody (albo adres zmieniony po zgodzie) → pominięta, bez śladu i bez e-maila", async () => {
@@ -167,7 +172,14 @@ describe("notifySlotOffer", () => {
   });
 
   it("zero kart → zero wiadomości", async () => {
-    expect(await notifySlotOffer(INPUT)).toEqual({ candidates: 0, sent: 0, skippedNoConsent: 0, skippedLimit: 0, failed: 0 });
+    expect(await notifySlotOffer(INPUT)).toEqual({
+      candidates: 0,
+      sent: 0,
+      skippedNoConsent: 0,
+      skippedLimit: 0,
+      failed: 0,
+      skippedQuietHours: 0,
+    });
     expect(h.sendEmail).not.toHaveBeenCalled();
   });
 
@@ -187,5 +199,43 @@ describe("notifySlotOffer", () => {
     expect(logged).not.toContain("a@example.test");
     expect(logged).not.toContain(TOKEN);
     expect(logged).not.toContain(C1);
+  });
+
+  describe("cisza 21:00–8:00 w trakcie wysyłki", () => {
+    it("cisza po pierwszej wiadomości → reszta kart bez śladu i bez e-maila, policzona jako wstrzymana", async () => {
+      h.rows.push([CANDIDATES, [[C1], [C2]]], [WEEK_COUNT, [[0]]], [INSERT, [["s1"]]]);
+      h.findSendable.mockResolvedValueOnce(consent("k1", "a@example.test"));
+      h.quiet.mockReturnValueOnce(false).mockReturnValue(true);
+
+      const result = await notifySlotOffer(INPUT);
+
+      expect(result).toMatchObject({ candidates: 2, sent: 1, skippedQuietHours: 1 });
+      expect(h.sendEmail).toHaveBeenCalledTimes(1);
+      expect(h.captured.filter((c) => INSERT.test(c.sql))).toHaveLength(1);
+      expect(h.findSendable).toHaveBeenCalledTimes(1);
+    });
+
+    it("cisza sprawdzana zegarem przed KAŻDĄ kartą, nie chwilą startu", async () => {
+      h.rows.push([CANDIDATES, [[C1], [C2]]], [WEEK_COUNT, [[0]]], [INSERT, [["s1"]]], [WEEK_COUNT, [[0]]], [INSERT, [["s2"]]]);
+      h.findSendable.mockResolvedValueOnce(consent("k1", "a@example.test")).mockResolvedValueOnce(consent("k2", "b@example.test"));
+      const ticks = [new Date("2026-12-05T19:59:00Z"), new Date("2026-12-05T19:59:30Z")];
+      const clock = vi.fn(() => ticks.shift()!);
+
+      await notifySlotOffer({ ...INPUT, clock });
+
+      expect(clock).toHaveBeenCalledTimes(2);
+      expect(h.quiet.mock.calls.map(([d]) => (d as Date).toISOString())).toEqual([
+        "2026-12-05T19:59:00.000Z",
+        "2026-12-05T19:59:30.000Z",
+      ]);
+    });
+
+    it("cisza od razu (wyścig z bramką trasy) → zero śladów i e-maili", async () => {
+      h.rows.push([CANDIDATES, [[C1], [C2]]]);
+      h.quiet.mockReturnValue(true);
+      expect(await notifySlotOffer(INPUT)).toMatchObject({ candidates: 2, sent: 0, skippedQuietHours: 2 });
+      expect(h.captured.some((c) => INSERT.test(c.sql) || WEEK_COUNT.test(c.sql))).toBe(false);
+      expect(h.sendEmail).not.toHaveBeenCalled();
+    });
   });
 });

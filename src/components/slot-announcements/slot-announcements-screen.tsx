@@ -62,6 +62,8 @@ export interface SlotNotifyResult {
   skippedNoConsent: number;
   skippedLimit: number;
   failed: number;
+  /** Nieobsłużone, bo w trakcie wysyłki zaczęła się cisza 21:00–8:00. */
+  skippedQuietHours: number;
 }
 
 /** Kto dostanie wiadomość — wyjaśnienie pod przyciskiem. */
@@ -75,6 +77,7 @@ export function slotNotifyResultText(result: SlotNotifyResult): string {
   if (result.skippedNoConsent > 0) parts.push(`bez zgody: ${result.skippedNoConsent}`);
   if (result.skippedLimit > 0) parts.push(`limit wiadomości wykorzystany: ${result.skippedLimit}`);
   if (result.failed > 0) parts.push(`nie doszło: ${result.failed}`);
+  if (result.skippedQuietHours > 0) parts.push(`wstrzymane o 21:00: ${result.skippedQuietHours}`);
   return `${parts.join(", ")}.`;
 }
 

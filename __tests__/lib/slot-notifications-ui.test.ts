@@ -36,17 +36,23 @@ describe("isSlotNotificationsOn", () => {
 
 describe("slotNotifyResultText", () => {
   it("nikt nie czeka", () => {
-    expect(slotNotifyResultText({ candidates: 0, sent: 0, skippedNoConsent: 0, skippedLimit: 0, failed: 0 })).toBe(
+    expect(slotNotifyResultText({ candidates: 0, sent: 0, skippedNoConsent: 0, skippedLimit: 0, failed: 0, skippedQuietHours: 0 })).toBe(
       "Nikt nie czeka na ten termin — nie wysłano wiadomości."
     );
   });
 
   it("same niezerowe pozycje", () => {
-    expect(slotNotifyResultText({ candidates: 5, sent: 2, skippedNoConsent: 2, skippedLimit: 1, failed: 0 })).toBe(
+    expect(slotNotifyResultText({ candidates: 5, sent: 2, skippedNoConsent: 2, skippedLimit: 1, failed: 0, skippedQuietHours: 0 })).toBe(
       "Wysłano: 2, bez zgody: 2, limit wiadomości wykorzystany: 1."
     );
-    expect(slotNotifyResultText({ candidates: 1, sent: 0, skippedNoConsent: 0, skippedLimit: 0, failed: 1 })).toBe(
+    expect(slotNotifyResultText({ candidates: 1, sent: 0, skippedNoConsent: 0, skippedLimit: 0, failed: 1, skippedQuietHours: 0 })).toBe(
       "Wysłano: 0, nie doszło: 1."
+    );
+  });
+
+  it("wysyłka przerwana przez ciszę 21:00 → liczba wstrzymanych", () => {
+    expect(slotNotifyResultText({ candidates: 4, sent: 1, skippedNoConsent: 0, skippedLimit: 0, failed: 0, skippedQuietHours: 3 })).toBe(
+      "Wysłano: 1, wstrzymane o 21:00: 3."
     );
   });
 });
