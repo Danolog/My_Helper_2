@@ -107,7 +107,8 @@
     },
     "EMAIL_FROM": {
       "class": "var",
-      "required": false
+      "required": true,
+      "note": "Nadawca e-maili aplikacji (lib/email), np. „MyHelper <powiadomienia@domena>”; domena zweryfikowana u dostawcy (Resend). Wymagana: bez niej wdrożenie zatrzymuje się przed gcloud run deploy, a aplikacja na produkcji odpowiada na wysyłkę błędem email_not_configured zamiast udawać „wysłano”."
     },
     "GCS_BUCKET": {
       "class": "var",
@@ -225,7 +226,8 @@
     "RESEND_API_KEY": {
       "class": "secret",
       "secretName": "resend-api-key",
-      "required": false
+      "required": true,
+      "note": "Klucz dostawcy e-maili (Resend, lib/email). Wymagany: sekret bez włączonej wersji zatrzymuje wdrożenie przed gcloud run deploy. Bez klucza na produkcji (NODE_ENV=production na hostingu) wysyłka kończy się błędem email_not_configured; symulacja (sam log) działa tylko lokalnie, w testach i w CI."
     },
     "SMS_BALANCE_ALERT_THRESHOLD": {
       "class": "var",

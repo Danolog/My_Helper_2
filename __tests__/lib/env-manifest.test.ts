@@ -136,6 +136,13 @@ describe("G-C4: env-manifest.json", () => {
     expect(VARS.GCS_BUCKET).toEqual({ class: "var", required: true });
   });
 
+  it("poczta: RESEND_API_KEY (sekret) i EMAIL_FROM (var) wymagane przy wdrożeniu — produkcja nie udaje wysyłki", () => {
+    expect(VARS.RESEND_API_KEY?.class).toBe("secret");
+    expect(VARS.RESEND_API_KEY?.required).toBe(true);
+    expect(VARS.EMAIL_FROM?.class).toBe("var");
+    expect(VARS.EMAIL_FROM?.required).toBe(true);
+  });
+
   it("GCS_VISIT_PHOTOS_BUCKET: zwykła zmienna (var), opcjonalna — prywatny zapis bez niej odmawia (lib/storage-private)", () => {
     expect(VARS.GCS_VISIT_PHOTOS_BUCKET?.class).toBe("var");
     expect(VARS.GCS_VISIT_PHOTOS_BUCKET?.required).toBe(false);

@@ -45,6 +45,8 @@ import {
   sendVerificationEmail,
   sendPasswordResetEmail,
   isEmailConfigured,
+  missingProductionEmailConfig,
+  EMAIL_NOT_CONFIGURED_ERROR,
   renderEmailButton,
   renderEmailLayout,
 } from "@/lib/email";
@@ -427,5 +429,149 @@ describe("komunikaty błędów wysyłki poczty bez treści dostawcy", () => {
     );
     expect(loggedText()).not.toContain("ola.nowak");
     expect(loggedText()).not.toContain("fetch failed");
+  });
+});
+
+describe("sendEmail — produkcja bez klucza albo nadawcy", () => {
+  const baseMsg = {
+    to: "klient@example.com",
+    subject: "Testowy temat",
+    html: "<p>Treść</p>",
+    salonId: null,
+  };
+
+  function stubCloudRunProduction(): void {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("K_SERVICE", "myhelper");
+    vi.stubEnv("VERCEL", "");
+  }
+
+  it.each([
+    ["bez klucza", "", "MyHelper <powiadomienia@example.test>", ["RESEND_API_KEY"]],
+    ["bez nadawcy", "re_test_key", "", ["EMAIL_FROM"]],
+    ["nadawca z samych spacji", "re_test_key", "   ", ["EMAIL_FROM"]],
+    ["bez klucza i nadawcy", "", "", ["RESEND_API_KEY", "EMAIL_FROM"]],
+  ])("Cloud Run, %s → błąd email_not_configured, bez fetch, log bez adresu", async (_l, key, from, missing) => {
+    stubCloudRunProduction();
+    vi.stubEnv("RESEND_API_KEY", key);
+    vi.stubEnv("EMAIL_FROM", from);
+
+    const result = await sendEmail(baseMsg);
+
+    expect(result).toEqual({ success: false, error: EMAIL_NOT_CONFIGURED_ERROR });
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining("not configured"), {
+      reason: EMAIL_NOT_CONFIGURED_ERROR,
+      missing,
+      salonId: null,
+    });
+    const logged = JSON.stringify(vi.mocked(logger.warn).mock.calls) + JSON.stringify(vi.mocked(logger.info).mock.calls);
+    expect(logged).not.toContain("klient");
+    expect(logged).not.toContain("re_test_key");
+  });
+
+  it("Vercel produkcyjny bez klucza → błąd, nie symulacja", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("K_SERVICE", "");
+    vi.stubEnv("RESEND_API_KEY", "");
+    vi.stubEnv("EMAIL_FROM", "MyHelper <powiadomienia@example.test>");
+
+    const result = await sendEmail(baseMsg);
+
+    expect(result.success).toBe(false);
+    expect(result.error).toBe(EMAIL_NOT_CONFIGURED_ERROR);
+  });
+
+  it("produkcja z salonem: wpis failed w notifications, nie sent", async () => {
+    stubCloudRunProduction();
+    vi.stubEnv("RESEND_API_KEY", "");
+    vi.stubEnv("EMAIL_FROM", "");
+
+    const result = await sendEmail({ ...baseMsg, salonId: "salon-1" });
+
+    expect(result.success).toBe(false);
+    expect(mockDbValues).toHaveBeenCalledWith(expect.objectContaining({ status: "failed", type: "email" }));
+    expect(mockDbValues).not.toHaveBeenCalledWith(expect.objectContaining({ status: "sent" }));
+  });
+
+  it("reset hasła na produkcji bez klucza → wynik błędu (nie „wysłano”)", async () => {
+    stubCloudRunProduction();
+    vi.stubEnv("RESEND_API_KEY", "");
+    vi.stubEnv("EMAIL_FROM", "MyHelper <powiadomienia@example.test>");
+
+    const result = await sendPasswordResetEmail({ to: "user@example.com", url: "https://app.example.com/reset?token=abc" });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toBe(EMAIL_NOT_CONFIGURED_ERROR);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("produkcja z kluczem i nadawcą → wysyłka przez Resend z EMAIL_FROM", async () => {
+    stubCloudRunProduction();
+    vi.stubEnv("RESEND_API_KEY", "re_test_key");
+    vi.stubEnv("EMAIL_FROM", "MyHelper <powiadomienia@example.test>");
+    mockFetch.mockResolvedValue({ ok: true, json: async () => ({ id: "email-9" }) });
+
+    const result = await sendEmail(baseMsg);
+
+    expect(result.success).toBe(true);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(mockFetch.mock.calls[0]![1].body).from).toBe("MyHelper <powiadomienia@example.test>");
+  });
+
+  it.each([
+    ["development bez hostingu", "development", "", ""],
+    ["production bez hostingu (lokalny pnpm start, serwer E2E w CI)", "production", "", ""],
+    ["test", "test", "myhelper", ""],
+  ])("%s bez klucza → symulacja jak dotąd (success, bez fetch)", async (_l, nodeEnv, kService, vercel) => {
+    vi.stubEnv("NODE_ENV", nodeEnv);
+    vi.stubEnv("K_SERVICE", kService);
+    vi.stubEnv("VERCEL", vercel);
+    vi.stubEnv("RESEND_API_KEY", "");
+    vi.stubEnv("EMAIL_FROM", "");
+
+    const result = await sendEmail(baseMsg);
+
+    expect(result.success).toBe(true);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("poza produkcją bez EMAIL_FROM → nadawca domyślny", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("K_SERVICE", "");
+    vi.stubEnv("VERCEL", "");
+    vi.stubEnv("RESEND_API_KEY", "re_test_key");
+    vi.stubEnv("EMAIL_FROM", "");
+    mockFetch.mockResolvedValue({ ok: true, json: async () => ({ id: "email-10" }) });
+
+    const result = await sendEmail(baseMsg);
+
+    expect(result.success).toBe(true);
+    expect(JSON.parse(mockFetch.mock.calls[0]![1].body).from).toBe("MyHelper <onboarding@resend.dev>");
+  });
+});
+
+describe("missingProductionEmailConfig / isEmailConfigured", () => {
+  it("poza hostingiem zawsze [] (także NODE_ENV=production)", () => {
+    expect(missingProductionEmailConfig({ NODE_ENV: "production" })).toEqual([]);
+    expect(missingProductionEmailConfig({ NODE_ENV: "development", K_SERVICE: "myhelper" })).toEqual([]);
+  });
+
+  it("produkcja na Cloud Run: nazwy brakujących zmiennych, bez wartości", () => {
+    expect(missingProductionEmailConfig({ NODE_ENV: "production", K_SERVICE: "myhelper" })).toEqual(["RESEND_API_KEY", "EMAIL_FROM"]);
+    expect(
+      missingProductionEmailConfig({ NODE_ENV: "production", K_SERVICE: "myhelper", RESEND_API_KEY: "re_test_key", EMAIL_FROM: "MyHelper <powiadomienia@example.test>" })
+    ).toEqual([]);
+  });
+
+  it("isEmailConfigured na produkcji: klucz bez nadawcy = false (bramka bety zamknięta)", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("K_SERVICE", "myhelper");
+    vi.stubEnv("RESEND_API_KEY", "re_test_key");
+    vi.stubEnv("EMAIL_FROM", "");
+    expect(isEmailConfigured()).toBe(false);
+    vi.stubEnv("EMAIL_FROM", "MyHelper <powiadomienia@example.test>");
+    expect(isEmailConfigured()).toBe(true);
   });
 });

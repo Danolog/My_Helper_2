@@ -370,10 +370,10 @@ describe("G-C6: skrypty wdrożenia", () => {
     }
   });
 
-  it("manifest: każdy sekret ma jawne required; wymagane dokładnie postgres-url i better-auth-secret", () => {
+  it("manifest: każdy sekret ma jawne required; wymagane dokładnie postgres-url, better-auth-secret i resend-api-key", () => {
     const secrets = Object.values(MANIFEST.variables).filter((e) => e.class === "secret");
     for (const e of secrets) expect(typeof e.required, e.secretName).toBe("boolean");
-    expect(secrets.filter((e) => e.required).map((e) => e.secretName).sort()).toEqual(["better-auth-secret", "postgres-url"]);
+    expect(secrets.filter((e) => e.required).map((e) => e.secretName).sort()).toEqual(["better-auth-secret", "postgres-url", "resend-api-key"]);
   });
 
   it("run-migrate.sh: kopia zapasowa przed migracją, POSTGRES_URL z sekretu z manifestu", () => {
@@ -627,6 +627,7 @@ exit 0
         BETTER_AUTH_URL: "https://example.test",
         STORAGE_DRIVER: "gcs",
         GCS_BUCKET: "mh-media",
+        EMAIL_FROM: "MyHelper <powiadomienia@example.test>",
         ...extra,
       },
     });
@@ -641,7 +642,7 @@ exit 0
     });
     return { ...r, calls, run, envFile, described, listed };
   };
-  const REQUIRED = "postgres-url=ENABLED,better-auth-secret=ENABLED";
+  const REQUIRED = "postgres-url=ENABLED,better-auth-secret=ENABLED,resend-api-key=ENABLED";
   const secretsArg = (run: string) => run.split(" ").find((a) => a.startsWith("--set-secrets="))!.slice("--set-secrets=".length).split(",");
   // Wpis --set-secrets złożony z części: bez nowego literału NAZWA=wartość (G-K1, lista zakazana).
   const mapping = (env: string, secret: string) => `${env}=${secret}:latest`;
@@ -649,15 +650,17 @@ exit 0
   it("wymagane z wersją, opcjonalne bez → deploy tylko z wymaganymi; opcjonalne pominięte z komunikatem", () => {
     const r = deploy(REQUIRED);
     expect(r.status, r.stderr).toBe(0);
-    expect(secretsArg(r.run!).sort()).toEqual(["BETTER_AUTH_SECRET=better-auth-secret:latest", "POSTGRES_URL=postgres-url:latest"]);
+    expect(secretsArg(r.run!).sort()).toEqual(
+      ["BETTER_AUTH_SECRET=better-auth-secret:latest", "POSTGRES_URL=postgres-url:latest", mapping("RESEND_API_KEY", "resend-api-key")].sort(),
+    );
     expect(r.stdout).toMatch(/skip: optional secret stripe-webhook-secret has no enabled version/);
   });
 
   it("opcjonalny z wersją ENABLED jest mapowany; DISABLED nie", () => {
-    const r = deploy(`${REQUIRED},cron-secret=ENABLED,resend-api-key=DISABLED`);
+    const r = deploy(`${REQUIRED},cron-secret=ENABLED,vapid-private-key=DISABLED`);
     expect(r.status, r.stderr).toBe(0);
     expect(secretsArg(r.run!)).toContain(mapping("CRON_SECRET", "cron-secret"));
-    expect(secretsArg(r.run!).join(",")).not.toContain("resend-api-key");
+    expect(secretsArg(r.run!).join(",")).not.toContain("vapid-private-key");
   });
 
   // K-1b: stan wersji z `versions list` (najnowsza wersja), nie z tekstu błędu describe.
@@ -676,34 +679,39 @@ exit 0
   // (`enabled`), JSON — `ENABLED`. Przebieg 44817913061 odrzucił przez to
   // wymagane sekrety z włączoną wersją.
   it("stan małymi literami z gcloud (`enabled`) → sekret mapowany; `disabled` nie", () => {
-    const r = deploy("postgres-url=enabled,better-auth-secret=Enabled,cron-secret=enabled,resend-api-key=disabled");
+    const r = deploy("postgres-url=enabled,better-auth-secret=Enabled,resend-api-key=enabled,cron-secret=enabled,vapid-private-key=disabled");
     expect(r.status, r.stderr).toBe(0);
     expect(r.stderr).not.toContain("required secrets without an enabled version");
     expect(secretsArg(r.run!).sort()).toEqual(
-      [mapping("BETTER_AUTH_SECRET", "better-auth-secret"), mapping("CRON_SECRET", "cron-secret"), mapping("POSTGRES_URL", "postgres-url")].sort(),
+      [
+        mapping("BETTER_AUTH_SECRET", "better-auth-secret"),
+        mapping("CRON_SECRET", "cron-secret"),
+        mapping("POSTGRES_URL", "postgres-url"),
+        mapping("RESEND_API_KEY", "resend-api-key"),
+      ].sort(),
     );
-    expect(r.stdout).toMatch(/skip: optional secret resend-api-key has no enabled version \(DISABLED\)/);
+    expect(r.stdout).toMatch(/skip: optional secret vapid-private-key has no enabled version \(DISABLED\)/);
   });
 
   it("stan małymi literami: najnowsza wersja `disabled` wymaganego sekretu → kod 2, przed deployem", () => {
-    const r = deploy("postgres-url=enabled>disabled,better-auth-secret=enabled");
+    const r = deploy("postgres-url=enabled>disabled,better-auth-secret=enabled,resend-api-key=enabled");
     expect(r.status).toBe(2);
     expect(r.stderr).toMatch(/required secrets without an enabled version: postgres-url$/m);
     expect(r.run).toBeUndefined();
   });
 
   it("pusty kontener (sekret bez wersji, kod 0) wymaganego sekretu → kod 2 z nazwą sekretu, przed deployem", () => {
-    const r = deploy("postgres-url=EMPTY,better-auth-secret=ENABLED");
+    const r = deploy("postgres-url=EMPTY,better-auth-secret=ENABLED,resend-api-key=ENABLED");
     expect(r.status).toBe(2);
     expect(r.stderr).toContain("error: required secret postgres-url has no versions");
     expect(r.run).toBeUndefined();
   });
 
   it("jest wersja ENABLED → przechodzi; liczy się NAJNOWSZA wersja (alias latest)", () => {
-    const ok = deploy("postgres-url=DISABLED>ENABLED,better-auth-secret=ENABLED");
+    const ok = deploy("postgres-url=DISABLED>ENABLED,better-auth-secret=ENABLED,resend-api-key=ENABLED");
     expect(ok.status, ok.stderr).toBe(0);
     expect(secretsArg(ok.run!)).toContain("POSTGRES_URL=postgres-url:latest");
-    const newestDisabled = deploy("postgres-url=ENABLED>DISABLED,better-auth-secret=ENABLED");
+    const newestDisabled = deploy("postgres-url=ENABLED>DISABLED,better-auth-secret=ENABLED,resend-api-key=ENABLED");
     expect(newestDisabled.status).toBe(2);
     expect(newestDisabled.stderr).toMatch(/required secrets without an enabled version: postgres-url/);
     expect(newestDisabled.run).toBeUndefined();
@@ -768,8 +776,8 @@ exit 0
   });
 
   it.each([
-    ["brak wersji", "better-auth-secret=ENABLED"],
-    ["wersja wyłączona", "postgres-url=DISABLED,better-auth-secret=ENABLED"],
+    ["brak wersji", "better-auth-secret=ENABLED,resend-api-key=ENABLED"],
+    ["wersja wyłączona", "postgres-url=DISABLED,better-auth-secret=ENABLED,resend-api-key=ENABLED"],
   ])("wymagany sekret: %s → kod 2 PRZED gcloud run deploy", (_l, secrets) => {
     const r = deploy(secrets);
     expect(r.status).toBe(2);
@@ -892,7 +900,7 @@ exit 0
 
   // Recenzja (#144): pusty wynik odczytu (kod 0) nie jest ENABLED; od K-1b = brak wersji.
   it("pusty stan wersji: wymagany → kod 2 przed deployem; opcjonalny → pominięty", () => {
-    const req = deploy("postgres-url=EMPTY,better-auth-secret=ENABLED");
+    const req = deploy("postgres-url=EMPTY,better-auth-secret=ENABLED,resend-api-key=ENABLED");
     expect(req.status).toBe(2);
     expect(req.stderr).toMatch(/required secrets without an enabled version: postgres-url/);
     expect(req.run).toBeUndefined();
@@ -900,6 +908,29 @@ exit 0
     expect(opt.status, opt.stderr).toBe(0);
     expect(opt.stdout).toMatch(/skip: optional secret cron-secret has no enabled version \(MISSING\)/);
     expect(secretsArg(opt.run!).join(",")).not.toContain("cron-secret");
+  });
+
+  it("poczta: resend-api-key bez włączonej wersji → kod 2 z nazwą sekretu, przed deployem", () => {
+    const r = deploy("postgres-url=ENABLED,better-auth-secret=ENABLED,resend-api-key=DISABLED");
+    expect(r.status).toBe(2);
+    expect(r.stderr).toMatch(/required secrets without an enabled version: resend-api-key$/m);
+    expect(r.run).toBeUndefined();
+  });
+
+  it.each([
+    ["nieustawiony", undefined],
+    ["pusty (nieustawiona zmienna repo)", ""],
+  ])("poczta: EMAIL_FROM %s → kod 2 przed pierwszym gcloud", (_l, value) => {
+    const r = deploy(REQUIRED, { EMAIL_FROM: value as string });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain("error: missing required service vars: EMAIL_FROM");
+    expect(r.calls).toEqual([]);
+  });
+
+  it("poczta: EMAIL_FROM trafia do env.yaml usługi", () => {
+    const r = deploy(REQUIRED);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.envFile).toContain('EMAIL_FROM: "MyHelper <powiadomienia@example.test>"');
   });
 
   it("brak SQL_INSTANCE → kod 2 przed pierwszym gcloud", () => {

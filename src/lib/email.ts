@@ -1,5 +1,6 @@
 import { isDemoSalon } from "@/lib/demo-salon";
 import { escapeHtml, safeHttpUrl } from "@/lib/escape-html";
+import { hostingPlatform } from "@/lib/hosting";
 import { logger } from "@/lib/logger";
 import { toErrorIdentity } from "@/lib/safe-error";
 import { notifications } from "@/lib/schema";
@@ -62,13 +63,41 @@ const DEFAULT_FROM = "MyHelper <onboarding@resend.dev>";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** Kod wyniku, gdy na produkcji brakuje klucza dostawcy albo nadawcy (`EMAIL_FROM`). */
+export const EMAIL_NOT_CONFIGURED_ERROR = "email_not_configured";
+
+type EmailEnv = Readonly<Record<string, string | undefined>>;
+
+/**
+ * Produkcja = `NODE_ENV=production` na hostingu (Cloud Run albo Vercel,
+ * @/lib/hosting). Lokalny `pnpm start`, serwer E2E w CI i testy nie mają
+ * zmiennej hostingu, więc zostają w trybie symulacji jak dotąd.
+ */
+function isProductionHosting(env: EmailEnv): boolean {
+  return env.NODE_ENV === "production" && hostingPlatform(env) !== null;
+}
+
+/**
+ * Brakujące ustawienia poczty, które na produkcji blokują wysyłkę: nazwy
+ * zmiennych (bez wartości). Poza produkcją zawsze [] — tam brak klucza
+ * oznacza symulację, a brak nadawcy adres domyślny.
+ */
+export function missingProductionEmailConfig(env: EmailEnv = process.env): string[] {
+  if (!isProductionHosting(env)) return [];
+  const missing: string[] = [];
+  if (!env.RESEND_API_KEY?.trim()) missing.push("RESEND_API_KEY");
+  if (!env.EMAIL_FROM?.trim()) missing.push("EMAIL_FROM");
+  return missing;
+}
+
 /**
  * True when a real email provider (Resend) is configured.
  * Without RESEND_API_KEY, emails are only logged (simulation mode) and
- * email verification is not enforced at sign-in.
+ * email verification is not enforced at sign-in. Na produkcji wymagany jest
+ * też nadawca (`EMAIL_FROM`) — bez niego wysyłka kończy się błędem.
  */
 export function isEmailConfigured(): boolean {
-  return Boolean(process.env.RESEND_API_KEY);
+  return Boolean(process.env.RESEND_API_KEY) && missingProductionEmailConfig().length === 0;
 }
 
 /** Shape of the (partial) Resend JSON response we care about. */
@@ -149,7 +178,7 @@ function sendFailureReason(error: unknown): string {
  * Send a single email through the Resend REST API.
  * Throws on non-2xx HTTP statuses and network failures.
  */
-async function sendViaResend(apiKey: string, msg: EmailMessage): Promise<void> {
+async function sendViaResend(apiKey: string, from: string, msg: EmailMessage): Promise<void> {
   const response = await fetch(RESEND_URL, {
     method: "POST",
     headers: {
@@ -157,7 +186,7 @@ async function sendViaResend(apiKey: string, msg: EmailMessage): Promise<void> {
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      from: process.env.EMAIL_FROM || DEFAULT_FROM,
+      from,
       to: [msg.to],
       subject: msg.subject,
       html: msg.html,
@@ -246,6 +275,10 @@ async function saveFailedNotification(msg: EmailMessage): Promise<void> {
  * Without a key (e.g. local development), the message is only logged -
  * consistent with the SMS module's simulation mode.
  *
+ * Na produkcji (`NODE_ENV=production` na hostingu) symulacji nie ma: brak
+ * klucza albo nadawcy to wynik `success: false` z kodem
+ * `EMAIL_NOT_CONFIGURED_ERROR`, a wywołujący nie może pokazać „wysłano”.
+ *
  * When `salonId` is set (and `recordNotification` is not `false`), the send
  * is saved to the notifications table: status "sent" on success, "failed" on
  * any error.
@@ -270,12 +303,24 @@ export async function sendEmail(msg: EmailMessage): Promise<EmailResult> {
     };
   }
 
+  const missingConfig = missingProductionEmailConfig();
+  if (missingConfig.length > 0) {
+    // Log bez adresu odbiorcy i bez wartości zmiennych: same nazwy brakujących.
+    logger.warn("Email not sent: provider not configured in production", {
+      reason: EMAIL_NOT_CONFIGURED_ERROR,
+      missing: missingConfig,
+      salonId: msg.salonId,
+    });
+    await saveFailedNotification(msg);
+    return { success: false, error: EMAIL_NOT_CONFIGURED_ERROR };
+  }
+
   const apiKey = process.env.RESEND_API_KEY;
 
   try {
     if (apiKey) {
       // Real delivery through Resend
-      await sendViaResend(apiKey, msg);
+      await sendViaResend(apiKey, process.env.EMAIL_FROM?.trim() || DEFAULT_FROM, msg);
     } else {
       // Simulation mode - log instead of sending (no email provider configured)
       logger.info("Email notification (simulated - no RESEND_API_KEY)", {
