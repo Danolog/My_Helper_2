@@ -3,7 +3,8 @@
  * - przyjmuje dokładnie trzy prefiksy (dysk, GCS z domyślnym hostem, Blob) + folder salonu;
  * - odrzuca adres z obcym początkiem (inny host, ścieżka przed folderem, własny host GCS),
  *   cudzy salon, podfolder, query, sufiks Blob poza Blob, wielkie litery, id salonu nie-UUID;
- * - migracja 0038 zawiera DOKŁADNIE wyrażenie SQL zbudowane z tego samego wzorca.
+ * - migracje 0038 i 0045 (ostatnia definicja funkcji wyzwalacza) zawierają DOKŁADNIE wyrażenie SQL
+ *   zbudowane z tego samego wzorca.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -57,7 +58,7 @@ describe("isVisitPhotoCopyUrl — zakotwiczony wzorzec kopii", () => {
   });
 });
 
-describe("visitPhotoCopyUrlSqlExpression — ten sam wzorzec w migracji 0038", () => {
+describe("visitPhotoCopyUrlSqlExpression — ten sam wzorzec w migracjach 0038 i 0045", () => {
   const expr = visitPhotoCopyUrlSqlExpression("NEW.salon_id::text");
 
   it("wyrażenie jest zakotwiczone i wstawia id salonu w każdym prefiksie", () => {
@@ -66,10 +67,13 @@ describe("visitPhotoCopyUrlSqlExpression — ten sam wzorzec w migracji 0038", (
     expect(expr.split(" || NEW.salon_id::text || ")).toHaveLength(4);
   });
 
-  it("wyzwalacz gallery_photos_consent_guard używa dokładnie tego wyrażenia", () => {
-    const sql = readFileSync(join(process.cwd(), "drizzle/0038_visit_photo_consents.sql"), "utf8");
-    expect(sql).toContain(`NEW.after_photo_url !~ ${expr} THEN`);
-  });
+  it.each([["drizzle/0038_visit_photo_consents.sql"], ["drizzle/0045_restore_visit_photo_guards.sql"]])(
+    "wyzwalacz gallery_photos_consent_guard używa dokładnie tego wyrażenia (%s)",
+    (migration) => {
+      const sql = readFileSync(join(process.cwd(), migration), "utf8");
+      expect(sql).toContain(`NEW.after_photo_url !~ ${expr} THEN`);
+    },
+  );
 
   it("wartość po podstawieniu id salonu działa jak wzorzec aplikacji", () => {
     // Złożenie literałów SQL tak, jak zrobi to Postgres (|| na tekstach), i porównanie z JS.

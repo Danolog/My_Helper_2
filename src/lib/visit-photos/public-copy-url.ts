@@ -22,7 +22,8 @@
  * w Postgresie (klasy znaków, `{m,n}`, grupy, `?`, `|`), bez flag
  * i bez ukośników wstecznych. Wielkość liter ma znaczenie (operator `~`).
  * Test `__tests__/lib/visit-photos-public-copy-url.test.ts` pilnuje, że
- * migracja 0038 zawiera dokładnie wyrażenie zbudowane tutaj.
+ * migracje 0038 i 0045 (ostatnia definicja funkcji wyzwalacza) zawierają
+ * dokładnie wyrażenie zbudowane tutaj.
  */
 
 export const VISIT_PHOTO_COPY_FOLDER = "zdjecia-wizyt";
