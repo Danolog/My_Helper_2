@@ -48,6 +48,8 @@ import { sendPhotoConsentRequestEmail, sendPhotoWithdrawalLinkEmail } from "@/li
 const SALON = "11111111-1111-4111-8111-111111111111";
 const PHOTO = "22222222-2222-4222-8222-222222222222";
 const TOKEN = "T".repeat(43);
+/** Konto personelu z oświadczeniem, że adres podała klientka. */
+const ISSUER = { actorUserId: "u1", recipientConfirmed: true } as const;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -59,7 +61,7 @@ beforeEach(() => {
 
 describe("sendPhotoConsentRequestEmail", () => {
   it("adres z karty, link we fragmencie, ślad z kanałem bez adresu po wysyłce", async () => {
-    await expect(sendPhotoConsentRequestEmail(SALON, PHOTO, "u1")).resolves.toEqual({ sent: true });
+    await expect(sendPhotoConsentRequestEmail(SALON, PHOTO, ISSUER)).resolves.toEqual({ sent: true });
     const msg = m.sendEmail.mock.calls[0]![0] as { to: string; html: string; salonId: string; subject: string };
     expect(msg.to).toBe("ania@example.pl");
     expect(msg.salonId).toBe(SALON);
@@ -76,45 +78,54 @@ describe("sendPhotoConsentRequestEmail", () => {
       recipientHash: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
     });
     expect(JSON.stringify(m.audit.mock.calls)).not.toMatch(/example\.pl|T{43}/i);
+    // wydanie linku dostaje konto i oświadczenie personelu (trwały zapis w bazie).
+    expect(m.issue).toHaveBeenCalledWith(SALON, PHOTO, ISSUER);
+  });
+
+  it("adres na karcie inny niż przy zdjęciu → CARD_EMAIL_CHANGED, bez wysyłki i śladu", async () => {
+    m.issue.mockRejectedValue(new PhotoConsentError("CARD_EMAIL_CHANGED"));
+    await expect(sendPhotoConsentRequestEmail(SALON, PHOTO, ISSUER)).rejects.toMatchObject({ code: "CARD_EMAIL_CHANGED" });
+    expect(m.sendEmail).not.toHaveBeenCalled();
+    expect(m.audit).not.toHaveBeenCalled();
   });
 
   it("karta bez poprawnego adresu: nic nie wydane (poprzedni link ważny), bez śladu", async () => {
     m.rows = [{ clientId: "c1", email: "bez-malpy", salonName: "Salon Ania" }];
-    await expect(sendPhotoConsentRequestEmail(SALON, PHOTO, "u1")).resolves.toEqual({ sent: false, reason: "no_email" });
+    await expect(sendPhotoConsentRequestEmail(SALON, PHOTO, ISSUER)).resolves.toEqual({ sent: false, reason: "no_email" });
     expect(m.issue).not.toHaveBeenCalled();
     expect(m.audit).not.toHaveBeenCalled();
   });
 
   it("SEC-A4b-1: wysyłka na adres powiązany z tokenem w transakcji wydania, nie ze wstępnego odczytu", async () => {
     m.issue.mockResolvedValue({ token: TOKEN, expiresAt: new Date(), recipient: "nowy@example.pl" });
-    await expect(sendPhotoConsentRequestEmail(SALON, PHOTO, "u1")).resolves.toEqual({ sent: true });
+    await expect(sendPhotoConsentRequestEmail(SALON, PHOTO, ISSUER)).resolves.toEqual({ sent: true });
     expect((m.sendEmail.mock.calls[0]![0] as { to: string }).to).toBe("nowy@example.pl");
   });
 
   it("SEC-A4b-1: adres zniknął z karty przed wydaniem → NO_EMAIL, bez wysyłki i śladu", async () => {
     m.issue.mockRejectedValue(new PhotoConsentError("NO_EMAIL"));
-    await expect(sendPhotoConsentRequestEmail(SALON, PHOTO, "u1")).rejects.toMatchObject({ code: "NO_EMAIL" });
+    await expect(sendPhotoConsentRequestEmail(SALON, PHOTO, ISSUER)).rejects.toMatchObject({ code: "NO_EMAIL" });
     expect(m.sendEmail).not.toHaveBeenCalled();
     expect(m.audit).not.toHaveBeenCalled();
   });
 
   it("wysyłka nie wyszła: send_failed, bez śladu wysłania", async () => {
     m.sendEmail.mockResolvedValue({ success: false, error: "provider" });
-    await expect(sendPhotoConsentRequestEmail(SALON, PHOTO, "u1")).resolves.toEqual({ sent: false, reason: "send_failed" });
+    await expect(sendPhotoConsentRequestEmail(SALON, PHOTO, ISSUER)).resolves.toEqual({ sent: false, reason: "send_failed" });
     expect(m.audit).not.toHaveBeenCalled();
   });
 
   it("pusta nazwa salonu (T6): błąd przed wydaniem linku", async () => {
     m.rows = [{ clientId: "c1", email: "ania@example.pl", salonName: "  " }];
-    await expect(sendPhotoConsentRequestEmail(SALON, PHOTO, "u1")).rejects.toBeInstanceOf(PhotoConsentSalonNameError);
+    await expect(sendPhotoConsentRequestEmail(SALON, PHOTO, ISSUER)).rejects.toBeInstanceOf(PhotoConsentSalonNameError);
     expect(m.issue).not.toHaveBeenCalled();
   });
 
   it("zdjęcie spoza salonu → NOT_FOUND; bez karty → NO_CLIENT", async () => {
     m.rows = [];
-    await expect(sendPhotoConsentRequestEmail(SALON, PHOTO, "u1")).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(sendPhotoConsentRequestEmail(SALON, PHOTO, ISSUER)).rejects.toMatchObject({ code: "NOT_FOUND" });
     m.rows = [{ clientId: null, email: null, salonName: "Salon Ania" }];
-    await expect(sendPhotoConsentRequestEmail(SALON, PHOTO, "u1")).rejects.toMatchObject({ code: "NO_CLIENT" });
+    await expect(sendPhotoConsentRequestEmail(SALON, PHOTO, ISSUER)).rejects.toMatchObject({ code: "NO_CLIENT" });
   });
 });
 

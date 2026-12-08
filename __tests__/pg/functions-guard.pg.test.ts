@@ -58,7 +58,7 @@ type FunctionException = ExceptionEntry;
 const FUNCTION_EXCEPTIONS: FunctionException[] = [
   {
     name: "public.client_consents_guard_update()",
-    reason: "Funkcja wyzwalacza niezmienności dowodu zgody (0025, skrót kontaktu 0027, zgody na zdjęcie 0038), SECURITY INVOKER, bez EXECUTE dla PUBLIC; odrzuca zmianę, a jedyna własna zmiana to wyzerowanie contact_hash w tym samym wierszu, gdy akcja klucza obcego zeruje client_id; od 0038 czyta visit_photos (zgoda na zdjęcie tylko dla istniejącego zdjęcia tej karty o tym skrócie, wycofanie dopiero po usunięciu zdjęcia); innych tabel nie zapisuje.",
+    reason: "Funkcja wyzwalacza niezmienności dowodu zgody (0025, skrót kontaktu 0027, zgody na zdjęcie 0038), SECURITY INVOKER, bez EXECUTE dla PUBLIC; odrzuca zmianę, a jedyna własna zmiana to wyzerowanie contact_hash w tym samym wierszu, gdy akcja klucza obcego zeruje client_id; od 0038 czyta visit_photos (zgoda na zdjęcie tylko dla istniejącego zdjęcia tej karty o tym skrócie, wycofanie dopiero po usunięciu zdjęcia; od 0040 decyzja z linku tylko z kanałem e-mail, skrótem adresu z chwili zdjęcia oraz kontem i czasem oświadczenia z wydania linku); innych tabel nie zapisuje.",
     acceptedBy: ["CTO", "CRCO"],
     pr: 722,
   },

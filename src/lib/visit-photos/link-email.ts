@@ -8,7 +8,9 @@
  * - `sendPhotoConsentRequestEmail`: prośba o decyzję. Najpierw sprawdza adres na karcie
  *   (brak → nic nie wydaje, poprzedni link zostaje ważny), potem wydaje link
  *   (`issuePhotoConsentLink`) i wysyła na adres, z którym link jest powiązany (SEC-A4b-1:
- *   ten sam odczyt karty co token; zmiana adresu na karcie unieważnia link). Ślad
+ *   ten sam odczyt karty co token; zmiana adresu na karcie unieważnia link). Link powstaje tylko
+ *   z oświadczeniem personelu, że adres podała klientka (`PhotoLinkIssuer`), i tylko na adres
+ *   z chwili zrobienia zdjęcia (0040; inny → `CARD_EMAIL_CHANGED`). Ślad
  *   `visit_photo.consent_link_issued` z kanałem (W4, `reason: "channel:email"`) i skrótem
  *   HMAC adresu (`recipientHash`, bez adresu jawnym tekstem) dopiero po udanej wysyłce;
  *   czas daje wpis logu.
@@ -27,7 +29,7 @@ import { logger } from "@/lib/logger";
 import { toErrorIdentity } from "@/lib/safe-error";
 import { clients, salons, visitPhotos } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
-import { issuePhotoConsentLink, PhotoConsentError } from "./consents";
+import { issuePhotoConsentLink, PhotoConsentError, type PhotoLinkIssuer } from "./consents";
 import { photoRecipientHash } from "./recipient-binding";
 import { auditVisitPhoto } from "./repository";
 
@@ -68,13 +70,13 @@ async function recipientOfPhoto(
 export async function sendPhotoConsentRequestEmail(
   salonId: string,
   photoId: string,
-  actorUserId: string
+  issuer: PhotoLinkIssuer
 ): Promise<PhotoLinkEmailResult> {
   const recipient = await recipientOfPhoto(salonId, photoId);
   if (!recipient.email) return { sent: false, reason: "no_email" };
 
   // Adres z transakcji wydania linku, nie ze wstępnego odczytu: token jest powiązany z nim.
-  const { token, recipient: to } = await issuePhotoConsentLink(salonId, photoId, actorUserId);
+  const { token, recipient: to } = await issuePhotoConsentLink(salonId, photoId, issuer);
   const url = photoConsentUrl(token);
   if (!url) return { sent: false, reason: "no_url" };
 
@@ -99,7 +101,7 @@ export async function sendPhotoConsentRequestEmail(
   auditVisitPhoto("visit_photo.consent_link_issued", {
     salonId,
     photoId,
-    actorUserId,
+    actorUserId: issuer.actorUserId,
     reason: "channel:email",
     ...(recipientHash ? { recipientHash } : {}),
   });

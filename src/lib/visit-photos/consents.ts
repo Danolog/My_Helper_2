@@ -28,6 +28,13 @@
  *   bo wiersza już nie ma (R1(b) recenzji #769). Wyzwalacz w bazie odrzuca
  *   wycofanie zgody na zdjęcie, które wciąż istnieje.
  *
+ * - link decyzji idzie wyłącznie na adres, który karta miała przy zrobieniu zdjęcia (migracja 0040,
+ *   SEC-A4b-1): zdjęcie trzyma skrót tego adresu (`client_email_hash`), a bieżący adres karty
+ *   o innym skrócie blokuje wydanie linku (`CARD_EMAIL_CHANGED`). Wydanie zapisuje konto personelu
+ *   i czas jego oświadczenia, że adres podała klientka; decyzja z linku kopiuje do wierszy zgody
+ *   skrót adresu odbiorcy (kanał e-mail) oraz konto i czas oświadczenia — trwały dowód, a nie
+ *   tylko wpis w logu (baza sprawdza zgodność z wierszem zdjęcia wyzwalaczem).
+ *
  * Wszystko przez `forSalon(salonId)` z jawnym `eq(salonId)`. salonId dla
  * linku klienta rozwiąże wyjście systemowe w A4 (strona bez sesji); tutaj
  * przychodzi od wołającego. Log: tylko id salonu i zdjęcia, zakresy i liczniki;
@@ -36,7 +43,7 @@
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { PHOTO_CONSENT_PURPOSES, type PhotoConsentPurpose } from "@/lib/consents/constants";
 import { generateConfirmToken, hashConfirmToken, isConfirmTokenShape } from "@/lib/consents/confirm-token";
-import { normalizeConsentContact } from "@/lib/consents/contact";
+import { consentContactHash, normalizeConsentContact } from "@/lib/consents/contact";
 import { PHOTO_CONSENT_VERSION } from "@/lib/consents/texts";
 import { isVisitPhotosEnabled } from "@/lib/features";
 import { logger } from "@/lib/logger";
@@ -53,6 +60,10 @@ export type PhotoConsentErrorCode =
   | "NOT_FOUND"
   | "NO_CLIENT"
   | "NO_EMAIL"
+  /** Adres e-mail na karcie jest inny niż przy zrobieniu zdjęcia (albo karta nie miała go wtedy). */
+  | "CARD_EMAIL_CHANGED"
+  /** Personel nie potwierdził, że adres na karcie podała klientka. */
+  | "RECIPIENT_NOT_CONFIRMED"
   | "ALREADY_DECIDED"
   | "CARD_REQUIRED";
 
@@ -70,6 +81,8 @@ type PhotoRow = {
   objectName: string;
   contentHash: string;
   consentTokenExpiresAt: Date | null;
+  clientEmailHash: string | null;
+  consentLinkIssuedBy: string | null;
 };
 
 const PHOTO_COLUMNS = {
@@ -78,6 +91,8 @@ const PHOTO_COLUMNS = {
   objectName: visitPhotos.objectName,
   contentHash: visitPhotos.contentHash,
   consentTokenExpiresAt: visitPhotos.consentTokenExpiresAt,
+  clientEmailHash: visitPhotos.clientEmailHash,
+  consentLinkIssuedBy: visitPhotos.consentLinkIssuedBy,
 };
 
 /** Zdjęcie salonu zablokowane do końca transakcji (decyzja i wycofanie nie biegną równolegle). */
@@ -150,19 +165,38 @@ function unusedTokenHash(): string {
   return hashConfirmToken(generateConfirmToken());
 }
 
+/**
+ * Kto zapisuje decyzję. Decyzja klientki z linku niesie dowód odbiorcy i wydającego (0040): skrót
+ * adresu, na który poszedł link (kanał e-mail), i konto personelu, które link wydało. Czas
+ * oświadczenia personelu baza kopiuje z wiersza zdjęcia podzapytaniem — wartość z bazy, bez
+ * utraty mikrosekund w JS (wyzwalacz porównuje ją z wierszem zdjęcia).
+ */
+type DecisionRecorder =
+  | { source: "link_zdjecia"; recordedBy: null; recipientHash: string; linkIssuedBy: string }
+  | { source: "personel"; recordedBy: string };
+
 /** Wiersze decyzji dla wszystkich trzech zakresów (czas z bazy; decyzja zapada przy zapisie). */
 function decisionRows(
   salonId: string,
   photo: PhotoRow & { clientId: string },
   granted: ReadonlySet<PhotoConsentPurpose>,
-  recorder: { source: "link_zdjecia"; recordedBy: null } | { source: "personel"; recordedBy: string },
+  recorder: DecisionRecorder,
   withdrawalTokenHash: string | null = null
 ) {
+  const linkEvidence =
+    recorder.source === "link_zdjecia"
+      ? {
+          channel: "email",
+          contactHash: recorder.recipientHash,
+          linkIssuedBy: recorder.linkIssuedBy,
+          linkAttestedAt: sql`(SELECT ${visitPhotos.consentLinkAttestedAt} FROM ${visitPhotos} WHERE ${visitPhotos.id} = ${photo.id})`,
+        }
+      : { channel: null, contactHash: null, linkIssuedBy: null, linkAttestedAt: null };
   return PHOTO_CONSENT_PURPOSES.map((purpose) => ({
     salonId,
     clientId: photo.clientId,
     purpose,
-    channel: null,
+    ...linkEvidence,
     source: recorder.source,
     recordedBy: recorder.recordedBy,
     contentVersion: PHOTO_CONSENT_VERSION[purpose],
@@ -194,11 +228,21 @@ export type IssuedPhotoConsentLink = {
 };
 
 /**
+ * Kto wydaje link: konto personelu i jego oświadczenie (warunek Ryana z recenzji #792), że adres
+ * e-mail na karcie podała klientka i link trafi do niej. Bez oświadczenia link nie powstaje.
+ */
+export type PhotoLinkIssuer = { actorUserId: string; recipientConfirmed: true };
+
+/**
  * Wydaje (albo wydaje ponownie, unieważniając poprzedni) link decyzji klienta.
  * Tylko przy włączonej fladze, dla zdjęcia z kartą klienta i bez decyzji.
  * Token jest powiązany z adresem e-mail karty (SEC-A4b-1): karta bez poprawnego adresu →
  * `NO_EMAIL` (nic nie zmienione, poprzedni link zostaje); późniejsza zmiana adresu na karcie
- * unieważnia link.
+ * unieważnia link. Adres inny niż przy zrobieniu zdjęcia (skrót `client_email_hash`, 0040)
+ * albo zdjęcie bez tego skrótu → `CARD_EMAIL_CHANGED`: link dla tego zdjęcia nie powstanie
+ * (zdjęcie zniknie samo po 30 dniach; następne zdjęcie działa normalnie).
+ * Wydanie zapisuje na wierszu zdjęcia konto personelu i czas jego oświadczenia (z bazy);
+ * decyzja kopiuje je do wierszy zgody.
  * Ślad `visit_photo.consent_link_issued` z kanałem (W4) zapisuje wysyłający
  * dopiero po udanej wysyłce (`./link-email.ts`): dowód mówi, że link poszedł,
  * a nie tylko, że powstał.
@@ -206,11 +250,14 @@ export type IssuedPhotoConsentLink = {
 export async function issuePhotoConsentLink(
   salonId: string,
   photoId: string,
-  // Konto personelu trafia do śladu u wysyłającego (po wysyłce); parametr zostaje w kontrakcie.
-  _actorUserId: string,
+  issuer: PhotoLinkIssuer,
   now: Date = new Date()
 ): Promise<IssuedPhotoConsentLink> {
   if (!isVisitPhotosEnabled()) throw new PhotoConsentError("DISABLED");
+  // Typ wymaga `true`; sprawdzenie w czasie działania chroni przed wołającym spoza TypeScriptu.
+  if (issuer.recipientConfirmed !== true || !issuer.actorUserId) {
+    throw new PhotoConsentError("RECIPIENT_NOT_CONFIRMED");
+  }
   const expiresAt = new Date(now.getTime() + PHOTO_CONSENT_LINK_TTL_MS);
   return forSalon(salonId).raw(async (tx) => {
     const photo = await lockPhoto(tx, salonId, photoId);
@@ -219,10 +266,20 @@ export async function issuePhotoConsentLink(
     if (await hasDecision(tx, salonId, photoId)) throw new PhotoConsentError("ALREADY_DECIDED");
     const recipient = await cardEmailInTx(tx, salonId, photo.clientId);
     if (!recipient) throw new PhotoConsentError("NO_EMAIL");
+    if (!photo.clientEmailHash || consentContactHash("email", recipient) !== photo.clientEmailHash) {
+      // Log bez adresu i skrótu: wystarczą id do ustalenia, którego zdjęcia dotyczy blokada.
+      logger.warn("[VisitPhotos] consent link blocked: card email differs from photo", { salonId, photoId });
+      throw new PhotoConsentError("CARD_EMAIL_CHANGED");
+    }
     const token = issueBoundPhotoLinkToken(photo.id, recipient);
     await tx
       .update(visitPhotos)
-      .set({ consentTokenHash: hashConfirmToken(token), consentTokenExpiresAt: expiresAt })
+      .set({
+        consentTokenHash: hashConfirmToken(token),
+        consentTokenExpiresAt: expiresAt,
+        consentLinkIssuedBy: issuer.actorUserId,
+        consentLinkAttestedAt: sql`now()`,
+      })
       .where(and(eq(visitPhotos.salonId, salonId), eq(visitPhotos.id, photoId)));
     return { token, expiresAt, recipient };
   });
@@ -272,7 +329,9 @@ export async function decidePhotoConsentByToken(
       .where(and(eq(visitPhotos.salonId, salonId), eq(visitPhotos.consentTokenHash, hashConfirmToken(token))))
       .limit(1)
       .for("update");
-    if (!found || !found.clientId) return { status: "invalid" };
+    // Link sprzed 0040 (bez skrótu adresu przy zdjęciu albo bez konta wydającego) nie daje decyzji:
+    // brakowałoby trwałego dowodu odbiorcy (wyzwalacz i tak odrzuciłby taki zapis).
+    if (!found || !found.clientId || !found.clientEmailHash || !found.consentLinkIssuedBy) return { status: "invalid" };
     if (!(await photoLinkMatchesCardInTx(tx, salonId, found.id, found.clientId, token))) return { status: "invalid" };
     if (!found.consentTokenExpiresAt || found.consentTokenExpiresAt.getTime() <= now.getTime()) {
       return { status: "expired" };
@@ -285,7 +344,13 @@ export async function decidePhotoConsentByToken(
           salonId,
           photo,
           grantedSet,
-          { source: "link_zdjecia", recordedBy: null },
+          {
+            source: "link_zdjecia",
+            recordedBy: null,
+            // Link powstał tylko dla adresu o skrócie ze zdjęcia, a token jest związany z tym adresem.
+            recipientHash: found.clientEmailHash,
+            linkIssuedBy: found.consentLinkIssuedBy,
+          },
           withdrawalToken ? hashConfirmToken(withdrawalToken) : null
         )
       );

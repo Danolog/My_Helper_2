@@ -368,9 +368,20 @@ async function insertTestSalon(db: Db, k: number, portalUserId: string, basicPla
   // 0038: wpis galerii ze zdjęciem wizyty wymaga aktywnej zgody klienta na galerię dla tego zdjęcia
   // i skrótu (wyzwalacz MHC03) oraz kopii publicznej z folderu salonu.
   const photoHash = "0".repeat(64);
+  const photoEmailHash = randomBytes(32).toString("base64url");
   const [visitPhoto] = await db
     .insert(schema.visitPhotos)
-    .values({ salonId, clientId: client!.id, employeeId: staffEmp!.id, objectName: `${salonId}/${randomUUID()}.jpg`, contentHash: photoHash })
+    .values({
+      salonId,
+      clientId: client!.id,
+      employeeId: staffEmp!.id,
+      objectName: `${salonId}/${randomUUID()}.jpg`,
+      contentHash: photoHash,
+      // 0040: skrót adresu karty i wydany link, które decyzja z linku kopiuje (wyzwalacz MHC01).
+      clientEmailHash: photoEmailHash,
+      consentLinkIssuedBy: "it-cleanup-issuer",
+      consentLinkAttestedAt: sql`now()`,
+    })
     .returning();
   await db.insert(schema.clientConsents).values({
     salonId,
@@ -384,6 +395,10 @@ async function insertTestSalon(db: Db, k: number, portalUserId: string, basicPla
     confirmedAt: sql`now()`,
     visitPhotoId: visitPhoto!.id,
     photoHash,
+    channel: "email",
+    contactHash: photoEmailHash,
+    linkIssuedBy: "it-cleanup-issuer",
+    linkAttestedAt: sql`(SELECT ${schema.visitPhotos.consentLinkAttestedAt} FROM ${schema.visitPhotos} WHERE ${schema.visitPhotos.id} = ${visitPhoto!.id})`,
   });
   await db
     .insert(schema.galleryPhotos)
