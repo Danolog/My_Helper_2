@@ -125,7 +125,8 @@ export async function readPhotoForLink(token: unknown, now: Date = new Date()): 
   if (!photo || photo.status === "wygasly") return null;
   const object = await readPrivate(link.salonId, photo.objectName);
   if (!object) return null;
-  auditVisitPhoto("visit_photo.read", { salonId: link.salonId, photoId: photo.id, actorUserId: null, reason: "link" });
+  // Ślad przed wydaniem bajtów: bez zapisanego wpisu odczyt nie wychodzi.
+  await auditVisitPhoto("visit_photo.read", { salonId: link.salonId, photoId: photo.id, actorUserId: null, reason: "link" });
   return { data: object.data, contentType: object.contentType };
 }
 

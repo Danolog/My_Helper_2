@@ -77,7 +77,7 @@ import { POST as photoLinkPost } from "@/app/api/visit-photos/link/route";
 import { consentContactHash } from "@/lib/consents/contact";
 import { withdrawConsentsInTx } from "@/lib/consents/registry";
 import { logger } from "@/lib/logger";
-import { clientConsents, clients, galleryPhotos, salons, user, visitPhotos } from "@/lib/schema";
+import { clientConsents, clients, galleryPhotos, salons, user, visitPhotoAuditEvents, visitPhotos } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import {
   activePhotoConsentScopes,
@@ -90,6 +90,7 @@ import {
 } from "@/lib/visit-photos/consents";
 import { decidePhotoLink, openPhotoLink, readPhotoForLink, withdrawPhotoLink } from "@/lib/visit-photos/public-link";
 import { deleteVisitPhoto } from "@/lib/visit-photos/repository";
+import { PHOTO_RECIPIENT_STATEMENT_VERSION } from "@/lib/visit-photos/staff-statements";
 import { APP_ROLE, SALON_CONTEXT_VAR } from "../../scripts/db-rls-guard";
 
 const suite = h ? describe : describe.skip;
@@ -160,8 +161,10 @@ async function seedTx(c: Conn) {
 async function photoTx(c: Conn, salonId: string, clientId: string): Promise<string> {
   const [row] = (await c.unsafe(
     // 0040: skrót adresu karty i bieżące wydanie linku (konto + czas oświadczenia), z których decyzja kopiuje dowód.
-    `INSERT INTO visit_photos (salon_id, client_id, object_name, content_hash, client_email_hash, consent_link_issued_by, consent_link_attested_at)
-     VALUES ($1::uuid, $2::uuid, $3, $4, $5, 'u1', now()) RETURNING id`,
+    // 0041: także wersja oświadczenia o adresie potwierdzonego przy wydaniu linku.
+    `INSERT INTO visit_photos (salon_id, client_id, object_name, content_hash, client_email_hash, consent_link_issued_by, consent_link_attested_at,
+                               consent_link_statement_version)
+     VALUES ($1::uuid, $2::uuid, $3, $4, $5, 'u1', now(), '${PHOTO_RECIPIENT_STATEMENT_VERSION}') RETURNING id`,
     [salonId, clientId, `${salonId}/${randomUUID()}.jpg`, HASH, EMAIL_HASH],
   )) as Array<{ id: string }>;
   return row!.id;
@@ -182,7 +185,14 @@ type ConsentRow = {
    * adresu, konto i czas oświadczenia przepisane z wiersza zdjęcia (jak robi aplikacja); dla
    * pozostałych wierszy brak. Jawny obiekt nadpisuje każde pole (do sprawdzania odmów).
    */
-  evidence?: { channel: string | null; contact_hash: string | null; link_issued_by: string | null; link_attested_at: "photo" | "now" | null };
+  evidence?: {
+    channel: string | null;
+    contact_hash: string | null;
+    link_issued_by: string | null;
+    link_attested_at: "photo" | "now" | null;
+    /** 0041: wersja oświadczenia; brak pola = z wiersza zdjęcia przy decyzji z linku, inaczej NULL. */
+    link_statement_version?: string | null;
+  };
 };
 
 /** INSERT wiersza rejestru w SAVEPOINT; domyślnie zgoda klienta linkiem na zdjęcie. */
@@ -197,12 +207,15 @@ function consentTx(c: Conn, row: ConsentRow) {
   const issuer = ev ? "$13" : linkDecision ? fromPhoto("consent_link_issued_by") : "NULL";
   const attestedMode = ev ? ev.link_attested_at : linkDecision ? "photo" : null;
   const attested = attestedMode === "photo" ? fromPhoto("consent_link_attested_at") : attestedMode === "now" ? "now()" : "NULL";
+  const explicitVersion = ev?.link_statement_version;
+  const version =
+    explicitVersion === undefined ? (linkDecision ? fromPhoto("consent_link_statement_version") : "NULL") : explicitVersion === null ? "NULL" : ev ? "$14" : "NULL";
   return failure(
     c,
     `INSERT INTO client_consents (salon_id, client_id, purpose, source, recorded_by, content_version, unsubscribe_token, confirmed_at, decision, visit_photo_id, photo_hash,
-                                  channel, contact_hash, link_issued_by, link_attested_at)
+                                  channel, contact_hash, link_issued_by, link_attested_at, link_statement_version)
      VALUES ($1::uuid, $2::uuid, $3, $4, $5, $3 || '.link.v1', $6, CASE WHEN $7::boolean THEN now() END, $8, $9::uuid, $10,
-             ${channel}, ${contact}, ${issuer}, ${attested})`,
+             ${channel}, ${contact}, ${issuer}, ${attested}, ${version})`,
     [
       row.salon_id,
       row.client_id,
@@ -215,6 +228,7 @@ function consentTx(c: Conn, row: ConsentRow) {
       row.visit_photo_id === undefined ? null : row.visit_photo_id,
       row.photo_hash === undefined ? HASH : row.photo_hash,
       ...(ev ? [ev.channel, ev.contact_hash, ev.link_issued_by] : []),
+      ...(ev && typeof explicitVersion === "string" ? [explicitVersion] : []),
     ],
   );
 }
@@ -417,7 +431,7 @@ suite("rola aplikacji (0038): uprawnienia kolumnowe", () => {
 const RUN = randomUUID().slice(0, 8);
 const OWNER = `it-zgz-repo-${RUN}`;
 /** Wydający link z oświadczeniem, że adres podała klientka. */
-const ISSUER = { actorUserId: OWNER, recipientConfirmed: true } as const;
+const ISSUER = { actorUserId: OWNER, recipientConfirmed: true, statementVersion: PHOTO_RECIPIENT_STATEMENT_VERSION } as const;
 let salonId = "";
 
 async function newPhoto(email: string | null = "klientka@example.invalid"): Promise<{ id: string; clientId: string; objectName: string }> {
@@ -922,6 +936,8 @@ suite("0040: dowód odbiorcy i wydającego w bazie", () => {
     ["inne konto niż wydające link", { ...good, link_issued_by: "u2" }],
     ["inny czas oświadczenia niż przy wydaniu", { ...good, link_attested_at: "now" as const }],
     ["bez konta i czasu oświadczenia", { ...good, link_issued_by: null, link_attested_at: null }],
+    ["bez wersji oświadczenia (0041)", { ...good, link_statement_version: null }],
+    ["inna wersja oświadczenia niż przy wydaniu (0041)", { ...good, link_statement_version: "zdjecie.adres.v0" }],
   ])("decyzja z linku %s → MHC01", async (_name, evidence) => {
     await inRolledBackTx(async (c) => {
       const s = await seedTx(c);
@@ -939,8 +955,25 @@ suite("0040: dowód odbiorcy i wydającego w bazie", () => {
       await c.unsafe(`UPDATE visit_photos SET client_email_hash = NULL WHERE id = $1::uuid`, [s.photoId]);
       expect((await consentTx(c, { salon_id: s.salonA, client_id: s.clientId, purpose: "zdjecie_karta", visit_photo_id: s.photoId }))?.code).toBe("MHC01");
       const other = await photoTx(c, s.salonA, s.clientId);
-      await c.unsafe(`UPDATE visit_photos SET consent_link_issued_by = NULL, consent_link_attested_at = NULL WHERE id = $1::uuid`, [other]);
+      await c.unsafe(`UPDATE visit_photos SET consent_link_issued_by = NULL, consent_link_attested_at = NULL, consent_link_statement_version = NULL WHERE id = $1::uuid`, [other]);
       expect((await consentTx(c, { salon_id: s.salonA, client_id: s.clientId, purpose: "zdjecie_karta", visit_photo_id: other }))?.code).toBe("MHC01");
+    });
+  });
+
+  it("0041: zdjęcie z wydanym linkiem, ale bez wersji oświadczenia → decyzja z linku MHC01; z wersją → wersja skopiowana", async () => {
+    await inRolledBackTx(async (c) => {
+      const s = await seedTx(c);
+      await c.unsafe(`UPDATE visit_photos SET consent_link_statement_version = NULL WHERE id = $1::uuid`, [s.photoId]);
+      expect((await consentTx(c, { salon_id: s.salonA, client_id: s.clientId, purpose: "zdjecie_karta", visit_photo_id: s.photoId }))?.code).toBe("MHC01");
+      const other = await photoTx(c, s.salonA, s.clientId);
+      expect(await consentTx(c, { salon_id: s.salonA, client_id: s.clientId, purpose: "zdjecie_karta", visit_photo_id: other })).toBeNull();
+      const rows = (await c.unsafe(`SELECT link_statement_version AS v FROM client_consents WHERE visit_photo_id = $1::uuid`, [other])) as Array<{ v: string }>;
+      expect(rows).toEqual([{ v: PHOTO_RECIPIENT_STATEMENT_VERSION }]);
+      // Wersja bez wydającego link (CHECK) i wersja spoza wzorca (CHECK) na wierszu zdjęcia.
+      const orphan = await failure(c, `UPDATE visit_photos SET consent_link_issued_by = NULL, consent_link_attested_at = NULL WHERE id = $1::uuid`, [other]);
+      expect(orphan?.constraint_name).toBe("visit_photos_consent_link_statement_version");
+      const badShape = await failure(c, `UPDATE visit_photos SET consent_link_statement_version = 'Zła wersja' WHERE id = $1::uuid`, [other]);
+      expect(badShape?.constraint_name).toBe("visit_photos_consent_link_statement_version");
     });
   });
 
@@ -969,16 +1002,21 @@ suite("0040: dowód odbiorcy i wydającego w bazie", () => {
       const s = await seedTx(c);
       expect(await consentTx(c, { salon_id: s.salonA, client_id: s.clientId, purpose: "zdjecie_karta", visit_photo_id: s.photoId })).toBeNull();
       const where = `WHERE visit_photo_id = '${s.photoId}'::uuid`;
-      for (const set of [`link_issued_by = 'u2'`, `link_attested_at = now() - interval '1 day'`, `contact_hash = '${token43()}'`]) {
+      for (const set of [`link_issued_by = 'u2'`, `link_attested_at = now() - interval '1 day'`, `contact_hash = '${token43()}'`, `link_statement_version = 'zdjecie.adres.v9'`]) {
         expect((await failure(c, `UPDATE client_consents SET ${set} ${where}`))?.code, set).toBe("MHC01");
       }
-      for (const set of [`link_issued_by = 'u2'`, `channel = NULL`, `contact_hash = NULL`]) {
+      for (const set of [`link_issued_by = 'u2'`, `channel = NULL`, `contact_hash = NULL`, `link_statement_version = 'zdjecie.adres.v9'`]) {
         expect(await asApp(c, s.salonA, `UPDATE client_consents SET ${set} ${where}`, []), set).toBe("42501");
       }
       const other = await photoTx(c, s.salonA, s.clientId);
       expect(await asApp(c, s.salonA, `UPDATE visit_photos SET client_email_hash = $2 WHERE id = $1::uuid`, [other, token43()])).toBe("42501");
       expect(
-        await asApp(c, s.salonA, `UPDATE visit_photos SET consent_link_issued_by = 'u2', consent_link_attested_at = now() WHERE id = $1::uuid`, [other]),
+        await asApp(
+          c,
+          s.salonA,
+          `UPDATE visit_photos SET consent_link_issued_by = 'u2', consent_link_attested_at = now(), consent_link_statement_version = 'zdjecie.adres.v1' WHERE id = $1::uuid`,
+          [other],
+        ),
       ).toBeNull();
     });
   });
@@ -1001,7 +1039,7 @@ suite("0040: wydanie linku i decyzja w repozytorium", () => {
     const photo = await newPhoto("  Klientka@Example.invalid ");
     await issuePhotoConsentLink(salonId, photo.id, ISSUER);
     // Ponowne wydanie przez inne konto: dowód wskazuje wydającego ważny (ostatni) link.
-    const second = { actorUserId: `${OWNER}-recepcja`, recipientConfirmed: true } as const;
+    const second = { ...ISSUER, actorUserId: `${OWNER}-recepcja` } as const;
     const { token } = await issuePhotoConsentLink(salonId, photo.id, second);
     const issued = await photoState(photo.id);
     expect(issued.issuedBy).toBe(second.actorUserId);
@@ -1069,9 +1107,54 @@ suite("0040: wydanie linku i decyzja w repozytorium", () => {
   it("link wydany przed 0040 (token bez konta wydającego) → decyzja invalid, bez zapisu", async () => {
     const photo = await newPhoto();
     const { token } = await issuePhotoConsentLink(salonId, photo.id, ISSUER);
-    await h!.db.update(visitPhotos).set({ consentLinkIssuedBy: null, consentLinkAttestedAt: null }).where(eq(visitPhotos.id, photo.id));
+    await h!.db
+      .update(visitPhotos)
+      .set({ consentLinkIssuedBy: null, consentLinkAttestedAt: null, consentLinkStatementVersion: null })
+      .where(eq(visitPhotos.id, photo.id));
     await expect(decidePhotoConsentByToken(salonId, token, ["zdjecie_karta"])).resolves.toEqual({ status: "invalid" });
     expect(await consentRows(photo.id)).toEqual([]);
     await refusePhotoByStaff(salonId, photo.id, OWNER);
+  });
+
+  it("0041: link wydany przed zapisem wersji oświadczenia → decyzja invalid, bez zapisu", async () => {
+    const photo = await newPhoto();
+    const { token } = await issuePhotoConsentLink(salonId, photo.id, ISSUER);
+    await h!.db.update(visitPhotos).set({ consentLinkStatementVersion: null }).where(eq(visitPhotos.id, photo.id));
+    await expect(decidePhotoConsentByToken(salonId, token, ["zdjecie_karta"])).resolves.toEqual({ status: "invalid" });
+    expect(await consentRows(photo.id)).toEqual([]);
+    await refusePhotoByStaff(salonId, photo.id, OWNER);
+  });
+
+  it("0041: wersja oświadczenia spoza wzorca → RECIPIENT_NOT_CONFIRMED przed bazą", async () => {
+    const photo = await newPhoto();
+    await expect(issuePhotoConsentLink(salonId, photo.id, { ...ISSUER, statementVersion: "Zła wersja" })).rejects.toMatchObject({
+      code: "RECIPIENT_NOT_CONFIRMED",
+    });
+    expect(await photoState(photo.id)).toEqual({ hash: null, issuedBy: null, attestedAt: null });
+    await refusePhotoByStaff(salonId, photo.id, OWNER);
+  });
+
+  it("0041: wersja oświadczenia na zdjęciu i w każdym wierszu decyzji; ślad decyzji w tabeli śladu", async () => {
+    const photo = await newPhoto();
+    const { token } = await issuePhotoConsentLink(salonId, photo.id, ISSUER);
+    const [stored] = await h!.db
+      .select({ v: visitPhotos.consentLinkStatementVersion })
+      .from(visitPhotos)
+      .where(eq(visitPhotos.id, photo.id));
+    expect(stored).toEqual({ v: PHOTO_RECIPIENT_STATEMENT_VERSION });
+    await expect(decidePhotoConsentByToken(salonId, token, ["zdjecie_karta"])).resolves.toMatchObject({ status: "decided" });
+    const versions = await h!.db
+      .select({ v: clientConsents.linkStatementVersion })
+      .from(clientConsents)
+      .where(eq(clientConsents.visitPhotoId, photo.id));
+    expect(versions).toHaveLength(3);
+    for (const row of versions) expect(row).toEqual({ v: PHOTO_RECIPIENT_STATEMENT_VERSION });
+    const audit = await h!.db
+      .select({ event: visitPhotoAuditEvents.event, version: visitPhotoAuditEvents.statementVersion })
+      .from(visitPhotoAuditEvents)
+      .where(eq(visitPhotoAuditEvents.photoId, photo.id));
+    // Wydanie samo nie pisze śladu (pisze go wysyłka e-maila z kanałem); decyzja pisze w swojej transakcji.
+    expect(audit).toEqual([expect.objectContaining({ event: "visit_photo.consent_decided", version: null })]);
+    await withdrawPhotoConsent(salonId, photo.id, { source: "personel", withdrawnBy: OWNER });
   });
 });

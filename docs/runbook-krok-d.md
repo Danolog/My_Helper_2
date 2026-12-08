@@ -1900,6 +1900,7 @@ tylko nazwę kroku, czas i liczbę wpisów.
 Obowiązujący wariant (decyzja COO z 22.11): baza na starcie **pusta**, schemat tylko z migracji, bez kopii danych z Neona.
 Na produkcji były tylko konta testowe. Neona nie kasujemy, nie kopiujemy i nie zmieniamy do 0.13. Bramka bazy (j'): plan, wiersz 0.5 (`docs/PLAN_WEJSCIA_NA_RYNEK_2026-11.md`, etap 0).
 Z `docs/runbook-przelaczenie-bazy.md` obowiązują tylko kontrola ról (1.0 pkt 2) i próba odtworzenia; kopia w przód i wstecz (sekcje 2–3) nie obowiązuje, odchudzenie w osobnym PR.
+Każdą kopię i odtworzenie danych (pg_restore, psql) uruchamia rola właściciela tabel (`myhelper_svc`) albo jej członek. Inną rolą odtwarzanie śladu zdjęć (`visit_photo_audit_events`, migracja 0041) kończy się błędem MHA01 i transakcja się wycofuje, czyli ochrona działa bezpiecznie.
 Kontrola ról 1.0 pkt 2 czyta dwa sekrety: `postgres-admin-password` (przez `psql_csql_admin`) i `postgres-url` (krok 1, przez `psql_csql_app`), więc uruchamia ją wyłącznie właściciel (odczyt każdego z dwóch sekretów = osobny wpis w rejestrze, sekcja 9c). Rola `myhelper_7b_ro` (sekcja 9b) jej nie zastępuje: krok 1 sprawdza `current_user = myhelper_svc`, a nowa rola nie zmienia żadnego oczekiwanego wyniku tej kontroli.
 
 ## 10a. LB — load balancer HTTPS dla app.nordsignal.cc (krok 1, P1)

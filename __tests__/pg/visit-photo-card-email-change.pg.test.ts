@@ -51,6 +51,7 @@ import { resetRecipientLimitsForTests } from "@/lib/email-recipient-limit";
 import { clients, salons, user, visitPhotos } from "@/lib/schema";
 import { decidePhotoLink, openPhotoLink } from "@/lib/visit-photos/public-link";
 import { issuePhotoConsentLink, refusePhotoByStaff } from "@/lib/visit-photos/consents";
+import { PHOTO_RECIPIENT_STATEMENT_VERSION } from "@/lib/visit-photos/staff-statements";
 import { createMockRequest, createRouteParams, parseResponse } from "../api/helpers";
 
 const suite = h ? describe : describe.skip;
@@ -59,7 +60,7 @@ const RUN = randomUUID().slice(0, 8);
 const OWNER = `it-sec-a4b1-${RUN}`;
 const HASH = "0123456789abcdef".repeat(4);
 const OLD = "klientka@example.invalid";
-const ISSUER = { actorUserId: OWNER, recipientConfirmed: true } as const;
+const ISSUER = { actorUserId: OWNER, recipientConfirmed: true, statementVersion: PHOTO_RECIPIENT_STATEMENT_VERSION } as const;
 let salonId = "";
 
 const put = async (clientId: string, body: unknown) =>

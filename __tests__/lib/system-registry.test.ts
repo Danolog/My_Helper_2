@@ -109,9 +109,9 @@ const CLIENT_PORTAL_EXPORTS = ["findClientAppointmentForUser"];
 const VISIT_LINK_EXPORTS = ["cleanupVisitLinkTokens", "resolveVisitToken"];
 /**
  * Zdjęcia wizyt (A2b): retencja wierszy po cyklu życia prywatnego zasobnika (cron z sekretem,
- * wszystkie salony); najpierw obiekt, potem wiersz.
+ * wszystkie salony); najpierw obiekt, potem wiersz. Retencja śladu zdjęć i zgód po 365 dniach.
  */
-const VISIT_PHOTOS_RETENTION_EXPORTS = ["cleanupExpiredVisitPhotos"];
+const VISIT_PHOTOS_RETENTION_EXPORTS = ["cleanupExpiredVisitPhotoAudit", "cleanupExpiredVisitPhotos"];
 /**
  * Linki wypisania i potwierdzenia zgody klienta: token → wiersz zgody i salon (tylko odczyt,
  * przed odczytem nie ma salonu dla forSalon).

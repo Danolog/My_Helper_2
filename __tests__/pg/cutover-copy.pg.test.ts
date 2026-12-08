@@ -22,9 +22,16 @@
  *  - myhelper_app z BYPASSRLS (ALTER ROLE w try/finally) → rls_fail_closed=no,
  *    kod 7; rola bez prawa SET ROLE → error_class=other, kod 1.
  *
+ * Ślad zdjęć (0041): przed pierwszą kopią test dopisuje do pos_dev (jako właściciel tabel)
+ * jeden wiersz `visit_photo_audit_events` z czasem 2 dni przed kopią — rolą spoza właściciela
+ * dałby MHA01. Po kopii w celu ta sama liczba wierszy śladu i ten sam czas wiersza,
+ * restore_exit=0. Kopia działa rolą administratora bazy CI; przypadek z właścicielem tabel bez
+ * uprawnień administratora sprawdza reguła wyzwalacza w visit-photo-audit.pg.test.ts.
+ *
  * Bazy (`it_cutover_<los>_*`) i rolę (`it_cutover_<los>_nopriv`) tworzy i usuwa
  * sam test przez pulę zweryfikowaną w `pg-harness.ts`. pos_dev jest tylko
- * czytana. Uwaga lokalnie: przerwanie testu w środku przypadku BYPASSRLS
+ * czytana, poza tym jednym wierszem śladu (nieusuwalny przez 365 dni, zostaje
+ * w efemerycznej bazie CI). Uwaga lokalnie: przerwanie testu w środku przypadku BYPASSRLS
  * zostawia tę rolę z BYPASSRLS — wtedy `ALTER ROLE myhelper_app NOBYPASSRLS`
  * na lokalnym Dockerze (w CI kontener jest efemeryczny).
  * Przypadki zależą od kolejności (sekwencyjne `it`, `fileParallelism: false`):
@@ -42,6 +49,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { countAuditRows, insertOldAuditRow, readAuditRow } from "./cutover-audit-row";
 import { createIntegrationDb, HARNESS_GUARD_CONTEXT, INTEGRATION_URL } from "./pg-harness";
 import { checkSeedClientOptions, checkSeedTarget } from "../../scripts/seed-host-guard";
 
@@ -246,6 +254,7 @@ describe.skipIf(!ENABLED || !INTEGRATION_URL)("copy-neon-to-cloudsql.sh i rls-ch
   let t: Sql;
   let s: Sql;
   let x: Sql;
+  let audit: { id: string; us: string };
 
   beforeAll(async () => {
     const harness = await createIntegrationDb();
@@ -268,6 +277,7 @@ describe.skipIf(!ENABLED || !INTEGRATION_URL)("copy-neon-to-cloudsql.sh i rls-ch
     s = await ownClient(DB_S);
     x = await ownClient(DB_X);
     for (const c of [t, s, x]) expect(await nonemptyTables(c), "baza po migracjach pusta").toEqual([]);
+    audit = await insertOldAuditRow(h.observer, `${TAG}-audit`);
     await h.observer.unsafe(
       `CREATE ROLE ${NOPRIV} LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD '${NOPRIV_PASS}'`,
     );
@@ -286,7 +296,7 @@ describe.skipIf(!ENABLED || !INTEGRATION_URL)("copy-neon-to-cloudsql.sh i rls-ch
     if (toolDir) rmSync(toolDir, { recursive: true, force: true });
   }, 60_000);
 
-  it("(c) pos_dev → pusta baza po migracjach: kod 0; compare.sh równe poza trzema wykluczonymi (w celu 0)", () => {
+  it("(c) pos_dev → pusta baza po migracjach: kod 0; compare.sh równe poza trzema wykluczonymi (w celu 0); ślad zdjęć z czasem źródła", async () => {
     const r = runScript(COPY, [], copyEnv("pos_dev", DB_T));
     expect(r.status, r.lines.join(" ")).toBe(0);
     expect(r.lines.slice(0, 5)).toEqual([
@@ -313,6 +323,10 @@ describe.skipIf(!ENABLED || !INTEGRATION_URL)("copy-neon-to-cloudsql.sh i rls-ch
     const allowed = EXCLUDED.map((k) => `count_${k}`);
     for (const k of diffKeys(a, b)) expect(allowed, k).toContain(k);
     for (const k of allowed) expect(b.map.get(k), k).toBe("0");
+
+    // Ślad zdjęć z czasem sprzed kopii przeniesiony z czasem źródła.
+    expect(await readAuditRow(t, audit.id)).toEqual({ n: 1, us: audit.us });
+    expect(await countAuditRows(t)).toBe(await countAuditRows(h.observer));
   });
 
   it("(c) wykluczenie: po jednym wierszu w auth_rate_limit, session, verification → różnią się dokładnie trzy liczby", async () => {

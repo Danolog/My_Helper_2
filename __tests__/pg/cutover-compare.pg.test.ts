@@ -22,9 +22,15 @@
  *      istnieje), a odczyt sekwencji bez uprawnienia rzuca 42501.
  *      Rolę tworzy i usuwa sam test; GRANT-y tylko w bazie testu.
  *
+ * Ślad zdjęć (0041): przed zrzutem (f) test dopisuje do pos_dev (jako właściciel tabel)
+ * jeden wiersz `visit_photo_audit_events` z czasem 2 dni przed zrzutem — rolą spoza
+ * właściciela odtworzenie dałoby MHA01. Po zrzucie w B ta sama liczba wierszy śladu i ten sam
+ * czas wiersza (pg_restore kod 0).
+ *
  * Bazy testu (`it_cutover_<los>_*`) tworzy i usuwa sam test przez pulę
  * zweryfikowaną w `pg-harness.ts` (pos_dev, ten sam serwer). pos_dev jest tylko
- * czytana (compare.sh w trybie domyślnym i pg_dump). Narzędzia psql, pg_dump,
+ * czytana (compare.sh w trybie domyślnym i pg_dump), poza tym jednym wierszem śladu
+ * (nieusuwalny przez 365 dni, zostaje w efemerycznej bazie CI). Narzędzia psql, pg_dump,
  * pg_restore w wersji ≥ serwera: z `CUTOVER_PG_CONTAINER` (id kontenera usługi
  * bazy w CI) test tworzy w katalogu tymczasowym nakładki `docker exec -i <id>
  * <narzędzie>` i stawia je pierwsze na PATH narzędzi (bez apt, bez nowych
@@ -42,6 +48,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { countAuditRows, insertOldAuditRow, readAuditRow } from "./cutover-audit-row";
 import { createIntegrationDb, HARNESS_GUARD_CONTEXT, INTEGRATION_URL } from "./pg-harness";
 import { checkSeedClientOptions, checkSeedTarget } from "../../scripts/seed-host-guard";
 
@@ -225,6 +232,7 @@ describe.skipIf(!ENABLED || !INTEGRATION_URL)("compare.sh na prawdziwym Postgres
   let c: Sql;
   let d: Sql;
   let a0: Compare;
+  let audit: { id: string; us: string };
 
   beforeAll(async () => {
     const harness = await createIntegrationDb();
@@ -247,6 +255,7 @@ describe.skipIf(!ENABLED || !INTEGRATION_URL)("compare.sh na prawdziwym Postgres
     c = await ownClient(DB_C);
     d = await ownClient(DB_D);
 
+    audit = await insertOldAuditRow(h.observer, `${TAG}-audit`);
     // (f) zrzut danych pos_dev → B, jednym strumieniem, bez pliku.
     const r = spawnSync(
       "bash",
@@ -289,6 +298,11 @@ describe.skipIf(!ENABLED || !INTEGRATION_URL)("compare.sh na prawdziwym Postgres
     expect(bRun.map.get("schema_equal")).toBe("yes");
     expect(diffKeys(a0, bRun).filter((k) => k !== "schema_equal")).toEqual([]);
     expect(bRun.stderr).toBe("");
+  });
+
+  it("(f) ślad zdjęć z czasem sprzed zrzutu w B z czasem źródła, ta sama liczba wierszy śladu", async () => {
+    expect(await readAuditRow(b, audit.id)).toEqual({ n: 1, us: audit.us });
+    expect(await countAuditRows(b)).toBe(await countAuditRows(h.observer));
   });
 
   it("(f) --all-tables: także session, verification, auth_rate_limit; równe", () => {

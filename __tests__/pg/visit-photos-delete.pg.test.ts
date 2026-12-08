@@ -26,6 +26,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import * as route from "@/app/api/clients/[id]/route";
 import { account, appointments, clientConsents, clients, employees, galleryPhotos, salons, user, visitPhotos } from "@/lib/schema";
 import { cleanupExpiredVisitPhotos } from "@/lib/server/system";
+import { PHOTO_RECIPIENT_STATEMENT_VERSION } from "@/lib/visit-photos/staff-statements";
 import { E2E_MARKER, purgeE2eAppointments } from "../../tests/e2e-cleanup";
 import { createMockRequest, createRouteParams, parseResponse } from "../api/helpers";
 
@@ -112,6 +113,8 @@ async function insertPhoto(fields: { clientId?: string | null; appointmentId?: s
       clientEmailHash: randomBytes(32).toString("base64url"),
       consentLinkIssuedBy: OWNER_EVIDENCE,
       consentLinkAttestedAt: sql`now()`,
+      // 0041: wersja oświadczenia o adresie z wydania linku (decyzja ją kopiuje).
+      consentLinkStatementVersion: PHOTO_RECIPIENT_STATEMENT_VERSION,
       ...(fields.createdAt ? { createdAt: fields.createdAt } : {}),
     })
     .returning({ id: visitPhotos.id, objectName: visitPhotos.objectName });
@@ -135,6 +138,7 @@ async function publishToGallery(photoId: string, clientId: string, copyUrl?: str
     channel: "email",
     contactHash: sql`(SELECT ${visitPhotos.clientEmailHash} FROM ${visitPhotos} WHERE ${visitPhotos.id} = ${photoId})`,
     linkIssuedBy: OWNER_EVIDENCE,
+    linkStatementVersion: PHOTO_RECIPIENT_STATEMENT_VERSION,
     linkAttestedAt: sql`(SELECT ${visitPhotos.consentLinkAttestedAt} FROM ${visitPhotos} WHERE ${visitPhotos.id} = ${photoId})`,
   });
   const url = copyUrl ?? `/uploads/zdjecia-wizyt/${salonId}/${randomUUID()}.jpg`;

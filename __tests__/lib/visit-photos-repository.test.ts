@@ -7,14 +7,15 @@
  * - `createVisitPhoto`: flaga wyłączona / salon demo / brak osoby / obce powiązanie →
  *   odmowa PRZED zapisem do zasobnika; zapis: do `uploadPrivate` trafiają bajty bez
  *   EXIF, skrót SHA-256 z tych bajtów, nazwa z prefiksem salonu; błąd wiersza → obiekt
- *   usunięty; ślad w logu bez danych klientki;
+ *   usunięty; trwały ślad (`visit_photo_audit_events`) w transakcji zapisu z numerem wersji
+ *   oświadczeń personelu, bez danych wprost identyfikujących klientkę; błąd zapisu śladu → brak wiersza, obiekt usunięty;
  * - `deleteVisitPhoto`: obiekt przed wierszem; błąd `deletePrivate` → wiersz nieusunięty;
  *   błąd bazy po usunięciu obiektu → ponowienie kończy się sukcesem; wpis galerii (A3) →
  *   kopia publiczna z folderu salonu usunięta przed obiektem i wierszem; nierozpoznany
  *   adres kopii przy usunięciu zdjęcia przez salon i usunięciu karty (art. 17) nie blokuje:
  *   ślad public_copy_orphaned do ręcznego sprzątnięcia; wołający z polityką "throw"
  *   (domyślną) → PUBLIC_COPY_UNRECOGNIZED i nic nie znika (fail-closed);
- *   brak zdjęcia → false.
+ *   brak zdjęcia → false; ślad usunięć w tej samej transakcji (błąd śladu → błąd operacji).
  */
 import { createHash } from "node:crypto";
 import { crc32, deflateSync } from "node:zlib";
@@ -25,6 +26,9 @@ const m = vi.hoisted(() => ({
   queues: { select: [] as unknown[], insert: [] as unknown[], delete: [] as unknown[] },
   ops: [] as string[],
   values: [] as unknown[],
+  /** Wiersze śladu (`visit_photo_audit_events`) i opcjonalny błąd jego zapisu. */
+  audits: [] as unknown[],
+  auditError: null as Error | null,
   uploadPrivate: vi.fn(),
   deletePrivate: vi.fn(),
   deleteFile: vi.fn(),
@@ -56,7 +60,25 @@ function chain(op: "select" | "insert" | "delete"): unknown {
   return proxy;
 }
 
-const fakeTx = { select: () => chain("select"), insert: () => chain("insert"), delete: () => chain("delete") };
+/** INSERT śladu: osobna operacja „audit” (kolejność względem zapisu i usunięcia), wiersz w `m.audits`. */
+function auditChain(): unknown {
+  return {
+    values: (v: unknown) => ({
+      then: (resolve: (v: unknown) => void, reject: (e: unknown) => void) => {
+        m.ops.push("audit");
+        if (m.auditError) return reject(m.auditError);
+        m.audits.push(v);
+        resolve([]);
+      },
+    }),
+  };
+}
+
+const fakeTx = {
+  select: () => chain("select"),
+  insert: (table: unknown) => (table === visitPhotoAuditEvents ? auditChain() : chain("insert")),
+  delete: () => chain("delete"),
+};
 
 vi.mock("@/lib/server/repository", () => ({
   forSalon: (salonId: string) => ({
@@ -88,6 +110,7 @@ vi.mock("@/lib/storage-private", async (importOriginal) => ({
 import { consentContactHash } from "@/lib/consents/contact";
 import { DEMO_SALON_ID } from "@/lib/demo-salon";
 import { isVisitPhotosEnabled, VISIT_PHOTOS_ON_VALUE } from "@/lib/features";
+import { visitPhotoAuditEvents } from "@/lib/schema";
 import {
   createVisitPhoto,
   deletePhotosInTx,
@@ -102,6 +125,7 @@ import {
   VISIT_PHOTO_QUEUE_WAIT_MS,
   VisitPhotoError,
 } from "@/lib/visit-photos/repository";
+import { PHOTO_UPLOAD_STATEMENTS_VERSION } from "@/lib/visit-photos/staff-statements";
 
 const SALON = "11111111-1111-4111-8111-111111111111";
 const PHOTO = "22222222-2222-4222-8222-222222222222";
@@ -129,6 +153,8 @@ beforeEach(() => {
   m.queues.delete = [];
   m.ops.length = 0;
   m.values.length = 0;
+  m.audits.length = 0;
+  m.auditError = null;
   m.uploadPrivate.mockReset().mockImplementation(async (_s: string, pathname: string) => ({ pathname }));
   m.deletePrivate.mockReset().mockResolvedValue(undefined);
   m.deleteFile.mockReset().mockResolvedValue(undefined);
@@ -199,6 +225,7 @@ describe("createVisitPhoto", () => {
     actorUserId: "user-1",
     clientId: CLIENT,
     data: await jpegWithGps(),
+    statementsVersion: PHOTO_UPLOAD_STATEMENTS_VERSION,
     ...extra,
   });
 
@@ -219,14 +246,14 @@ describe("createVisitPhoto", () => {
     expect(m.ops).toEqual(["select"]);
   });
 
-  it("zapis: bajty bez EXIF, skrót z nich, nazwa z prefiksem salonu, ślad bez danych klientki", async () => {
+  it("zapis: bajty bez EXIF, skrót z nich, nazwa z prefiksem salonu, ślad bez danych wprost identyfikujących klientkę", async () => {
     // Wczesne sprawdzenie karty, potem adres karty w transakcji zapisu (0040).
     m.queues.select.push([{ id: CLIENT }], [{ email: "  Ania@Example.PL " }]);
     m.queues.insert.push([{ id: PHOTO, salonId: SALON }]);
     const row = await createVisitPhoto(await input());
 
     expect(row.id).toBe(PHOTO);
-    expect(m.ops).toEqual(["select", "uploadPrivate", "select", "insert"]);
+    expect(m.ops).toEqual(["select", "uploadPrivate", "select", "insert", "audit"]);
     // 0040: skrót adresu z karty w chwili zdjęcia (ten sam kształt co contact_hash rejestru zgód).
     expect(m.values[0]).toMatchObject({ clientEmailHash: consentContactHash("email", "ania@example.pl") });
     expect(JSON.stringify(m.values)).not.toMatch(/example\.pl/i);
@@ -237,12 +264,34 @@ describe("createVisitPhoto", () => {
     expect((await sharp(bytes as Buffer).metadata()).exif).toBeUndefined();
     expect((bytes as Buffer).includes(Buffer.from(MAKER))).toBe(false);
     expect(createHash("sha256").update(bytes as Buffer).digest("hex")).toMatch(/^[0-9a-f]{64}$/);
+    // Trwały ślad w transakcji zapisu: numer wersji oświadczeń, bez danych wprost identyfikujących klientkę.
+    expect(m.audits).toEqual([
+      {
+        salonId: SALON,
+        photoId: PHOTO,
+        event: "visit_photo.created",
+        actorUserId: "user-1",
+        reason: null,
+        statementVersion: PHOTO_UPLOAD_STATEMENTS_VERSION,
+        recipientHash: null,
+      },
+    ]);
     expect(m.logger.info).toHaveBeenCalledWith("[VisitPhotos] audit", {
       event: "visit_photo.created",
       salonId: SALON,
       photoId: PHOTO,
       actorUserId: "user-1",
+      statementVersion: PHOTO_UPLOAD_STATEMENTS_VERSION,
     });
+  });
+
+  it("błąd zapisu śladu → transakcja zapisu przerwana, obiekt usunięty, bez wpisu w logu", async () => {
+    m.queues.select.push([{ id: CLIENT }]);
+    m.queues.insert.push([{ id: PHOTO, salonId: SALON }]);
+    m.auditError = new Error("audit down");
+    await expect(createVisitPhoto(await input())).rejects.toThrow("audit down");
+    expect(m.ops).toEqual(["select", "uploadPrivate", "select", "insert", "audit", "deletePrivate"]);
+    expect(m.logger.info).not.toHaveBeenCalledWith("[VisitPhotos] audit", expect.anything());
   });
 
   it("błąd zapisu wiersza → obiekt usunięty, błąd przekazany dalej", async () => {
@@ -263,6 +312,7 @@ describe("createVisitPhoto — para wizyta–karta w transakcji zapisu (W2, rec.
     appointmentId: APPOINTMENT,
     clientId: CLIENT,
     data: await jpegWithGps(),
+    statementsVersion: PHOTO_UPLOAD_STATEMENTS_VERSION,
   });
   /** Wczesne sprawdzenie powiązań: wizyta i karta należą do salonu. */
   const queueEarlyChecks = () => m.queues.select.push([{ id: APPOINTMENT }], [{ id: CLIENT }]);
@@ -272,7 +322,7 @@ describe("createVisitPhoto — para wizyta–karta w transakcji zapisu (W2, rec.
     m.queues.select.push([{ clientId: CLIENT, status: "completed" }]);
     m.queues.insert.push([{ id: PHOTO, salonId: SALON }]);
     await expect(createVisitPhoto(await input())).resolves.toMatchObject({ id: PHOTO });
-    expect(m.ops).toEqual(["select", "select", "uploadPrivate", "select", "select", "insert"]);
+    expect(m.ops).toEqual(["select", "select", "uploadPrivate", "select", "select", "insert", "audit"]);
   });
 
   it("0040: karta bez adresu w chwili zdjęcia → skrót pusty (link decyzji nie powstanie)", async () => {
@@ -308,8 +358,11 @@ describe("deleteVisitPhoto — najpierw obiekt, potem wiersz", () => {
     queuePhoto();
     m.queues.delete.push([{ id: PHOTO }]);
     await expect(deleteVisitPhoto(SALON, PHOTO, "owner-1")).resolves.toBe(true);
-    expect(m.ops).toEqual(["select", "select", "deletePrivate", "delete"]);
+    expect(m.ops).toEqual(["select", "select", "deletePrivate", "delete", "audit"]);
     expect(m.deletePrivate).toHaveBeenCalledWith(SALON, OBJECT);
+    expect(m.audits).toEqual([
+      expect.objectContaining({ event: "visit_photo.deleted", photoId: PHOTO, actorUserId: "owner-1", reason: "salon", statementVersion: null }),
+    ]);
     expect(m.logger.info).toHaveBeenCalledWith("[VisitPhotos] audit", {
       event: "visit_photo.deleted",
       salonId: SALON,
@@ -317,6 +370,14 @@ describe("deleteVisitPhoto — najpierw obiekt, potem wiersz", () => {
       actorUserId: "owner-1",
       reason: "salon",
     });
+  });
+
+  it("błąd zapisu śladu usunięcia → błąd operacji (transakcja wycofana: wiersz zostaje)", async () => {
+    queuePhoto();
+    m.queues.delete.push([{ id: PHOTO }]);
+    m.auditError = new Error("audit down");
+    await expect(deleteVisitPhoto(SALON, PHOTO, "owner-1")).rejects.toThrow("audit down");
+    expect(m.ops).toEqual(["select", "select", "deletePrivate", "delete", "audit"]);
   });
 
   it("błąd deletePrivate → wiersz nieusunięty (brak DELETE), błąd dalej", async () => {
@@ -348,7 +409,7 @@ describe("deleteVisitPhoto — najpierw obiekt, potem wiersz", () => {
       m.queues.select.push([{ id: PHOTO, objectName: OBJECT }], [{ photoId: PHOTO, url: COPY }]);
       m.queues.delete.push([{ id: PHOTO }]);
       await expect(deleteVisitPhoto(SALON, PHOTO, "owner-1", "consent_withdrawn")).resolves.toBe(true);
-      expect(m.ops).toEqual(["select", "select", "deleteFile", "deletePrivate", "delete"]);
+      expect(m.ops).toEqual(["select", "select", "deleteFile", "audit", "deletePrivate", "delete", "audit"]);
       expect(m.deleteFile).toHaveBeenCalledWith(COPY);
       expect(m.logger.info).toHaveBeenCalledWith("[VisitPhotos] audit", {
         event: "visit_photo.public_copy_deleted",
@@ -390,7 +451,7 @@ describe("deleteVisitPhoto — najpierw obiekt, potem wiersz", () => {
       m.queues.delete.push([{ id: PHOTO }]);
       await expect(deleteVisitPhoto(SALON, PHOTO, "owner-1")).resolves.toBe(true);
       expect(m.deleteFile).not.toHaveBeenCalled();
-      expect(m.ops).toEqual(["select", "select", "deletePrivate", "delete"]);
+      expect(m.ops).toEqual(["select", "select", "audit", "deletePrivate", "delete", "audit"]);
       expect(m.logger.error).toHaveBeenCalledWith("[VisitPhotos] public copy needs manual cleanup", { salonId: SALON, photoId: PHOTO });
       expect(m.logger.info).toHaveBeenCalledWith("[VisitPhotos] audit", {
         event: "visit_photo.public_copy_orphaned",
@@ -407,7 +468,7 @@ describe("deleteVisitPhoto — najpierw obiekt, potem wiersz", () => {
       m.queues.delete.push([{ id: PHOTO }]);
       await expect(deleteVisitPhotosOfClient(fakeTx as never, SALON, CLIENT, "owner-1")).resolves.toBe(1);
       expect(m.deleteFile).not.toHaveBeenCalled();
-      expect(m.ops).toEqual(["select", "select", "deletePrivate", "delete"]);
+      expect(m.ops).toEqual(["select", "select", "audit", "deletePrivate", "delete", "audit"]);
       expect(m.logger.error).toHaveBeenCalledWith("[VisitPhotos] public copy needs manual cleanup", { salonId: SALON, photoId: PHOTO });
       expect(m.logger.info).toHaveBeenCalledWith("[VisitPhotos] audit", {
         event: "visit_photo.public_copy_orphaned",
@@ -424,7 +485,7 @@ describe("deleteVisitPhoto — najpierw obiekt, potem wiersz", () => {
       m.queues.select.push([{ id: PHOTO, objectName: OBJECT }], [{ photoId: PHOTO, url: COPY }]);
       m.queues.delete.push([{ id: PHOTO }]);
       await expect(deleteVisitPhotosOfClient(fakeTx as never, SALON, CLIENT, "owner-1")).resolves.toBe(1);
-      expect(m.ops).toEqual(["select", "select", "deleteFile", "deletePrivate", "delete"]);
+      expect(m.ops).toEqual(["select", "select", "deleteFile", "audit", "deletePrivate", "delete", "audit"]);
       expect(m.logger.error).not.toHaveBeenCalled();
     });
 
@@ -474,7 +535,7 @@ describe("limity przetwarzania obrazu (A4-1, rec. #775)", () => {
 
     m.queues.select.push([{ id: CLIENT }]);
     await expect(
-      createVisitPhoto({ salonId: SALON, actorUserId: "user-1", clientId: CLIENT, data: input }).catch(errorCode)
+      createVisitPhoto({ salonId: SALON, actorUserId: "user-1", clientId: CLIENT, data: input, statementsVersion: PHOTO_UPLOAD_STATEMENTS_VERSION }).catch(errorCode)
     ).resolves.toBe("IMAGE_TOO_LARGE");
     expect(m.uploadPrivate).not.toHaveBeenCalled();
   });
@@ -488,7 +549,7 @@ describe("limity przetwarzania obrazu (A4-1, rec. #775)", () => {
 
     m.queues.select.push([{ id: CLIENT }]);
     await expect(
-      createVisitPhoto({ salonId: SALON, actorUserId: "user-1", clientId: CLIENT, data: input }).catch(errorCode)
+      createVisitPhoto({ salonId: SALON, actorUserId: "user-1", clientId: CLIENT, data: input, statementsVersion: PHOTO_UPLOAD_STATEMENTS_VERSION }).catch(errorCode)
     ).resolves.toBe("IMAGE_TOO_LARGE");
     expect(m.uploadPrivate).not.toHaveBeenCalled();
   });
@@ -596,7 +657,13 @@ describe("createVisitPhoto — sprzątanie po błędzie zapisu (U1, rec. #775)",
     m.queues.insert.push(new Error("db down"));
     m.deletePrivate.mockRejectedValueOnce(new Error("gcs down"));
     await expect(
-      createVisitPhoto({ salonId: SALON, actorUserId: "user-1", clientId: CLIENT, data: await jpegWithGps() })
+      createVisitPhoto({
+        salonId: SALON,
+        actorUserId: "user-1",
+        clientId: CLIENT,
+        data: await jpegWithGps(),
+        statementsVersion: PHOTO_UPLOAD_STATEMENTS_VERSION,
+      })
     ).rejects.toThrow("db down");
     expect(m.logger.error).toHaveBeenCalledWith(
       "[VisitPhotos] orphan object cleanup failed",
@@ -615,13 +682,18 @@ describe("createVisitPhoto — sprzątanie po błędzie zapisu (U1, rec. #775)",
       clientId: CLIENT,
       data: await jpegWithGps(),
       auditReason: "staff_declarations_confirmed",
+      statementsVersion: PHOTO_UPLOAD_STATEMENTS_VERSION,
     });
+    expect(m.audits).toEqual([
+      expect.objectContaining({ reason: "staff_declarations_confirmed", statementVersion: PHOTO_UPLOAD_STATEMENTS_VERSION }),
+    ]);
     expect(m.logger.info).toHaveBeenCalledWith("[VisitPhotos] audit", {
       event: "visit_photo.created",
       salonId: SALON,
       photoId: PHOTO,
       actorUserId: "user-1",
       reason: "staff_declarations_confirmed",
+      statementVersion: PHOTO_UPLOAD_STATEMENTS_VERSION,
     });
   });
 });

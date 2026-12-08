@@ -35,6 +35,12 @@
  *    połączenie do celu jest tylko do odczytu; drugie uruchomienie → 0 i ten sam
  *    wynik compare.sh.
  *
+ * Ślad zdjęć (0041): po utworzeniu celu test dopisuje do źródła (jako właściciel tabel) jeden
+ * wiersz `visit_photo_audit_events` z czasem 2 dni przed kopią — rolą spoza właściciela
+ * odtworzenie dałoby MHA01. Cel go nie ma; po udanej kopii ma go z czasem źródła i tę samą
+ * liczbę wierszy śladu co źródło (restore_exit=0). Kopia działa rolą administratora bazy CI;
+ * regułę dla właściciela tabel bez uprawnień administratora sprawdza visit-photo-audit.pg.test.ts.
+ *
  * Bazy (`it_cutover_<los>_*`) i rolę (`it_cutover_<los>_nonowner`) tworzy i usuwa
  * sam test przez pulę zweryfikowaną w `pg-harness.ts`. Pliki SQL skryptu (i
  * pliki sond) są kopiowane do kontenera usługi pod tę samą ścieżką (`docker cp`),
@@ -50,6 +56,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { countAuditRows, insertOldAuditRow, readAuditRow } from "./cutover-audit-row";
 import { createIntegrationDb, HARNESS_GUARD_CONTEXT, INTEGRATION_URL } from "./pg-harness";
 import { checkSeedClientOptions, checkSeedTarget } from "../../scripts/seed-host-guard";
 
@@ -296,6 +303,7 @@ describe.skipIf(!ENABLED || !INTEGRATION_URL)("copy-cloudsql-to-neon.sh na prawd
   let t: Sql;
   let tBefore: ScriptRun;
   let afterLoad: ScriptRun;
+  let audit: { id: string; us: string };
 
   /** Ustawienia na poziomie bazy (setrole = 0). */
   async function dbSettings(db: string): Promise<string> {
@@ -371,6 +379,9 @@ describe.skipIf(!ENABLED || !INTEGRATION_URL)("copy-cloudsql-to-neon.sh na prawd
 
     await h.observer.unsafe(`CREATE DATABASE ${DB_E}`);
     s = await ownClient(DB_S, false);
+    // Po utworzeniu celu: wiersz śladu ma tylko źródło (kopia musi go przenieść).
+    audit = await insertOldAuditRow(s, `${TAG}-audit`);
+    expect(await readAuditRow(t, audit.id)).toEqual({ n: 0, us: null });
     await h.observer.unsafe(
       `CREATE ROLE ${NONOWNER} LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD '${NONOWNER_PASS}'`,
     );
@@ -661,6 +672,10 @@ describe.skipIf(!ENABLED || !INTEGRATION_URL)("copy-cloudsql-to-neon.sh na prawd
     expect(b.map.get(`last_value_${SEQ}`)).toBe("41");
     expect(b.map.get("rows_hash_user")).not.toBe(tBefore.map.get("rows_hash_user"));
     afterLoad = b;
+
+    // Ślad zdjęć z czasem sprzed kopii przeniesiony z czasem źródła.
+    expect(await readAuditRow(t, audit.id)).toEqual({ n: 1, us: audit.us });
+    expect(await countAuditRows(t)).toBe(await countAuditRows(s));
 
     // Nowe połączenie do celu: nadal tylko do odczytu.
     expect(await dbSettings(DB_T)).toContain("default_transaction_read_only=on");

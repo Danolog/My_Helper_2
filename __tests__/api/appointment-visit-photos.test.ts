@@ -3,6 +3,7 @@
  *
  * - flaga wyłączona → 404 przed sesją (GET i POST), zero wywołań repozytorium;
  * - 400 zły id, brak pliku, brak deklaracji personelu, zły obraz (komunikat o HEIC);
+ * - 409 STATEMENTS_OUTDATED: brak albo nieaktualny numer wersji treści oświadczeń (bez zapisu);
  * - 401 bez sesji; 403 tryb tylko do odczytu, salon demo;
  * - 404 wizyta innego salonu / cudza dla pracownika z ograniczonym dostępem;
  * - 409 wizyta niezakończona, wizyta bez karty klientki;
@@ -50,6 +51,7 @@ vi.mock("@/lib/visit-photos/repository", async (importOriginal) => {
 
 import { GET, POST } from "@/app/api/appointments/[id]/visit-photos/route";
 import { VisitPhotoError } from "@/lib/visit-photos/repository";
+import { PHOTO_UPLOAD_STATEMENTS_VERSION } from "@/lib/visit-photos/staff-statements";
 import { PROXY_CLIENT_MAX_BODY_BYTES } from "@/lib/visit-photos/upload-limits";
 
 const SALON = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -73,12 +75,15 @@ const appointmentRow = (extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-function uploadForm(opts: { file?: Blob | null; basis?: string | null; health?: string | null } = {}): FormData {
+function uploadForm(
+  opts: { file?: Blob | null; basis?: string | null; health?: string | null; version?: string | null } = {}
+): FormData {
   const form = new FormData();
   const file = opts.file === undefined ? new File([BYTES], "zdjecie.jpg", { type: "image/jpeg" }) : opts.file;
   if (file) form.append("file", file);
   if (opts.basis !== null) form.append("basisConfirmed", opts.basis ?? "true");
   if (opts.health !== null) form.append("noHealthData", opts.health ?? "true");
+  if (opts.version !== null) form.append("statementsVersion", opts.version ?? PHOTO_UPLOAD_STATEMENTS_VERSION);
   return form;
 }
 
@@ -118,9 +123,25 @@ describe("POST /api/appointments/[id]/visit-photos", () => {
       employeeId: EMP,
       serviceId: SERVICE,
       auditReason: "staff_declarations_confirmed",
+      // Numer wersji treści oświadczeń trafia do trwałego śladu zapisu.
+      statementsVersion: PHOTO_UPLOAD_STATEMENTS_VERSION,
     });
     expect(Buffer.isBuffer(input.data)).toBe(true);
     expect(m.checkAsync).toHaveBeenCalledWith(SALON);
+  });
+
+  it.each([
+    ["brak numeru wersji (panel sprzed zmiany)", null],
+    ["nieaktualny numer wersji", "zdjecie.dodanie.v0"],
+    ["numer o złym kształcie", "<script>"],
+  ])("409 STATEMENTS_OUTDATED: %s → bez zapisu", async (_name, version) => {
+    m.rawResults.push([appointmentRow()]);
+    const res = await post(uploadForm({ version }));
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(body.code).toBe("STATEMENTS_OUTDATED");
+    expect(body.error).toMatch(/Odśwież stronę/);
+    expect(m.createVisitPhoto).not.toHaveBeenCalled();
   });
 
   it("pracownik przy swojej wizycie → 201", async () => {

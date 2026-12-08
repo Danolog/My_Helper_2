@@ -54,6 +54,9 @@ const kept = Object.entries(CLEANUP_SCOPES)
   .filter(([, scope]) => scope.kind === "keep")
   .map(([table]) => table);
 
+/** Tabele z salon_id, które blok zostawia w całości (wyzwalacz albo kolejka u dostawcy). */
+const SALON_ROWS_KEPT: readonly string[] = ["sms_provider_deletions", "visit_photo_audit_events"];
+
 describe("zakres bloku względem schematu", () => {
   it("każda tabela schematu ma decyzję i nic poza nimi", () => {
     const names = tables.map((table) => getTableName(table)).sort();
@@ -74,14 +77,15 @@ describe("zakres bloku względem schematu", () => {
       )
       .map((config) => config.name);
     expect(linked.length).toBeGreaterThan(30);
-    // Wyjątek: kolejka usunięć u dostawcy SMS (blok tylko do niej dopisuje, zanim usunie salony).
-    for (const table of linked.filter((t) => t !== "sms_provider_deletions")) expect(CLEANUP_SCOPES[table]?.kind, table).toBe("delete");
-    expect(CLEANUP_SCOPES.sms_provider_deletions?.kind).toBe("keep");
+    // Wyjątki: kolejka usunięć u dostawcy SMS (blok tylko do niej dopisuje, zanim usunie salony)
+    // i ślad zdjęć wizyt (365 dni bez skracania, 0041).
+    for (const table of linked.filter((t) => !SALON_ROWS_KEPT.includes(t))) expect(CLEANUP_SCOPES[table]?.kind, table).toBe("delete");
+    for (const table of SALON_ROWS_KEPT) expect(CLEANUP_SCOPES[table]?.kind, table).toBe("keep");
   });
 
   it("tabele wyłączone: jednozdaniowe uzasadnienie, bez kolumn salonu i konta, bez kluczy obcych do danych", () => {
-    expect(kept.sort()).toEqual(["auth_rate_limit", "sms_provider_deletions", "subscription_plans"]);
-    for (const table of kept.filter((t) => t !== "sms_provider_deletions")) {
+    expect(kept.sort()).toEqual(["auth_rate_limit", "sms_provider_deletions", "subscription_plans", "visit_photo_audit_events"]);
+    for (const table of kept.filter((t) => !SALON_ROWS_KEPT.includes(t))) {
       const scope = CLEANUP_SCOPES[table]!;
       const reason = scope.kind === "keep" ? scope.reason.trim() : "";
       expect(reason.length, table).toBeGreaterThanOrEqual(20);
@@ -107,7 +111,7 @@ describe("zakres bloku względem schematu", () => {
       .map((config) => config.name);
     expect(withSalonId.length).toBeGreaterThan(25);
     expect(withSalonId).toEqual(expect.arrayContaining(Object.keys(exceptions)));
-    for (const table of withSalonId.filter((t) => t !== "sms_provider_deletions")) {
+    for (const table of withSalonId.filter((t) => !SALON_ROWS_KEPT.includes(t))) {
       const scope = CLEANUP_SCOPES[table]!;
       expect(scope.kind === "delete" ? scope.where : scope.kind, table).toBe(exceptions[table] ?? notDemoSalon);
     }

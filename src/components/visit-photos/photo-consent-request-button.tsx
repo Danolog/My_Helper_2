@@ -5,13 +5,17 @@ import { Loader2, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { mutationFetch } from "@/lib/api-client";
+import { PHOTO_RECIPIENT_STATEMENT, PHOTO_RECIPIENT_STATEMENT_VERSION } from "@/lib/visit-photos/staff-statements";
 
 type State = { kind: "idle" } | { kind: "sending" } | { kind: "sent" } | { kind: "error"; message: string };
 
 const ERROR_TEXT = "Nie udało się wysłać prośby o zgodę. Spróbuj ponownie za chwilę.";
 
-/** Oświadczenie personelu przed wysyłką (warunek z recenzji #792); trasa zapisuje je trwale z kontem. */
-export const RECIPIENT_CONFIRMATION_TEXT = "Adres e-mail na karcie podała klientka i link trafi do niej";
+/**
+ * Oświadczenie personelu przed wysyłką (warunek z recenzji #792); trasa zapisuje je trwale z kontem
+ * i numerem wersji treści (`lib/visit-photos/staff-statements`).
+ */
+export const RECIPIENT_CONFIRMATION_TEXT = PHOTO_RECIPIENT_STATEMENT;
 
 interface PhotoConsentRequestButtonProps {
   photoId: string;
@@ -38,7 +42,7 @@ export function PhotoConsentRequestButton({ photoId }: PhotoConsentRequestButton
       const res = await mutationFetch(`/api/visit-photos/${encodeURIComponent(photoId)}/consent-link`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ recipientConfirmed: true }),
+        body: JSON.stringify({ recipientConfirmed: true, statementVersion: PHOTO_RECIPIENT_STATEMENT_VERSION }),
       });
       const body = (await res.json().catch(() => null)) as { success?: boolean; error?: unknown } | null;
       if (res.ok && body?.success) {

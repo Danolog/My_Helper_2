@@ -98,11 +98,12 @@ export async function sendPhotoConsentRequestEmail(
     return { sent: false, reason: "send_failed" };
   }
   const recipientHash = photoRecipientHash(to);
-  auditVisitPhoto("visit_photo.consent_link_issued", {
+  await auditVisitPhoto("visit_photo.consent_link_issued", {
     salonId,
     photoId,
     actorUserId: issuer.actorUserId,
     reason: "channel:email",
+    statementVersion: issuer.statementVersion,
     ...(recipientHash ? { recipientHash } : {}),
   });
   return { sent: true };

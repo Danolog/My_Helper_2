@@ -18,6 +18,10 @@
  * publikacja i wpis galerii ze zdjęcia wizyty tylko z aktywną zgodą klienta na to zdjęcie;
  * DELETE nie dotyczy). Tylko odczyt client_consents i visit_photos oraz `RAISE`.
  *
+ * visit_photo_audit_events (migracja 0041): `visit_photo_audit_events_guard` (ślad tylko do
+ * dopisywania; DELETE wyłącznie wiersza starszego niż 365 dni, bez wyjątku dla bloków — tabela
+ * jest w nich `keep`). Tylko `RAISE`.
+ *
  * Nowy wyzwalacz w bazie = wpis tutaj (inaczej oba bloki i seed demo odmówią) i odświeżenie
  * plików SQL w `infra/db/cleanup/`.
  */
@@ -25,6 +29,7 @@ export const ALLOWED_GUARD_TRIGGERS: readonly string[] = [
   "public.client_consents.client_consents_guard_delete",
   "public.client_consents.client_consents_guard_update",
   "public.gallery_photos.gallery_photos_consent_guard",
+  "public.visit_photo_audit_events.visit_photo_audit_events_guard",
   "public.visit_photos.visit_photos_consent_guard",
   "public.voucher_events.voucher_events_guard",
   "public.vouchers.vouchers_guard",
