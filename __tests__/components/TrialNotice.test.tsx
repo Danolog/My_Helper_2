@@ -24,6 +24,7 @@ import type {
   PlanData,
   SubscriptionData,
 } from "@/app/dashboard/subscription/_types";
+import { PRICE_MISSING_CONTACT_TEXT } from "@/app/dashboard/subscription/_components/panel-purchase";
 import { TRIAL_FORFEIT_ON_PURCHASE_TEXT } from "@/lib/legal/checkout-consent";
 import { LEGAL_DOCUMENTS } from "@/lib/legal/documents";
 import { PLANS_ON_SALE } from "@/lib/plan-catalog";
@@ -238,7 +239,7 @@ describe("TrialNotice — zakup otwarty (atrapa)", () => {
   it.each(PLANS_ON_SALE)(
     'okres próbny na planie "%s" z PLANS_ON_SALE: klik „Wykup subskrypcję” woła onChangePlan raz z tym samym slugiem',
     (slug) => {
-      const onChangePlan = renderNotice(trialSubscription(), planWithSlug(slug));
+      const onChangePlan = renderNotice(trialSubscription(), planWithSlug(slug), { basic: planWithSlug("basic"), [slug]: planWithSlug(slug) });
 
       fireEvent.click(screen.getByRole("checkbox", { name: CONSENT_LABEL }));
     fireEvent.click(screen.getByRole("button", { name: BUY_BUTTON }));
@@ -297,7 +298,7 @@ describe("TrialNotice — zakup otwarty (atrapa)", () => {
     expect(purchase.textContent).toContain(TRIAL_FORFEIT_ON_PURCHASE_TEXT);
   });
 
-  it('pusta lista planów: brak tekstu „po okresie próbnym”, przycisk „Wykup subskrypcję” jest i klik woła onChangePlan z "basic"', () => {
+  it('pusta lista planów: brak tekstu „po okresie próbnym”, przycisk „Wykup subskrypcję” jest nieaktywny i nie woła onChangePlan', () => {
     const onChangePlan = renderNotice(
       trialSubscription(),
       planWithSlug("gold", "149.00"),
@@ -305,12 +306,13 @@ describe("TrialNotice — zakup otwarty (atrapa)", () => {
     );
 
     expect(screen.queryByText(/po okresie próbnym/)).toBeNull();
+    expect(screen.getByText(PRICE_MISSING_CONTACT_TEXT)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("checkbox", { name: CONSENT_LABEL }));
+    expect(screen.getByRole("button", { name: BUY_BUTTON })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: BUY_BUTTON }));
 
-    expect(onChangePlan).toHaveBeenCalledTimes(1);
-    expect(onChangePlan).toHaveBeenCalledWith("basic", TERMS_VERSION);
+    expect(onChangePlan).not.toHaveBeenCalled();
   });
 
   it('wiersz "basic" na liście z ceną "abc": render bez wyjątku, brak tekstu „po okresie próbnym”, przycisk „Wykup subskrypcję” jest', () => {
@@ -425,6 +427,24 @@ describe("TrialNotice — okres próbny po terminie (tryb tylko do odczytu, D2)"
 
     expect(screen.queryByText(TRIAL_ENDED_READ_ONLY_TITLE)).toBeNull();
     expect(screen.getByTestId("trial-notice")).not.toHaveAttribute("data-trial-ended");
+  });
+});
+
+describe("TrialNotice — okres próbny bez prawidłowej ceny planu", () => {
+  beforeEach(() => {
+    flags.purchaseOpen = true;
+  });
+
+  it.each([undefined, "abc"])("cena %s: bez kwoty, zdanie z kontaktem, przycisk nieaktywny, onChangePlan nie woła", (price) => {
+    const badPlan = { ...planWithSlug("basic"), priceMonthly: price as string };
+    const onChangePlan = renderNotice(trialSubscription(), badPlan, { basic: badPlan });
+
+    expect(screen.queryByTestId("plan-price-gross")).toBeNull();
+    expect(screen.getByText(PRICE_MISSING_CONTACT_TEXT)).toBeInTheDocument();
+    const button = screen.getByRole("button", { name: BUY_BUTTON });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(onChangePlan).not.toHaveBeenCalled();
   });
 });
 

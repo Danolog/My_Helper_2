@@ -13,7 +13,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterAll } from "vitest";
 import { NoSubscription } from "@/app/dashboard/subscription/_components/no-subscription";
-import { PURCHASE_CLOSED_CONTACT_TEXT } from "@/app/dashboard/subscription/_components/panel-purchase";
+import { PRICE_MISSING_CONTACT_TEXT, PURCHASE_CLOSED_CONTACT_TEXT } from "@/app/dashboard/subscription/_components/panel-purchase";
 import { PlanActions } from "@/app/dashboard/subscription/_components/plan-actions";
 import { formatDate } from "@/app/dashboard/subscription/_types";
 import type { ChangePlanHandler, PlanData, SubscriptionData } from "@/app/dashboard/subscription/_types";
@@ -22,6 +22,7 @@ import { TERMS_VERSION_MISMATCH_CODE, TRIAL_FORFEIT_ON_PURCHASE_TEXT } from "@/l
 import { LEGAL_DOCUMENTS } from "@/lib/legal/documents";
 import { SOLD_PLAN_SLUG } from "@/lib/plan-catalog";
 import { planPriceHeadline } from "@/lib/plan-price";
+import { SUPPORT_CONTACT } from "@/lib/support-contact";
 
 const flags = vi.hoisted(() => ({ purchaseOpen: true, real: false }));
 
@@ -204,11 +205,19 @@ describe.each(STATES)("PanelPurchase — %s, zakup zamknięty (wartość z modu�
 });
 
 describe("PanelPurchase — brak subskrypcji, lista planów bez ceny", () => {
-  it.each([undefined, "abc"])("cena %s: render bez wyjątku, bez kwoty, przycisk zakupu jest", (price) => {
-    render(<NoSubscription price={price} changePlanLoading={false} onChangePlan={vi.fn()} />);
+  it.each([undefined, "abc"])("cena %s: bez kwoty, zdanie z kontaktem, przycisk nieaktywny i nic nie wysyła", (price) => {
+    const onChangePlan = vi.fn().mockResolvedValue(null);
+    render(<NoSubscription price={price} changePlanLoading={false} onChangePlan={onChangePlan} />);
 
     expect(screen.queryByTestId("plan-price-gross")).toBeNull();
-    expect(screen.getByRole("button", { name: BUY_BUTTON })).toBeInTheDocument();
+    expect(screen.getByText(PRICE_MISSING_CONTACT_TEXT)).toBeInTheDocument();
+    expect(PRICE_MISSING_CONTACT_TEXT).toContain(SUPPORT_CONTACT);
+    const button = screen.getByRole("button", { name: BUY_BUTTON });
+    expect(button).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: CONSENT_LABEL }));
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(onChangePlan).not.toHaveBeenCalled();
   });
 });
 

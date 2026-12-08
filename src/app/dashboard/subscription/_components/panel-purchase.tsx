@@ -17,6 +17,10 @@ import type { ChangePlanHandler } from "../_types";
 export const PURCHASE_CLOSED_CONTACT_TEXT =
   `Zakup planu nie jest jeszcze dostępny. W sprawie dalszego dostępu napisz na ${SUPPORT_CONTACT}.`;
 
+/** Zdanie w miejscu kwoty, gdy brak prawidłowej ceny planu: zakup jest wtedy zablokowany. */
+export const PRICE_MISSING_CONTACT_TEXT =
+  `Nie udało się wczytać ceny planu, więc zakup jest chwilowo niedostępny. Napisz na ${SUPPORT_CONTACT}.`;
+
 /** Pole zgody na regulamin przy zakupie (wersja z rejestru dokumentów). */
 const TERMS_CONSENT = checkoutTermsConsent();
 
@@ -94,10 +98,15 @@ export function PanelPurchase({
 
   return (
     <div className={cn("flex flex-col gap-2", className)} data-testid="panel-purchase">
-      {/* Kwota nad polem zgody: brutto, tyle pobierze płatność; dopisek mówi „brutto (… netto + 23% VAT)”. */}
-      {validPrice && (
+      {/* Kwota nad polem zgody: brutto, tyle pobierze płatność; dopisek mówi „brutto (… netto + 23% VAT)”.
+          Bez prawidłowej ceny zgoda nie obejmowałaby kwoty, więc zamiast niej zdanie z kontaktem, a przycisk jest nieaktywny. */}
+      {validPrice ? (
         <span className={cn("text-sm", textClassName)}>
           <PlanPriceHeadline price={validPrice} />
+        </span>
+      ) : (
+        <span className={cn("text-sm", textClassName)} data-testid="panel-purchase-price-missing">
+          {PRICE_MISSING_CONTACT_TEXT}
         </span>
       )}
       <CheckoutTermsConsentField
@@ -112,9 +121,9 @@ export function PanelPurchase({
         <Button
           size="sm"
           onClick={() => {
-            if (TERMS_CONSENT && termsAccepted) void buyPlan(TERMS_CONSENT.version);
+            if (TERMS_CONSENT && termsAccepted && validPrice !== null) void buyPlan(TERMS_CONSENT.version);
           }}
-          disabled={changePlanLoading || TERMS_CONSENT === null || !termsAccepted}
+          disabled={changePlanLoading || TERMS_CONSENT === null || !termsAccepted || validPrice === null}
           className={buttonClassName}
         >
           {changePlanLoading ? (

@@ -88,7 +88,7 @@ interface PlanActionsProps {
   subscription: SubscriptionData;
   plan: PlanData;
   allPlans: AllPlansMap;
-  /** End of the period in which the purchase route refuses a new purchase (from the server), or null. */
+  /** Koniec okresu, w którym trasa zakupu odmawia nowego zakupu (z serwera), albo null. */
   purchaseBlockedUntil: string | null;
   /** Poziom AI z serwera (aiTier), nie z planu — steruje opisem AI w dialogu zmiany planu. */
   aiTier: AITier;
