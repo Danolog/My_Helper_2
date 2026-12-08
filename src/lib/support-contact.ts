@@ -18,9 +18,10 @@ function planChangeContactText(planName: "Basic" | "Pro"): string {
 export const PLAN_CHANGE_CONTACT_TEXT = planChangeContactText("Pro");
 
 /**
- * Ścieżka zmiany planu z Pro na Basic w okresie próbnym: trasa obniżenia
- * planu (`POST /api/subscriptions/downgrade`) obsługuje tylko opłaconą
- * subskrypcję (`active`) i na końcu okresu rozliczeniowego, którego okres
- * próbny nie ma. Zmianę robi administrator na prośbę salonu.
+ * Ścieżka zmiany planu z Pro na Basic w okresie próbnym i dla subskrypcji
+ * opłacanej w Stripe: trasa obniżenia planu (`POST /api/subscriptions/downgrade`)
+ * obsługuje tylko subskrypcję `active` bez subskrypcji w Stripe (okres próbny
+ * nie ma końca okresu rozliczeniowego, a w Stripe plan zmienia obsługa —
+ * 409 PLAN_CHANGE_UNSUPPORTED). Zmianę robi administrator na prośbę salonu.
  */
 export const PLAN_DOWNGRADE_CONTACT_TEXT = planChangeContactText("Basic");

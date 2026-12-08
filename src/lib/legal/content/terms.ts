@@ -234,8 +234,8 @@ Data: ……………………
 
 /**
  * Zmiany w wersji z płatną subskrypcją: daty wersji, ceny brutto, płatność
- * i odnowienie przez Stripe, brak płatności, zmiana planu, rezygnacja, faktura
- * VAT i zwrot przy odstąpieniu.
+ * i odnowienie przez Stripe, przechowywanie faktur po końcu umowy, brak
+ * płatności, zmiana planu, rezygnacja, faktura VAT i zwrot przy odstąpieniu.
  */
 const PAID_TERMS_CHANGES: readonly LegalTextChange[] = [
   [
@@ -259,6 +259,10 @@ const PAID_TERMS_CHANGES: readonly LegalTextChange[] = [
     "możemy rozwiązać umowę ze skutkiem natychmiastowym, z uzasadnieniem (pkt 16.4). Gdy umowa kończy się z naszej inicjatywy, zwracamy część opłaty za czas po jej zakończeniu.",
   ],
   [
+    "a z kopii zapasowych najpóźniej po upływie ich okresu przechowywania (Polityka prywatności, pkt 6).",
+    "a z kopii zapasowych najpóźniej po upływie ich okresu przechowywania (Polityka prywatności, pkt 6). Wyjątek: faktury za plan i historię płatności przechowujemy 5 lat od końca roku, w którym minął termin zapłaty podatku z danej faktury, bo tego wymagają przepisy podatkowe.",
+  ],
+  [
     "1. Po założeniu salonu zaczyna się bezpłatny okres próbny trwający 14 dni. Po jego końcu panel salonu przechodzi w tryb tylko do odczytu.",
     "1. Po założeniu salonu zaczyna się bezpłatny okres próbny trwający 14 dni. Po jego końcu panel salonu przechodzi w tryb tylko do odczytu, chyba że salon kupił plan. W trybie tylko do odczytu salon widzi swoje dane, ale nie dodaje nowych wizyt, a klienci nie zarezerwują wizyty online. Dane salonu zostają.",
   ],
@@ -280,7 +284,7 @@ const PAID_TERMS_CHANGES: readonly LegalTextChange[] = [
   ],
   [
     "10. **Zmiana planu.** Okres próbny salon zaczyna na planie Basic. Zmianę planu w czasie pilotażu salon zgłasza e-mailem na kontakt@nordsignal.cc. Zmianę wykonujemy ręcznie i potwierdzamy e-mailem z warunkami nowego planu.",
-    "10. **Zmiana planu.** Okres próbny salon zaczyna na planie Basic. Przy zakupie salon wybiera plan Basic albo Pro. Przejście z planu Basic na Pro w opłaconej subskrypcji salon zgłasza e-mailem na kontakt@nordsignal.cc. Przed zmianą wysyłamy e-mail z nową ceną i kwotą do zapłaty. Plan zmieniamy dopiero po wyraźnej zgodzie salonu w odpowiedzi na ten e-mail. Przejście z planu Pro na Basic salon ustawia w panelu. Działa od kolejnego okresu.\n11. **Rezygnacja.** Salon może w każdej chwili zrezygnować z subskrypcji w panelu. Subskrypcja kończy się z końcem opłaconego okresu i nie pobieramy kolejnych opłat. Do tego dnia salon ma pełny dostęp, potem panel przechodzi w tryb tylko do odczytu. Rezygnacja z subskrypcji nie kończy umowy o konto salonu (pkt 6.4).\n12. **Faktura.** Za każdą opłatę wystawiamy fakturę VAT na dane do faktury salonu. Wysyłamy ją e-mailem na adres konta właściciela, w terminie z ustawy o VAT. Potwierdzenie płatności w Aplikacji nie jest fakturą.",
+    "10. **Zmiana planu.** Okres próbny salon zaczyna na planie Basic. Przy zakupie salon wybiera plan Basic albo Pro. Zmianę planu w opłaconej subskrypcji, z Basic na Pro albo z Pro na Basic, salon zgłasza e-mailem na kontakt@nordsignal.cc. Przed zmianą wysyłamy e-mail z nową ceną i datą, od której obowiązuje. Plan zmieniamy dopiero po wyraźnej zgodzie salonu w odpowiedzi na ten e-mail. Nowy plan i nowa cena obowiązują od kolejnego okresu rozliczeniowego. Nie pobieramy dopłat i nie zwracamy części opłaty za bieżący okres.\n11. **Rezygnacja.** Salon może w każdej chwili zrezygnować z subskrypcji w panelu. Subskrypcja kończy się z końcem opłaconego okresu i nie pobieramy kolejnych opłat. Do tego dnia salon ma pełny dostęp, potem panel przechodzi w tryb tylko do odczytu. Rezygnacja z subskrypcji nie kończy umowy o konto salonu (pkt 6.4).\n12. **Faktura.** Za każdą opłatę wystawiamy fakturę VAT na dane do faktury salonu. Wysyłamy ją e-mailem na adres konta właściciela, w terminie z ustawy o VAT. Potwierdzenie płatności w Aplikacji nie jest fakturą.",
   ],
   [
     "w ciągu **14 dni od jej zawarcia**, bez podania przyczyny i bez kosztów.",

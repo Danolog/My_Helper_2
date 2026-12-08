@@ -39,6 +39,7 @@ import { logger } from "@/lib/logger";
 import { isPlanOnSale } from "@/lib/plan-catalog";
 import { netGrosze, planPriceDifference } from "@/lib/plan-price";
 import { PRO_INCLUDES_BASIC, proOnlyFeatures } from "@/lib/plan-features";
+import { hasRealStripeSubscription } from "@/lib/subscription-predicates";
 import { PLAN_CHANGE_CONTACT_TEXT, PLAN_DOWNGRADE_CONTACT_TEXT } from "@/lib/support-contact";
 import {
   cancelDialogAccessText,
@@ -128,13 +129,22 @@ export function PlanActions({
   // subskrypcji trasa zakupu odrzuca (409 PLAN_CHANGE_UNSUPPORTED), więc
   // opłacony Basic dostaje adres do zgłoszenia zmiany (zmiana ręczna).
   const canBuyPro = offerPro && subscription.status === "trialing" && isPlanPurchaseOpen();
-  // Obniżenie planu obsługuje trasa tylko dla opłaconej subskrypcji (`active`,
-  // na koniec okresu rozliczeniowego). Pro w okresie próbnym dostałby 404,
-  // więc zamiast przycisku jest adres, jak przy przejściu na Pro.
+  // Obniżenie planu obsługuje trasa tylko dla subskrypcji `active` bez
+  // subskrypcji w Stripe (na koniec okresu rozliczeniowego). Pro w okresie
+  // próbnym dostałby 404, a opłacona subskrypcja Stripe 409
+  // PLAN_CHANGE_UNSUPPORTED (Stripe pobierałby dalej cenę Pro), więc w obu
+  // przypadkach zamiast przycisku jest adres: zmianę robi obsługa ręcznie.
+  const paidInStripe = hasRealStripeSubscription(subscription.stripeSubscriptionId);
   const canDowngrade =
-    subscription.status === "active" && plan.slug === "pro" && !subscription.scheduledPlanId;
+    subscription.status === "active" &&
+    plan.slug === "pro" &&
+    !subscription.scheduledPlanId &&
+    !paidInStripe;
   const downgradeByContact =
-    subscription.status === "trialing" && plan.slug === "pro" && isPlanOnSale("basic");
+    plan.slug === "pro" &&
+    isPlanOnSale("basic") &&
+    (subscription.status === "trialing" ||
+      (subscription.status === "active" && paidInStripe && !subscription.scheduledPlanId));
 
   return (
     <div className="flex flex-wrap gap-3 pt-4 border-t">
@@ -156,7 +166,7 @@ export function PlanActions({
         </p>
       )}
 
-      {/* Downgrade: Pro -> Basic (paid subscription only, no pending downgrade) */}
+      {/* Downgrade: Pro -> Basic (active, no Stripe subscription, no pending downgrade) */}
       {canDowngrade && (
         <DowngradeDialog
           subscription={subscription}
@@ -167,7 +177,7 @@ export function PlanActions({
         />
       )}
 
-      {/* Pro w okresie próbnym: zmiana na Basic przez kontakt e-mail */}
+      {/* Pro w okresie próbnym albo opłacony w Stripe: zmiana na Basic przez kontakt e-mail */}
       {downgradeByContact && (
         <p className="self-center text-sm text-muted-foreground" data-testid="plan-downgrade-contact">
           {PLAN_DOWNGRADE_CONTACT_TEXT}

@@ -20,6 +20,7 @@ import {
   type SubscriptionCheckoutSession,
 } from "@/lib/subscription-confirmation";
 import { paidPeriodEndSql, paidPeriodStartSql } from "@/lib/subscription-paid-period";
+import { hasRealStripeSubscription } from "@/lib/subscription-predicates";
 import { subscriptionStateFromStripe, withLockedStripeSubscriptionRow } from "@/lib/subscription-sync";
 
 /**
@@ -298,9 +299,25 @@ async function handleInvoicePaid(event: Stripe.Event, stripe: Stripe) {
       logger.warn("Paid invoice line list incomplete in the event — period taken from the lines present", logContext);
     }
 
-    // Scheduled plan change (downgrade) — only on a live subscription.
+    // A subscription paid in Stripe changes plan only through support (Stripe and
+    // our row together). A scheduled change left on such a row (set before the
+    // purchase) would switch the plan only here while Stripe keeps charging the
+    // purchased price — so it is never applied: error for manual handling, both
+    // fields cleared, planId unchanged.
+    const dropScheduled =
+      hasRealStripeSubscription(sub.stripeSubscriptionId) && (!!sub.scheduledPlanId || !!sub.scheduledChangeAt);
+    if (dropScheduled) {
+      logger.error("Scheduled plan change on a Stripe-paid subscription NOT applied — cleared, manual handling", {
+        eventId: event.id,
+        subscriptionId: sub.id,
+        salonId: sub.salonId,
+      });
+    }
+    const clearScheduled = { scheduledPlanId: null, scheduledChangeAt: null };
+
+    // Scheduled plan change (downgrade) — only on a live subscription without Stripe billing.
     let newPlanId = sub.planId;
-    if (state && sub.scheduledPlanId && sub.scheduledChangeAt && new Date(sub.scheduledChangeAt) <= new Date()) {
+    if (!dropScheduled && state && sub.scheduledPlanId && sub.scheduledChangeAt && new Date(sub.scheduledChangeAt) <= new Date()) {
       newPlanId = sub.scheduledPlanId;
       logger.info("Applying scheduled plan change", { subscriptionId: sub.id });
     }
@@ -320,14 +337,19 @@ async function handleInvoicePaid(event: Stripe.Event, stripe: Stripe) {
             ? { currentPeriodStart: paidPeriodStartSql(paidPeriod), currentPeriodEnd: paidPeriodEndSql(paidPeriod) }
             : {}),
           planId: newPlanId,
-          ...(newPlanId !== sub.planId ? { scheduledPlanId: null, scheduledChangeAt: null } : {}),
+          ...(dropScheduled || newPlanId !== sub.planId ? clearScheduled : {}),
         })
         .where(eq(salonSubscriptions.id, sub.id));
-    } else if (paidPeriod) {
+    } else if (paidPeriod || dropScheduled) {
       // Final row (canceled, confirmed by Stripe): only the paid period, no revival.
       await tx
         .update(salonSubscriptions)
-        .set({ currentPeriodStart: paidPeriodStartSql(paidPeriod), currentPeriodEnd: paidPeriodEndSql(paidPeriod) })
+        .set({
+          ...(paidPeriod
+            ? { currentPeriodStart: paidPeriodStartSql(paidPeriod), currentPeriodEnd: paidPeriodEndSql(paidPeriod) }
+            : {}),
+          ...(dropScheduled ? clearScheduled : {}),
+        })
         .where(eq(salonSubscriptions.id, sub.id));
     }
 

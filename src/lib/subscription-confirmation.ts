@@ -315,6 +315,10 @@ export async function confirmSubscriptionCheckout(
         trialEndsAt,
         currentPeriodStart: period.start,
         currentPeriodEnd: period.end,
+        // Zakup ustala nowy plan: zaplanowana wcześniej zmiana (np. obniżenie
+        // z czasu bez Stripe) nie może go potem cofnąć tylko w naszej bazie.
+        scheduledPlanId: null,
+        scheduledChangeAt: null,
       };
 
       let record: SubscriptionRow | undefined;
