@@ -20,6 +20,12 @@ Publikacja = wdrożona rewizja, w której `/terms` i `/privacy` pokazują te wer
 Dlaczego zawsze przez wdrożenie: wdrożenie podaje `FREE_TOOLS` w dwa miejsca, do budowy obrazu i do usługi. Strony statyczne (`/terms`, `/privacy`, `/dpa`, `/contact`, strona „nie znaleziono”) mają link „Darmowe narzędzia” w nagłówku i stopce ze stanu z chwili budowy, a strony dynamiczne (`/`, `/pricing`, `/narzedzia`) i trasy narzędzi ze stanu usługi. Sama zmiana zmiennej usługi (`gcloud run services update --update-env-vars`) zmienia tylko strony dynamiczne i trasy, a strony statyczne zostają ze starym linkiem (albo bez niego) do następnego wdrożenia. Ścieżka gcloud tylko awaryjnie do szybkiego wyłączenia, potem i tak zmienna repo i wdrożenie.
 2. **`FREE_TOOL_AI=on`** dopiero po kroku 1, przy skonfigurowanym Upstash, i po teście na żywo: 3 zapytania z jednego adresu przechodzą, 4. dostaje 429.
 
+## Limit dzienny a sufit AI
+
+`FREE_TOOL_AI_DAILY_LIMIT` × 10 musi być mniejsze niż `AI_GLOBAL_DAILY_REQUEST_LIMIT`. Wywołanie narzędzia liczy się do sufitu AI całej aplikacji, więc zbyt duży limit narzędzia mógłby wyłączyć AI salonom. Przykład: sufit 300 → limit najwyżej 29; na produkcji 25. Domyślnie 100 przy suficie 2000.
+
+Przy złej parze narzędzie nie wywołuje modelu: każde zapytanie dostaje 503 (powód `over_global_share` w logu ostrzeżeń `[AI FreeTool] limit refused`, razem z limitem), bez zużycia liczników. Po każdej zmianie któregokolwiek z tych dwóch limitów sprawdź parę, zanim wdrożysz.
+
 ## Sprawdzenie
 
 - `/terms` zaczyna się od „Wersja: 08.12.2026 · obowiązuje od: 08.12.2026” (data wdrożenia, jeśli inna, patrz niżej) i ma rozdział „Darmowe narzędzia bez konta”.

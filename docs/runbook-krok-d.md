@@ -564,6 +564,10 @@ rejestru, poza zakresem tego PR.) Starej wartości nic nie pamięta, więc:
   w chwili rotacji);
 - liczniki limitów (wiadomości na odbiorcę, próby logowania) zaczynają od
   zera, bo ich klucze liczy się z sekretu;
+- tokeny wypisania z wiadomości o wolnych okienkach (`/wypisz#<token>`)
+  i tokeny potwierdzenia zgody nie zależą od sekretu: to losowe wartości,
+  w bazie tylko ich skrót SHA-256 lub sama wartość, bez klucza. Linki
+  wypisania działają po rotacji bez zmian i nic nie trzeba wysyłać ponownie;
 - skróty kontaktu w rejestrze zgód (`client_consents.contact_hash`) i skrót
   adresu przy zdjęciu nie zależą od sekretu — bez zmian.
 
