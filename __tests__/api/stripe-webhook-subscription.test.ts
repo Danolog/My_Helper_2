@@ -728,3 +728,96 @@ describe("webhook — opłacona sesja przy zamkniętym zakupie", () => {
     expect(closedCalls()).toEqual([]);
   });
 });
+
+// Zaplanowana zmiana planu z czasu bez Stripe nie może po zakupie zmienić planu
+// tylko w naszej bazie (Stripe pobiera cenę kupionego planu): webhook jej nie
+// stosuje na wierszu z prawdziwym Stripe, loguje błąd i czyści oba pola.
+describe("webhook invoice.paid — zaplanowana zmiana planu na wierszu opłacanym w Stripe", () => {
+  const PAST = new Date(Date.now() - 86_400_000);
+  const FUTURE = new Date(Date.now() + 10 * 86_400_000);
+  const ROW = {
+    id: "sub-local",
+    salonId: "salon-1",
+    planId: PLAN_PRO.id,
+    status: "active",
+    stripeSubscriptionId: "sub_1",
+    currentPeriodStart: new Date(PERIOD_START * 1000),
+    currentPeriodEnd: new Date(PERIOD_END * 1000),
+    canceledAt: null,
+    scheduledPlanId: "plan-basic" as string | null,
+    scheduledChangeAt: PAST as Date | null,
+  };
+  const INVOICE = {
+    id: "in_sched",
+    subscription: "sub_1",
+    payment_intent: "pi_sched",
+    billing_reason: "subscription_cycle",
+    amount_paid: 14900,
+    currency: "pln",
+    lines: { data: [{ period: { start: PERIOD_END, end: PERIOD_END + 30 * 86_400 } }], has_more: false },
+  };
+  const MSG = "Scheduled plan change on a Stripe-paid subscription NOT applied — cleared, manual handling";
+  const subWrites = () => f.committed.filter((w) => w.table === "salon_subscriptions");
+  const scheduledErrors = () => vi.mocked(logger.error).mock.calls.filter(([m]) => m === MSG);
+
+  it.each([
+    ["data zmiany minęła", PAST],
+    ["data zmiany w przyszłości", FUTURE],
+  ])("%s → plan bez zmian, oba pola wyczyszczone, logger.error bez danych osobowych", async (_n, at) => {
+    retrieveSubscription.mockResolvedValue({ ...STRIPE_SUB, status: "active" });
+    f.selects.push([{ ...ROW, scheduledChangeAt: at }]);
+
+    expect((await deliver(INVOICE, "invoice.paid")).status).toBe(200);
+
+    expect(subWrites()).toHaveLength(1);
+    expect(subWrites()[0]?.values).toEqual(
+      expect.objectContaining({ status: "active", planId: PLAN_PRO.id, scheduledPlanId: null, scheduledChangeAt: null })
+    );
+    expect(scheduledErrors()).toEqual([[MSG, { eventId: "evt_1", subscriptionId: "sub-local", salonId: "salon-1" }]]);
+    expect(f.committed.filter((w) => w.table === "subscription_payments")).toHaveLength(1);
+  });
+
+  it("tylko data bez planu docelowego → też wyczyszczone i zalogowane", async () => {
+    retrieveSubscription.mockResolvedValue({ ...STRIPE_SUB, status: "active" });
+    f.selects.push([{ ...ROW, scheduledPlanId: null }]);
+
+    expect((await deliver(INVOICE, "invoice.paid")).status).toBe(200);
+
+    expect(subWrites()[0]?.values).toEqual(
+      expect.objectContaining({ planId: PLAN_PRO.id, scheduledPlanId: null, scheduledChangeAt: null })
+    );
+    expect(scheduledErrors()).toHaveLength(1);
+  });
+
+  it("bez zaplanowanej zmiany → bez logu i bez czyszczenia pól", async () => {
+    retrieveSubscription.mockResolvedValue({ ...STRIPE_SUB, status: "active" });
+    f.selects.push([{ ...ROW, scheduledPlanId: null, scheduledChangeAt: null }]);
+
+    expect((await deliver(INVOICE, "invoice.paid")).status).toBe(200);
+
+    expect(subWrites()[0]?.values).not.toHaveProperty("scheduledPlanId");
+    expect(subWrites()[0]?.values).not.toHaveProperty("scheduledChangeAt");
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it("dawna symulacja sim_* → zmiana z minioną datą stosowana jak dotąd, bez logu błędu", async () => {
+    retrieveSubscription.mockResolvedValue({ ...STRIPE_SUB, id: "sim_1", status: "active" });
+    f.selects.push([{ ...ROW, stripeSubscriptionId: "sim_1" }]);
+
+    expect((await deliver({ ...INVOICE, subscription: "sim_1" }, "invoice.paid")).status).toBe(200);
+
+    expect(subWrites()[0]?.values).toEqual(
+      expect.objectContaining({ planId: "plan-basic", scheduledPlanId: null, scheduledChangeAt: null })
+    );
+    expect(scheduledErrors()).toEqual([]);
+  });
+
+  it("500: błąd bazy przy zapisie → rollback, pola zostają (Stripe ponowi)", async () => {
+    retrieveSubscription.mockResolvedValue({ ...STRIPE_SUB, status: "active" });
+    f.state.failNextSubscriptionWrite = { code: "08006" };
+    f.selects.push([ROW]);
+
+    expect((await deliver(INVOICE, "invoice.paid")).status).toBe(500);
+    expect(f.committed).toEqual([]);
+  });
+});

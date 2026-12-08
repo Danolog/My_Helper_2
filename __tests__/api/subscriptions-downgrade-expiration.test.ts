@@ -174,6 +174,28 @@ describe("POST /api/subscriptions/downgrade — subskrypcja opłacana w Stripe",
     expect(subWrites()[0]?.values).toEqual({ scheduledPlanId: PLAN_BASIC.id, scheduledChangeAt: PERIOD_END });
   });
 
+  it("400: niepoprawne body — przed blokadą i odczytem subskrypcji", async () => {
+    f.selects.push([{ subscription: PAID, plan: PLAN_PRO }]);
+
+    const { status } = await call(downgrade, "POST", { targetPlanSlug: 42 });
+
+    expect(status).toBe(400);
+    expect(f.state.transactions).toBe(0);
+    expect(f.committed).toEqual([]);
+  });
+
+  it("500: błąd bazy w transakcji (nie blokada) → 500, bez zapisu", async () => {
+    f.state.failNextLock = { code: "XX000" };
+    f.selects.push([{ subscription: PAID, plan: PLAN_PRO }]);
+
+    const { status, body } = await call(downgrade, "POST", { targetPlanSlug: "basic" });
+
+    expect(status).toBe(500);
+    expect(body.success).toBe(false);
+    expect(f.committed).toEqual([]);
+    expect(f.log.at(-1)).toBe("rollback");
+  });
+
   it("404: okres próbny (brak wiersza active) — jak dotąd, bez zapisu", async () => {
     f.selects.push([]);
 
