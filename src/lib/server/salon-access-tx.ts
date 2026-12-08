@@ -4,6 +4,7 @@ import { salonSubscriptions, subscriptionPlans } from "@/lib/schema";
 import type { DbTx } from "@/lib/server/repository";
 import {
   SALON_ACCESS_UNAVAILABLE,
+  pickSalonAccessRow,
   resolveSalonAccess,
   type SalonAccess,
   type SalonSubscriptionAccessRow,
@@ -44,6 +45,10 @@ export function selectSalonAccessRows(tx: DbTx, salonId: string): Promise<SalonA
 export async function readSalonAccessInTx(tx: DbTx, salonId: string): Promise<SalonAccess> {
   try {
     const rows = await tx.transaction((sp) => selectSalonAccessRows(sp, salonId));
+    if (pickSalonAccessRow(rows)?.status === "trialing" && !pickSalonAccessRow(rows)?.trialEndsAt) {
+      // Stan niespójny (każdy trial ma datę końca) — widoczny w logach.
+      logger.warn("Trialing subscription without trial end date", { salonId });
+    }
     return resolveSalonAccess(rows, new Date());
   } catch (error) {
     logger.error("Error reading salon subscription access in transaction", { error, salonId });

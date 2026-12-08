@@ -121,14 +121,27 @@ describe("Dane salonu: pełna nazwa firmy", () => {
   });
 
   it("nazwa bez zmian: PUT bez pola (zapis nie nadpisuje nazwy firmy)", async () => {
-    vi.mocked(mutationFetch).mockResolvedValue(
-      jsonResponse({ success: true, data: { ...SALON, sellerLegalName: "Anna Kowalska Studio Ania" } }),
-    );
+    // Kształt jak z route.ts: bez klucza sellerLegalName, gdy wołający go nie wysłał.
+    vi.mocked(mutationFetch).mockResolvedValue(jsonResponse({ success: true, data: { ...SALON } }));
     await renderPage({ ...SALON, sellerLegalName: "Anna Kowalska Studio Ania" });
     await save();
 
     await waitFor(() => expect(mutationFetch).toHaveBeenCalledTimes(1));
     expect(sentBody()).not.toHaveProperty("sellerLegalName");
+  });
+
+  it("zapis bez zmiany nazwy (odpowiedź bez klucza): pole zachowuje wartość i kolejny zapis jej nie wysyła", async () => {
+    vi.mocked(mutationFetch).mockResolvedValue(jsonResponse({ success: true, data: { ...SALON } }));
+    const input = await renderPage({ ...SALON, sellerLegalName: "Anna Kowalska Studio Ania" });
+    await save();
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Dane salonu zapisane!"));
+    expect(input.value).toBe("Anna Kowalska Studio Ania");
+
+    await save();
+    await waitFor(() => expect(mutationFetch).toHaveBeenCalledTimes(2));
+    const [, init] = vi.mocked(mutationFetch).mock.calls[1]!;
+    expect(JSON.parse((init as RequestInit).body as string)).not.toHaveProperty("sellerLegalName");
   });
 
   it("salon bez nazwy firmy i puste pole: PUT bez pola", async () => {

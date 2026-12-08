@@ -214,8 +214,12 @@ export default function SalonSettingsPage() {
         setDistrict(data.data?.district ?? "");
         // Serwer zwraca NIP jako 10 cyfr (bez kresek i „PL”).
         setNip(data.data?.nip ?? "");
-        setLegalName(data.data?.sellerLegalName ?? "");
-        setSavedLegalName(data.data?.sellerLegalName ?? "");
+        if (legalNameChanged) {
+          // Serwer zwraca nazwę tylko wtedy, gdy wysłaliśmy pole.
+          const storedLegalName: string = data.data?.sellerLegalName ?? "";
+          setLegalName(storedLegalName);
+          setSavedLegalName(storedLegalName);
+        }
         if (noticeChanged) {
           // Serwer zwraca adres po normalizacji (np. z ukośnikiem na końcu).
           const storedUrl: string = data.data?.privacyNoticeUrl ?? "";
