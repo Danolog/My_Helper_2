@@ -122,7 +122,7 @@ function getPaymentIntentIdFromInvoice(invoice: RawInvoiceData, fallback: string
  *
  * Stripe webhook endpoint that handles subscription lifecycle events:
  * - invoice.paid: renewal payment recorded when the invoice amount and currency can be converted (otherwise an error is logged), status synced from Stripe, paid period and plan (price of the paid line) from the invoice lines
- * - invoice.payment_failed: failed payment recorded when the invoice amount and currency can be converted (otherwise an error is logged), state synced from Stripe; past_due + newly recorded attempt → e-mail to the salon owner (once per attempt, a send failure is logged, still 200)
+ * - invoice.payment_failed: failed payment recorded when the invoice amount and currency can be converted (otherwise an error is logged), state synced from Stripe; past_due + newly recorded attempt → e-mail to the salon owner (one per invoice on the older API version that sends invoice.payment_intent, one per retry attempt on the newer one; a send failure is logged, still 200)
  * - customer.subscription.updated / deleted: state synced from Stripe (never the plan)
  *   (the event is only a signal — see src/lib/subscription-sync.ts)
  *
@@ -469,6 +469,11 @@ async function handleInvoicePaid(event: Stripe.Event, stripe: Stripe) {
  * w konflikt i nie wysyła drugi raz; próba bez zapisu (nieczytelna kwota)
  * nie ma klucza idempotencji, więc e-mail nie idzie (log). Błąd wysyłki nie
  * zmienia odpowiedzi (200) — powtórka zdarzenia nie wyśle już e-maila.
+ *
+ * Liczba e-maili zależy od wersji API endpointu: starsza (faktura ma
+ * `payment_intent`) — ponowne próby tej samej faktury mają ten sam PI, więc
+ * jeden e-mail na fakturę; nowsza (bez pola, klucz z `event.id`) — e-mail przy
+ * każdej próbie.
  */
 async function handleInvoicePaymentFailed(event: Stripe.Event, stripe: Stripe) {
   const invoice = event.data.object as unknown as RawInvoiceData;

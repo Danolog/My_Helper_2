@@ -199,6 +199,18 @@ describe("invoice.payment_failed — e-mail do właściciela salonu", () => {
     );
   });
 
+  it("błąd bazy w transakcji → 500, ani odczyt adresu właściciela, ani wysyłka nie są wołane", async () => {
+    f.state.failNextSubscriptionWrite = { code: "57P01" };
+    f.selects.push([LOCAL]);
+
+    const { status } = await deliver(INVOICE);
+
+    expect(status).toBe(500);
+    expect(f.committed).toEqual([]);
+    expect(mockOwnerEmail).not.toHaveBeenCalled();
+    expect(mockSendEmail).not.toHaveBeenCalled();
+  });
+
   it("błąd odczytu adresu właściciela → 200 + logger.error, bez wysyłki", async () => {
     mockOwnerEmail.mockRejectedValue(Object.assign(new Error("db down"), { code: "57P01" }));
     f.selects.push([LOCAL]);
