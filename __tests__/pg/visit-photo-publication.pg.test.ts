@@ -47,13 +47,13 @@ vi.mock("@/lib/storage", async (importOriginal) => ({
 
 import { consentContactHash } from "@/lib/consents/contact";
 import { clients, galleryPhotos, salons, user, visitPhotoAuditEvents, visitPhotos } from "@/lib/schema";
+import { decidePhotoConsentByToken, issuePhotoConsentLink } from "@/lib/visit-photos/consents";
 import {
   addVisitPhotoToGallery,
   listPublicationQueue,
   markVisitPhotoPublished,
   PublicationError,
 } from "@/lib/visit-photos/publication";
-import { decidePhotoConsentByToken, issuePhotoConsentLink } from "@/lib/visit-photos/consents";
 import { deleteGalleryEntryOfVisitPhoto } from "@/lib/visit-photos/repository";
 import { PHOTO_RECIPIENT_STATEMENT_VERSION } from "@/lib/visit-photos/staff-statements";
 
