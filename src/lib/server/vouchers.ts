@@ -22,13 +22,13 @@
  */
 import { createHash } from "node:crypto";
 import { and, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
-import { parseSalonPrivacyNoticeUrl, SALON_PRIVACY_NOTICE_KEY } from "@/lib/consents/salon-notice";
 import { isDemoSalon } from "@/lib/demo-salon";
 import { resolveModules } from "@/lib/features";
 import { readSalonNip } from "@/lib/salon-nip";
 import { readSalonWriteAccess } from "@/lib/salon-write-access";
 import { salons, services, voucherDefinitions, voucherEvents, vouchers } from "@/lib/schema";
 import { forSalon, type DbTx } from "@/lib/server/repository";
+import { resolveNoticeFromRow } from "@/lib/server/salon-privacy-notice";
 import { isActiveSalonService } from "@/lib/server/voucher-definitions";
 import { hashVoucherCode, newVoucherCode } from "@/lib/vouchers/code";
 import type {
@@ -191,7 +191,7 @@ export type VoucherSaleSalonChecks =
  * „Kup bon” i przyjęcie zamówienia) i listy kontrolnej panelu (`voucherSaleReadiness`), żeby
  * panel nie pisał „włączona”, gdy serwer odmawia, ani odwrotnie.
  */
-export function voucherSaleSalonChecks(salon: VoucherSaleSalonRow): VoucherSaleSalonChecks {
+export function voucherSaleSalonChecks(salonId: string, salon: VoucherSaleSalonRow): VoucherSaleSalonChecks {
   if (!resolveModules(salon.settingsJson ?? null).giftVouchers) return { ok: false, reason: "module_disabled" };
   const blik = readVoucherBlik(salon.settingsJson);
   // Numer liczy się tylko z potwierdzeniem bieżącej treści: zmiana treści potwierdzenia
@@ -199,8 +199,8 @@ export function voucherSaleSalonChecks(salon: VoucherSaleSalonRow): VoucherSaleS
   const blikPhone = blik.blikConsentVersion === VOUCHER_BLIK_CONSENT_VERSION ? usableVoucherBlikPhone(blik) : null;
   // Klauzula informacyjna salonu (RODO) też obowiązkowa: kupujący dostaje link przed zamówieniem
   // i w e-mailu (Ryan, warunek 1b pkt 5), a administratorem jego danych jest salon.
-  const settings = (salon.settingsJson ?? {}) as Record<string, unknown>;
-  const privacyNoticeUrl = parseSalonPrivacyNoticeUrl(settings[SALON_PRIVACY_NOTICE_KEY]);
+  // Wspólny wybór adresu: własny salonu, potem informacja hostowana przez MyHelpera.
+  const privacyNoticeUrl = resolveNoticeFromRow(salonId, salon)?.url ?? null;
   const sellerFields = missingVoucherSellerFields(salon);
   const missing: Array<Exclude<VoucherSaleRequirement, "active_offer">> = [];
   if (!blikPhone) missing.push("blik");
@@ -237,7 +237,7 @@ export async function voucherSaleState(tx: DbTx, salonId: string): Promise<Vouch
   if (!VOUCHER_ONLINE_SALE_OPEN) return { ok: false, reason: "online_sale_closed" };
   const salon = await readVoucherSaleSalon(tx, salonId);
   if (!salon) return { ok: false, reason: "salon_not_found" };
-  const checks = voucherSaleSalonChecks(salon);
+  const checks = voucherSaleSalonChecks(salonId, salon);
   if (!checks.ok) return { ok: false, reason: checks.reason };
   if (checks.sellerFields.length > 0 || !checks.privacyNoticeUrl) return { ok: false, reason: "seller_data_missing" };
   if (!checks.blikPhone) return { ok: false, reason: "payment_not_configured" };
@@ -386,7 +386,7 @@ export async function voucherSaleReadiness(salonId: string): Promise<VoucherSale
       : VOUCHER_ONLINE_SALE_OPEN
         ? null
         : "online_sale_closed";
-    const checks = voucherSaleSalonChecks(salon);
+    const checks = voucherSaleSalonChecks(salonId, salon);
     if (!checks.ok) return { found: true, blockedBy: blockedBy ?? checks.reason, missing: [], sellerFields: [] };
     const offer = await readActiveOfferDefinitions(tx, salonId);
     const missing = new Set<VoucherSaleRequirement>(checks.missing);
@@ -758,7 +758,7 @@ export async function sellVoucherInSalon(
 
     const salon = await readVoucherSaleSalon(tx, salonId);
     if (!salon) return { ok: false, error: "salon_not_found" };
-    const checks = voucherSaleSalonChecks(salon);
+    const checks = voucherSaleSalonChecks(salonId, salon);
     if (!checks.ok) return { ok: false, error: checks.reason };
     if (checks.sellerFields.length > 0) return { ok: false, error: "seller_data_missing" };
 

@@ -29,6 +29,7 @@ import {
   legalAcceptances,
 } from "../src/lib/schema";
 import { LEGAL_DOCUMENTS } from "../src/lib/legal/documents";
+import { CURRENT_SALON_NOTICE_TEMPLATE } from "../src/lib/legal/salon-notice";
 import {
   checkSeedClientOptions,
   checkSeedServerIdentity,
@@ -62,6 +63,10 @@ const CLIENT_USER_ID = "test-client-user-id-00001";
 const SALON_ID = "00000000-0000-4000-8000-000000000001";
 // Wpis akceptacji DPA salonu testowego (krok 3a).
 const SEED_DPA_ACCEPTANCE_ID = "00000000-0000-4000-8000-da0000000001";
+// Wpis akceptacji informacji salonu hostowanej przez MyHelpera (strona /salons/<id>/klauzula).
+const SEED_SALON_NOTICE_ACCEPTANCE_ID = "00000000-0000-4000-8000-da0000000002";
+// Stała data akceptacji w settingsJson.hostedNotice: seed deterministyczny.
+const SEED_SALON_NOTICE_ACCEPTED_AT = "2026-12-01T00:00:00.000Z";
 // Krótki adres salonu testowego `/s/beauty-studio-demo` (E2E: tests/client-portal/salon-short-link.spec.ts).
 const SALON_SLUG = "beauty-studio-demo";
 // Drugi właściciel i jego salon w stanie „okres próbny zakończony” (tylko odczyt).
@@ -246,6 +251,16 @@ async function seed() {
     // Klauzula salonu przy polu zgody na wiadomości o wolnych terminach (W3; bez niej pola nie ma).
     // Adres fikcyjny w domenie zastrzeżonej (RFC 2606) — E2E sprawdza tylko odnośnik.
     privacyNoticeUrl: "https://beautystudio.example/informacja-o-danych",
+    // Informacja salonu hostowana przez MyHelpera: zaakceptowana, z pełną nazwą firmy
+    // (E2E: tests/client-portal/salon-notice-page.spec.ts, strona 200). Własny adres wyżej
+    // ma pierwszeństwo w resolverze, więc linki w rezerwacji i bonach się nie zmieniają.
+    // Salon po okresie próbnym zostaje bez akceptacji (strona 404).
+    sellerLegalName: "Anna Testowa Beauty Studio Demo",
+    hostedNotice: {
+      templateId: CURRENT_SALON_NOTICE_TEMPLATE,
+      acceptedAt: SEED_SALON_NOTICE_ACCEPTED_AT,
+      acceptedBy: OWNER_USER_ID,
+    },
     deposits: {
       blikPhone: "+48000600704",
       blikConsentAt: "2026-11-21T00:00:00.000Z",
@@ -295,6 +310,22 @@ async function seed() {
     .onConflictDoNothing({ target: legalAcceptances.id });
 
   console.log("[seed-test] Ensured DPA acceptance for test salon");
+
+  // 3b. Wiersz historii akceptacji informacji salonu (w produkcji zapisuje go trasa
+  // /api/salon/hosted-notice razem z hostedNotice). Stałe id + DO NOTHING, jak DPA.
+  await db
+    .insert(legalAcceptances)
+    .values({
+      id: SEED_SALON_NOTICE_ACCEPTANCE_ID,
+      salonId: SALON_ID,
+      userId: OWNER_USER_ID,
+      document: "salon_notice",
+      version: CURRENT_SALON_NOTICE_TEMPLATE,
+      source: "settings",
+    })
+    .onConflictDoNothing({ target: legalAcceptances.id });
+
+  console.log("[seed-test] Ensured salon notice acceptance for test salon");
 
   // 4. Create employee linked to owner user
   const employeeData = [

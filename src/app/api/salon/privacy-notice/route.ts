@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { logger } from "@/lib/logger";
 import { requireSalonStaff } from "@/lib/salon-context";
-import { readSalonPrivacyNoticeUrl } from "@/lib/server/salon-privacy-notice";
+import { readSalonOwnPrivacyNoticeUrl } from "@/lib/server/salon-privacy-notice";
 
 /**
  * GET /api/salon/privacy-notice — adres informacji salonu o przetwarzaniu
@@ -10,8 +10,10 @@ import { readSalonPrivacyNoticeUrl } from "@/lib/server/salon-privacy-notice";
  *
  * Tylko właściciel salonu z sesji — recepcja i pracownik 403; salonu nie
  * bierzemy z żądania (requireSalonStaff: 401 bez sesji, 404 konto bez
- * salonu). Odczyt przez forSalon (readSalonPrivacyNoticeUrl); adres, który nie
+ * salonu). Odczyt przez forSalon (readSalonOwnPrivacyNoticeUrl); adres, który nie
  * przechodzi reguły https, wraca jako null — tak samo widzi go strona rezerwacji.
+ * Tylko własny adres salonu, nigdy hostowany (`/salons/<id>/klauzula`): formularz
+ * zapisałby go jako własny i wycofanie akceptacji przestałoby go zdejmować.
  */
 
 /** Tylko właściciel — `roles: []` wyklucza recepcję i pracownika. */
@@ -22,7 +24,7 @@ export async function GET() {
     const guard = await requireSalonStaff(OWNER_ONLY);
     if (guard.error) return guard.error;
 
-    const privacyNoticeUrl = await readSalonPrivacyNoticeUrl(guard.ctx.salonId);
+    const privacyNoticeUrl = await readSalonOwnPrivacyNoticeUrl(guard.ctx.salonId);
     return NextResponse.json({ success: true, data: { privacyNoticeUrl } });
   } catch (error) {
     logger.error("[Salon Privacy Notice API] GET Error", { error });
