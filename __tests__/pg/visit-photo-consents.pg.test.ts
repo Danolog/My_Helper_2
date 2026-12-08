@@ -599,7 +599,7 @@ suite("visit-photos/consents: wycofanie i odmowa przez personel", () => {
     await expect(withdrawPhotoConsent(salonId, photo.id, { source: "link_zdjecia", withdrawnBy: null })).resolves.toEqual({
       photoDeleted: true,
       withdrawn: 3,
-      notice: { clientId: photo.clientId, wasPublished: false },
+      notice: { clientId: photo.clientId, wasPublished: false, recipientHash: consentContactHash("email", "klientka@example.invalid") },
     });
     expect(storage.deleteFile).toHaveBeenCalledWith(copy);
     expect(storage.deletePrivate).toHaveBeenCalledWith(salonId, photo.objectName);
@@ -674,7 +674,7 @@ suite("visit-photos/consents: wycofanie i odmowa przez personel", () => {
     await expect(withdrawPhotoConsent(salonId, photo.id, { source: "link_zdjecia", withdrawnBy: null })).resolves.toEqual({
       photoDeleted: true,
       withdrawn: 2,
-      notice: { clientId: photo.clientId, wasPublished: false },
+      notice: { clientId: photo.clientId, wasPublished: false, recipientHash: consentContactHash("email", "klientka@example.invalid") },
     });
     expect(storage.deleteFile).not.toHaveBeenCalled();
     expect(storage.deletePrivate).toHaveBeenCalledWith(salonId, photo.objectName);

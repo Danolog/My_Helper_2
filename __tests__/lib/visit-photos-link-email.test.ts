@@ -42,12 +42,14 @@ vi.mock("@/lib/email", async (importOriginal) => ({
 }));
 vi.mock("@/lib/logger", () => ({ logger: m.logger }));
 
+import { consentContactHash } from "@/lib/consents/contact";
 import { PhotoConsentSalonNameError } from "@/lib/consents/texts";
 import { PhotoConsentError } from "@/lib/visit-photos/consents";
 import {
   sendPhotoConsentRequestEmail,
   sendPhotoWithdrawalLinkEmail,
   sendPhotoWithdrawnEmail,
+  WITHDRAWN_EMAIL_RECIPIENT_CHANGED_CODE,
 } from "@/lib/visit-photos/link-email";
 
 const SALON = "11111111-1111-4111-8111-111111111111";
@@ -158,7 +160,14 @@ describe("sendPhotoWithdrawalLinkEmail", () => {
 });
 
 describe("sendPhotoWithdrawnEmail (A6)", () => {
-  const INPUT = { salonId: SALON, clientId: "c1", salonName: "Salon <Ania>", wasPublished: false };
+  const INPUT = {
+    salonId: SALON,
+    clientId: "c1",
+    salonName: "Salon <Ania>",
+    wasPublished: false,
+    // Skrót adresu, na który poszedł link (zapisany przy zdjęciu i zgodzie).
+    recipientHash: consentContactHash("email", "ania@example.pl"),
+  };
 
   beforeEach(() => {
     m.rows = [{ email: "  Ania@Example.PL " }];
@@ -187,6 +196,24 @@ describe("sendPhotoWithdrawnEmail (A6)", () => {
     const msg = m.sendEmail.mock.calls[0]![0] as { html: string; subject: string };
     expect(msg.subject).toBe("Zgoda na zdjęcie wycofana");
     expect(msg.html).toContain("z wizyty w salonie.");
+  });
+
+  it("adres na karcie zmieniony po zdjęciu: bez wysyłki, log ze stałym kodem bez adresu", async () => {
+    m.rows = [{ email: "ktos.inny@example.pl" }];
+    await expect(sendPhotoWithdrawnEmail(INPUT)).resolves.toBe(false);
+    expect(m.sendEmail).not.toHaveBeenCalled();
+    expect(m.logger.warn).toHaveBeenCalledWith("[VisitPhotos] withdrawal confirmation e-mail skipped", {
+      code: WITHDRAWN_EMAIL_RECIPIENT_CHANGED_CODE,
+      salonId: SALON,
+    });
+    expect(JSON.stringify(m.logger.warn.mock.calls)).not.toMatch(/example\.pl/i);
+  });
+
+  it("ta sama skrzynka inną wielkością liter: wysyłka; brak skrótu odbiorcy: bez wysyłki", async () => {
+    m.rows = [{ email: "ANIA@example.PL" }];
+    await expect(sendPhotoWithdrawnEmail(INPUT)).resolves.toBe(true);
+    await expect(sendPhotoWithdrawnEmail({ ...INPUT, recipientHash: null })).resolves.toBe(false);
+    expect(m.sendEmail).toHaveBeenCalledTimes(1);
   });
 
   it("karta bez poprawnego adresu albo bez karty: false, bez wysyłki", async () => {

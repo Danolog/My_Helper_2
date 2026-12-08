@@ -190,9 +190,11 @@ export async function withdrawPhotoLink(token: unknown): Promise<PhotoLinkWithdr
     .raw((tx) => salonNameInTx(tx, link.salonId))
     .catch(() => null);
   if (notice) {
-    const { clientId, wasPublished } = notice;
+    const { clientId, wasPublished, recipientHash } = notice;
     await Promise.all([
-      clientId ? sendPhotoWithdrawnEmail({ salonId: link.salonId, clientId, salonName, wasPublished }) : null,
+      clientId
+        ? sendPhotoWithdrawnEmail({ salonId: link.salonId, clientId, salonName, wasPublished, recipientHash })
+        : null,
       pushPhotoWithdrawalToOwner({ salonId: link.salonId, photoId: link.photoId, wasPublished }),
     ]);
   }

@@ -22,7 +22,7 @@
  * Surowy token istnieje tylko w treści wiadomości; log i ślad: id salonu i zdjęcia.
  */
 import { eq, and } from "drizzle-orm";
-import { normalizeConsentContact } from "@/lib/consents/contact";
+import { consentContactHash, normalizeConsentContact } from "@/lib/consents/contact";
 import { photoConsentUrl } from "@/lib/consents/links";
 import { photoConsentText } from "@/lib/consents/texts";
 import { renderEmailButton, renderEmailLayout, sendEmail } from "@/lib/email";
@@ -156,19 +156,26 @@ export async function sendPhotoWithdrawalLinkEmail(input: {
   }
 }
 
+/** Stały kod logu: adres na karcie inny niż ten, na który poszedł link — potwierdzenie nie wychodzi. */
+export const WITHDRAWN_EMAIL_RECIPIENT_CHANGED_CODE = "withdrawn_email_recipient_changed";
+
 /**
  * Potwierdzenie wycofania zgody na zdjęcie e-mailem na adres z karty (A6). Informacja, bez linku
  * i bez tokenu. Gdy salon oznaczył zdjęcie jako opublikowane, wiadomość mówi, że salon dostał
- * zadanie usunięcia posta. Nigdy nie rzuca: brak karty, adresu albo błąd wysyłki zostaje w logu
- * (bez adresu).
+ * zadanie usunięcia posta. Wiadomość idzie tylko na adres o skrócie zapisanym przy zdjęciu i zgodzie
+ * (`recipientHash`, ten sam adres, na który poszedł link): adres zmieniony na karcie po zdjęciu
+ * mógłby należeć do kogoś innego, a wiadomość mówi o zdjęciu. Inny adres albo brak skrótu → bez
+ * wysyłki, log ze stałym kodem. Nigdy nie rzuca: brak karty, adresu albo błąd wysyłki zostaje
+ * w logu (bez adresu).
  */
 export async function sendPhotoWithdrawnEmail(input: {
   salonId: string;
   clientId: string;
   salonName: string | null;
   wasPublished: boolean;
+  recipientHash: string | null;
 }): Promise<boolean> {
-  const { salonId, clientId, salonName, wasPublished } = input;
+  const { salonId, clientId, salonName, wasPublished, recipientHash } = input;
   try {
     const [card] = await forSalon(salonId).raw((tx) =>
       tx
@@ -179,6 +186,13 @@ export async function sendPhotoWithdrawnEmail(input: {
     );
     const email = normalizeConsentContact("email", card?.email);
     if (!email) return false;
+    if (!recipientHash || consentContactHash("email", email) !== recipientHash) {
+      logger.warn("[VisitPhotos] withdrawal confirmation e-mail skipped", {
+        code: WITHDRAWN_EMAIL_RECIPIENT_CHANGED_CODE,
+        salonId,
+      });
+      return false;
+    }
     const name = salonName?.trim() || null;
     const where = name ? `w ${escapeHtml(name)}` : "w salonie";
     const published = wasPublished

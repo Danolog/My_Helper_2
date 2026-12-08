@@ -425,6 +425,11 @@ export type PhotoWithdrawalNotice = {
   clientId: string | null;
   /** Salon oznaczył zdjęcie jako opublikowane: wpis w panelu niesie zadanie „usuń post”. */
   wasPublished: boolean;
+  /**
+   * Skrót adresu e-mail, na który poszedł link (`consentContactHash`, z wiersza zdjęcia albo zgody).
+   * Potwierdzenie wycofania idzie tylko na adres karty o tym samym skrócie; null = nie wysyłać.
+   */
+  recipientHash: string | null;
 };
 
 export type PhotoWithdrawalResult = { photoDeleted: boolean; withdrawn: number; notice: PhotoWithdrawalNotice | null };
@@ -461,7 +466,7 @@ export async function withdrawPhotoConsent(
           isNull(clientConsents.withdrawnAt)
         )
       )
-      .returning({ id: clientConsents.id, clientId: clientConsents.clientId });
+      .returning({ id: clientConsents.id, clientId: clientConsents.clientId, contactHash: clientConsents.contactHash });
     if (!photoDeleted && rows.length === 0) return { photoDeleted, withdrawn: 0, notice: null };
     // Ślad wycofania w tej samej transakcji: bez wpisu nie ma wycofania.
     await recordVisitPhotoAudit(tx, "visit_photo.consent_withdrawn", {
@@ -473,6 +478,7 @@ export async function withdrawPhotoConsent(
     const notice: PhotoWithdrawalNotice = {
       clientId: photo?.clientId ?? rows.find((row) => row.clientId)?.clientId ?? null,
       wasPublished: Boolean(photo?.sharedAt),
+      recipientHash: photo?.clientEmailHash ?? rows.find((row) => row.contactHash)?.contactHash ?? null,
     };
     // Powiadomienie salonu w tej samej transakcji: salon dowie się o każdym wycofaniu.
     await tx.insert(notifications).values({
