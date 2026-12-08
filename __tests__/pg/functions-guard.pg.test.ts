@@ -88,7 +88,7 @@ const FUNCTION_EXCEPTIONS: FunctionException[] = [
   },
   {
     name: "public.visit_photo_audit_events_guard()",
-    reason: "Funkcja wyzwalacza śladu zdjęć wizyt i zgód (0041): wpis tylko z czasem transakcji, każdy UPDATE odrzucony, DELETE tylko wpisów starszych niż 365 dni dla każdej roli (także właściciela tabel); SECURITY INVOKER, search_path przypięty, bez EXECUTE dla PUBLIC; innych tabel nie czyta ani nie zapisuje.",
+    reason: "Funkcja wyzwalacza śladu zdjęć wizyt i zgód (0041): wpis roli spoza właściciela tabeli tylko z czasem transakcji (właściciel albo jego członek odtwarza kopię z czasem źródła), każdy UPDATE odrzucony, DELETE tylko wpisów starszych niż 365 dni dla każdej roli; SECURITY INVOKER, search_path przypięty, bez EXECUTE dla PUBLIC; czyta tylko pg_catalog.pg_class (właściciel tej tabeli), innych tabel nie czyta ani nie zapisuje.",
     acceptedBy: ["CTO", "CRCO"],
     pr: 798,
   },

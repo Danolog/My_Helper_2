@@ -26,13 +26,23 @@
 --    consent_link_statement_version (wydanie linku). Strażnik RLS czyta tę migrację z listy
 --    RLS_EXTRA_MIGRATION_FILES.
 -- 3. visit_photo_audit_events_guard (BEFORE INSERT OR UPDATE OR DELETE; SECURITY INVOKER, tylko
---    RAISE; lista w scripts/db-guard-triggers.ts), dla każdej roli, także właściciela tabeli:
---      INSERT — created_at = czas transakcji (MHA01): wpisu nie da się antydatować;
---      UPDATE — zawsze odmowa (MHA02);
---      DELETE — tylko wiersz starszy niż 365 dni (MHA02). Ślad przechowujemy 365 dni i nikt go nie
---        skraca: ani salon (rola aplikacji nie ma DELETE), ani procedura usuwania salonu czy danych
---        testowych (tabela poza ich zakresem, jak sms_provider_deletions). Starsze wiersze usuwa
---        cron retencji (src/lib/server/system/visit-photos-retention.ts).
+--    RAISE; lista w scripts/db-guard-triggers.ts):
+--      INSERT — dla roli spoza właściciela tabeli (rola aplikacji, ścieżki salonu przez forSalon)
+--        created_at = czas transakcji (MHA01): wpisu nie da się antydatować. Właściciel tabeli albo
+--        jego członek wstawia wpis z czasem źródła (odtworzenie kopii: pg_restore, psql); i tak może
+--        wyłączyć wyzwalacz, więc wyjątek nie daje mu nic nowego. Sprawdzamy członkostwo w roli
+--        właściciela (pg_class.relowner), nie brak członkostwa w myhelper_app: myhelper_svc jest
+--        członkiem myhelper_app, ale nie odwrotnie;
+--      UPDATE — zawsze odmowa (MHA02), dla każdej roli;
+--      DELETE — tylko wiersz starszy niż 365 dni (MHA02), dla każdej roli. Starsze wiersze usuwa
+--        cron retencji (src/lib/server/system/visit-photos-retention.ts), który najpierw sprawdza,
+--        że ten wyzwalacz istnieje i jest włączony.
+--    Granica ochrony: rola aplikacji (ścieżki salonu) tylko dopisuje: nie zmienia, nie usuwa i nie
+--    skraca śladu. Właściciel tabel (poziom administratora bazy, poza aplikacją) może wstawić wpis
+--    z czasem źródła przy odtwarzaniu kopii, a także wyłączyć wyzwalacz, wyczyścić albo usunąć
+--    tabelę. Takie działanie to decyzja Ethana albo Darka i nie jest dostępne z aplikacji.
+--    Procedury usuwania salonu i danych testowych śladu nie ruszają (tabela poza ich zakresem,
+--    jak sms_provider_deletions).
 -- 4. client_consents_guard_update() (CREATE OR REPLACE; treść z 0040 plus dwie zmiany):
 --    a) INSERT decyzji z linku zdjęcia: link_statement_version = niepusty numer wersji z wiersza
 --       zdjęcia (bieżące wydanie) → inaczej MHC01. Link wydany przed 0041 nie ma numeru: decyzja
@@ -91,18 +101,22 @@ GRANT SELECT, INSERT ON TABLE visit_photo_audit_events TO myhelper_app;
 -- Wydanie linku zapisuje numer wersji oświadczenia razem z kontem i czasem (0040).
 GRANT UPDATE (consent_link_statement_version) ON TABLE visit_photos TO myhelper_app;
 --> statement-breakpoint
--- Ślad tylko do dopisywania, z czasem transakcji; usunięcie dopiero po 365 dniach (nagłówek, punkt 3).
+-- Ślad tylko do dopisywania, z czasem transakcji (poza właścicielem tabeli przy odtwarzaniu kopii);
+-- usunięcie dopiero po 365 dniach (nagłówek, punkt 3).
 CREATE FUNCTION visit_photo_audit_events_guard() RETURNS trigger
   LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog AS $guard$
 BEGIN
   IF TG_OP = 'INSERT' THEN
-    IF NEW.created_at IS DISTINCT FROM now() THEN
+    -- Właściciel tabeli (albo jego członek) odtwarza kopię z czasem źródła; reszta ról dostaje
+    -- czas transakcji. SECURITY INVOKER: current_user to rola, która wstawia.
+    IF NEW.created_at IS DISTINCT FROM now()
+       AND NOT pg_catalog.pg_has_role(current_user, (SELECT c.relowner FROM pg_catalog.pg_class c WHERE c.oid = TG_RELID), 'MEMBER') THEN
       RAISE EXCEPTION USING ERRCODE = 'MHA01', MESSAGE = 'visit_photo_audit_events: czas wpisu to czas transakcji';
     END IF;
     RETURN NEW;
   END IF;
   -- Okres przechowywania śladu: 365 dni dla każdej roli i każdej procedury (bez wyjątku dla
-  -- usuwania salonu): wcześniej wpisu nie usuwa nikt.
+  -- usuwania salonu ani dla właściciela tabeli): młodszego wpisu nie usuwa żaden DELETE.
   IF TG_OP = 'DELETE' AND OLD.created_at < now() - interval '365 days' THEN
     RETURN OLD;
   END IF;
@@ -237,7 +251,7 @@ BEGIN
 END
 $guard$;
 --> statement-breakpoint
-COMMENT ON TABLE visit_photo_audit_events IS 'Ślad zdjęć wizyt i zgód: zdarzenie (dodanie, odczyt, usunięcie, kopie publiczne, wydanie linku, decyzja, wycofanie), salon, id zdjęcia, konto personelu (NULL = klientka z linku albo system), powód, numer wersji oświadczenia personelu (dodanie zdjęcia, wydanie linku), skrót HMAC adresu odbiorcy linku, czas transakcji. Bez danych klientki i bez kluczy obcych (przeżywa zdjęcie, kartę i salon). Tylko dopisywanie: rola aplikacji SELECT, INSERT; wyzwalacz visit_photo_audit_events_guard odrzuca UPDATE i DELETE wiersza młodszego niż 365 dni dla każdej roli. Retencja: 365 dni, potem usuwa cron (system/visit-photos-retention.ts).';
+COMMENT ON TABLE visit_photo_audit_events IS 'Ślad zdjęć wizyt i zgód: zdarzenie (dodanie, odczyt, usunięcie, kopie publiczne, wydanie linku, decyzja, wycofanie), salon, id zdjęcia, konto personelu (NULL = klientka z linku albo system), powód, numer wersji oświadczenia personelu (dodanie zdjęcia, wydanie linku), skrót HMAC adresu odbiorcy linku, czas transakcji. Bez danych klientki i bez kluczy obcych (przeżywa zdjęcie, kartę i salon). Rola aplikacji (ścieżki salonu) tylko dopisuje: nie zmienia, nie usuwa i nie skraca śladu. UPDATE odrzucony dla każdej roli. DELETE wpisu młodszego niż 365 dni odrzucony dla każdej roli. Czas wpisu dla roli aplikacji = czas transakcji. Właściciel tabel (poziom administratora bazy, poza aplikacją) może wstawić wpis z czasem źródła przy odtwarzaniu kopii, a także wyłączyć wyzwalacz, wyczyścić albo usunąć tabelę. Takie działanie to decyzja Ethana albo Darka i nie jest dostępne z aplikacji. Wyzwalacz visit_photo_audit_events_guard; retencja: 365 dni, potem usuwa cron (system/visit-photos-retention.ts), który sprawdza, że wyzwalacz jest włączony.';
 --> statement-breakpoint
 COMMENT ON COLUMN visit_photo_audit_events.statement_version IS 'Numer wersji treści oświadczenia personelu (src/lib/visit-photos/staff-statements.ts) potwierdzonego przy dodaniu zdjęcia albo wydaniu linku; przy innych zdarzeniach NULL.';
 --> statement-breakpoint
@@ -291,6 +305,17 @@ BEGIN
     AND (p.prosecdef OR NOT coalesce(p.proconfig @> ARRAY['search_path=pg_catalog'], false));
   IF bad IS NOT NULL THEN
     RAISE EXCEPTION 'funkcje nie są SECURITY INVOKER z search_path = pg_catalog: %', bad;
+  END IF;
+  -- Wyjątek MHA01 tylko dla członków roli właściciela tabeli (nagłówek, punkt 3).
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_proc p JOIN pg_namespace ns ON ns.oid = p.pronamespace
+    WHERE ns.nspname = 'public' AND p.proname = 'visit_photo_audit_events_guard'
+      AND p.prosrc LIKE '%pg_has_role(current_user, (SELECT c.relowner FROM pg_catalog.pg_class c WHERE c.oid = TG_RELID), ''MEMBER'')%'
+  ) THEN
+    RAISE EXCEPTION 'visit_photo_audit_events_guard bez reguły właściciela tabeli dla MHA01';
+  END IF;
+  IF pg_has_role('myhelper_app', (SELECT relowner FROM pg_class WHERE oid = 'public.visit_photo_audit_events'::regclass), 'MEMBER') THEN
+    RAISE EXCEPTION 'myhelper_app jest członkiem roli właściciela visit_photo_audit_events (antydatowanie śladu)';
   END IF;
   FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('myhelper_app', 'myhelper_app_login') LOOP
     SELECT string_agg(p, ', ') INTO bad
