@@ -430,8 +430,15 @@ async function handleInvoicePaid(event: Stripe.Event, stripe: Stripe) {
         .where(eq(salonSubscriptions.id, sub.id));
     }
 
-    // Stripe retry tego samego eventu nie może zdublować historii płatności
+    // Stripe retry tego samego eventu nie może zdublować historii płatności.
+    // Starsza wersja API: kolejne próby tej samej faktury mają ten sam PaymentIntent,
+    // więc wcześniejsze invoice.payment_failed mogło już zapisać wiersz „failed” z tym
+    // kluczem — udana płatność zmienia go na „succeeded” (kwota i data z tej płatności).
+    // Tylko failed → succeeded: istniejący „succeeded” zostaje (ponowione invoice.paid
+    // nie zmienia daty zapłaty), a spóźnione payment_failed (ON CONFLICT DO NOTHING)
+    // nigdy nie cofa succeeded.
     if (paid) {
+      const paidAt = new Date();
       await tx
         .insert(subscriptionPayments)
         .values({
@@ -441,9 +448,13 @@ async function handleInvoicePaid(event: Stripe.Event, stripe: Stripe) {
           currency: paid.currency,
           stripePaymentIntentId: paymentIntentId,
           status: "succeeded",
-          paidAt: new Date(),
+          paidAt,
         })
-        .onConflictDoNothing({ target: subscriptionPayments.stripePaymentIntentId });
+        .onConflictDoUpdate({
+          target: subscriptionPayments.stripePaymentIntentId,
+          set: { status: "succeeded", amount: paid.amount, currency: paid.currency, paidAt },
+          setWhere: eq(subscriptionPayments.status, "failed"),
+        });
     }
 
     return { subscriptionId: sub.id, status: state?.status ?? sub.status, final: !state };
