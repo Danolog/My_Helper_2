@@ -36,7 +36,14 @@
 #       (trasa /api/cron/sms-deletions, stałe komunikaty z
 #       src/lib/server/retention/sms-provider-deletions.ts) oraz SMS wysłany
 #       bez zapisu w historii (stały komunikat z src/lib/sms.ts)
-# (5), (6) i (7) dublują ogólny alert (1) celowo: osobna nazwa w powiadomieniu
+#   (8) alert na logach: zdjęcia wizyt — retencja śladu odmawia (wyzwalacz
+#       śladu wyłączony, kod VISIT_PHOTO_AUDIT_GUARD_OFF) albo sprzątanie kopii
+#       publicznych niedokończone lub z osieroconym obiektem (kody
+#       public_copy_sweep_incomplete, public_copy_orphaned,
+#       public_copy_delete_failed oraz komunikat „public copy not recognized”;
+#       src/lib/server/system/visit-photos-retention.ts, src/lib/visit-photos).
+#       Część tych wpisów ma severity WARNING, więc filtr zaczyna od WARNING.
+# (5), (6), (7) i (8) dublują ogólny alert (1) celowo: osobna nazwa w powiadomieniu
 # mówi od razu, że chodzi o SMS-y wszystkich salonów.
 # Alerty na logach: limit powiadomień 10 min i autoClose 30 min. Bez
 # labelExtractors: treść wpisu (message, stack_trace) może zawierać dane
@@ -89,6 +96,7 @@ RUNAPP_ALERT="myhelper-runapp-health-alert"
 SMS_BALANCE_ALERT="myhelper-sms-balance-alert"
 SMS_ABORT_ALERT="myhelper-sms-reminders-aborted-alert"
 SMS_DELETIONS_ALERT="myhelper-sms-deletions-alert"
+VISIT_PHOTOS_ALERT="myhelper-visit-photos-alert"
 
 # Progi i okna.
 NOTIFY_RATE_LIMIT="600s"
@@ -110,6 +118,10 @@ HTTP5XX_FILTER='metric.type="run.googleapis.com/request_count" AND resource.type
 SMS_BALANCE_FILTER='resource.type="cloud_run_revision" AND resource.labels.service_name="myhelper" AND severity>=ERROR AND (jsonPayload.msg="SMS provider balance low" OR jsonPayload.msg="SMS provider balance check failed")'
 SMS_ABORT_FILTER='resource.type="cloud_run_revision" AND resource.labels.service_name="myhelper" AND severity>=ERROR AND jsonPayload.msg="SMS reminders cron aborted: SMS provider failure"'
 SMS_DELETIONS_FILTER='resource.type="cloud_run_revision" AND resource.labels.service_name="myhelper" AND severity>=ERROR AND (jsonPayload.msg="SMS provider deletions overdue" OR jsonPayload.msg="SMS provider deletion requests unconfirmed" OR jsonPayload.msg="SMS provider deletions check failed" OR jsonPayload.msg="SMS notifications retention failed" OR jsonPayload.msg="SMS sent but history write failed")'
+# Zdjęcia wizyt: dopasowanie po stałym kodzie z kontekstu wpisu (pole `code`
+# trafia na wierzch wpisu JSON) albo po stałym komunikacie. Od WARNING, bo
+# sprzątanie niedokończone i osierocone kopie logują ostrzeżenie.
+VISIT_PHOTOS_FILTER='resource.type="cloud_run_revision" AND resource.labels.service_name="myhelper" AND severity>=WARNING AND (jsonPayload.code="VISIT_PHOTO_AUDIT_GUARD_OFF" OR jsonPayload.code="public_copy_sweep_incomplete" OR jsonPayload.code="public_copy_orphaned" OR jsonPayload.code="public_copy_delete_failed" OR jsonPayload.msg="[VisitPhotos] public copy not recognized")'
 
 die() { echo "error: $*" >&2; exit 2; }
 
@@ -312,6 +324,9 @@ create_all() {
   # (7)
   create_policy "$SMS_DELETIONS_ALERT" "$(log_alert_json "$SMS_DELETIONS_ALERT" "$SMS_DELETIONS_FILTER" \
     "Kolejka usunięć danych u dostawcy SMS: wiersz bez prośby starszy niż 31 dni, prośba bez potwierdzenia starsza niż 30 dni, nieudana retencja 12 miesięcy albo odczyt kolejki, albo SMS wysłany bez zapisu w historii. Postępowanie: docs/runbook-krok-d.md, sekcja 10e. Szczegóły: logi myhelper-logs (europe-central2).")"
+  # (8)
+  create_policy "$VISIT_PHOTOS_ALERT" "$(log_alert_json "$VISIT_PHOTOS_ALERT" "$VISIT_PHOTOS_FILTER" \
+    "Zdjęcia wizyt: retencja śladu odmawia (wyzwalacz śladu wyłączony, kod VISIT_PHOTO_AUDIT_GUARD_OFF) albo sprzątanie kopii publicznych jest niedokończone lub zostawiło osierocony obiekt (public_copy_sweep_incomplete, public_copy_orphaned, public_copy_delete_failed, public copy not recognized). Postępowanie: docs/runbook-zdjecia-wizyt.md, sekcja „Alert na zdjęcia wizyt”. Szczegóły: logi myhelper-logs (europe-central2).")"
 }
 
 # Usunięcie polityki $1, jeśli istnieje.
@@ -327,6 +342,7 @@ undo_all() {
   lookup monitoring uptime list-configs "--filter=displayName=\"${RUNAPP_UPTIME}\"" "--format=value(name)"
   if [[ -n "$LOOKUP" ]]; then run monitoring uptime delete "$LOOKUP"; fi
   if [[ "$ONLY_RUNAPP" == 0 ]]; then
+    delete_policy "$VISIT_PHOTOS_ALERT"
     delete_policy "$SMS_DELETIONS_ALERT"
     delete_policy "$SMS_ABORT_ALERT"
     delete_policy "$SMS_BALANCE_ALERT"
