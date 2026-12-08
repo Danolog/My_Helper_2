@@ -1143,7 +1143,8 @@ export interface ExpiredVoucherOrderNotice {
   vatKind: VoucherVatKind;
   orderedAt: Date;
   buyerEmail: string;
-  seller: { name: string; email: string | null; phone: string | null };
+  /** `legalName`: pełna nazwa firmy z `readSalonSellerLegalName`; null, gdy właścicielka wyczyściła pole po zamówieniu. */
+  seller: { name: string; legalName: string | null; email: string | null; phone: string | null };
 }
 
 export type ExpireVoucherOrderResult =
@@ -1188,7 +1189,7 @@ export function expireVoucherOrder(salonId: string, voucherId: string): Promise<
       .where(and(eq(vouchers.id, voucherId), eq(vouchers.salonId, salonId)));
 
     const [salon] = await tx
-      .select({ name: salons.name, email: salons.email, phone: salons.phone })
+      .select({ name: salons.name, email: salons.email, phone: salons.phone, settingsJson: salons.settingsJson })
       .from(salons)
       .where(eq(salons.id, salonId))
       .limit(1);
@@ -1202,6 +1203,7 @@ export function expireVoucherOrder(salonId: string, voucherId: string): Promise<
         buyerEmail: row.buyerEmail,
         seller: {
           name: salon?.name.trim() ?? "",
+          legalName: salon ? readSalonSellerLegalName(salon.settingsJson) : null,
           email: salon?.email?.trim() || null,
           phone: salon?.phone?.trim() || null,
         },

@@ -969,7 +969,7 @@ describe("expireVoucherOrder (atrapa transakcji)", () => {
   };
 
   it("zamówienie oczekujące starsze niż 72 h: zdarzenie cancelled od systemu przed zmianą stanu, dane do e-maila", async () => {
-    h.state.results = [[pending], undefined, undefined, [{ name: " Salon Ala ", email: " salon@example.invalid ", phone: "" }]];
+    h.state.results = [[pending], undefined, undefined, [{ name: " Salon Ala ", email: " salon@example.invalid ", phone: "", settingsJson: { sellerLegalName: " Anna Testowa Salon Ala " } }]];
     expect(await expireVoucherOrder(SALON, VOUCHER)).toEqual({
       ok: true,
       notice: {
@@ -978,7 +978,7 @@ describe("expireVoucherOrder (atrapa transakcji)", () => {
         vatKind: "multi_purpose",
         orderedAt,
         buyerEmail: "kupujaca@example.invalid",
-        seller: { name: "Salon Ala", email: "salon@example.invalid", phone: null },
+        seller: { name: "Salon Ala", legalName: "Anna Testowa Salon Ala", email: "salon@example.invalid", phone: null },
       },
     });
     expect(ops()).toEqual(["select", "insert", "update", "select"]);
@@ -992,6 +992,12 @@ describe("expireVoucherOrder (atrapa transakcji)", () => {
       voucherId: VOUCHER,
     });
     expect(h.state.calls[2]!.set).toEqual({ status: "cancelled" });
+  });
+
+  it("bez pełnej nazwy firmy w danych salonu → legalName null, wygaśnięcie i dane do e-maila bez blokady", async () => {
+    h.state.results = [[pending], undefined, undefined, [{ name: "Salon Ala", email: null, phone: null, settingsJson: {} }]];
+    const r = await expireVoucherOrder(SALON, VOUCHER);
+    expect(r.ok && r.notice.seller).toEqual({ name: "Salon Ala", legalName: null, email: null, phone: null });
   });
 
   it("wpłata oznaczona albo bon anulowany w międzyczasie → invalid_state bez zapisu", async () => {

@@ -39,7 +39,7 @@ const NOTICE = {
   vatKind: "multi_purpose" as const,
   orderedAt: new Date("2026-12-01T10:00:00Z"),
   buyerEmail: BUYER,
-  seller: { name: "Salon Ala", email: "salon@example.invalid", phone: null },
+  seller: { name: "Salon Ala", legalName: "Anna Testowa Salon Ala", email: "salon@example.invalid", phone: null },
 };
 type Ref = { salonId: string; voucherId: string };
 
@@ -194,5 +194,24 @@ describe("renderVoucherExpiryEmail", () => {
     expect(html).not.toContain("<script>");
     expect(html).toContain("&lt;b&gt;Bon&lt;/b&gt;");
     expect(voucherExpiryEmailLines(input).intro.join(" ")).not.toMatch(/https?:/);
+  });
+
+  it("z pełną nazwą firmy: zdanie o sprzedawcy i pierwsza linia kontaktu z firmą, temat z nazwą salonu", () => {
+    const { subject, text } = renderVoucherExpiryEmail(input);
+    const lines = voucherExpiryEmailLines(input);
+    expect(subject).toBe("Zamówienie bonu w Salon Ala wygasło");
+    expect(lines.contact[0]).toBe("Anna Testowa Salon Ala");
+    expect(lines.outro.join(" ")).toContain("Anna Testowa Salon Ala");
+    expect(text).toContain("Anna Testowa Salon Ala");
+  });
+
+  it("bez pełnej nazwy firmy: e-mail wychodzi, zdanie i kontakt z nazwą salonu (wyjątek tylko dla tego e-maila)", () => {
+    const noLegal = { ...input, seller: { ...input.seller, legalName: null } };
+    const { subject, text } = renderVoucherExpiryEmail(noLegal);
+    const lines = voucherExpiryEmailLines(noLegal);
+    expect(subject).toBe("Zamówienie bonu w Salon Ala wygasło");
+    expect(lines.contact[0]).toBe("Salon Ala");
+    expect(lines.outro.join(" ")).toContain("Salon Ala");
+    expect(text).not.toContain("Anna Testowa");
   });
 });

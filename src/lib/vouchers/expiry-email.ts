@@ -19,7 +19,7 @@ export interface VoucherExpiryEmailInput {
   grossGr: number;
   vatKind: VoucherVatKind;
   orderedAt: Date;
-  seller: { name: string; email: string | null; phone: string | null };
+  seller: { name: string; legalName: string | null; email: string | null; phone: string | null };
 }
 
 const DATE_PL = new Intl.DateTimeFormat("pl-PL", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Warsaw" });
@@ -27,6 +27,12 @@ const DATE_PL = new Intl.DateTimeFormat("pl-PL", { day: "numeric", month: "long"
 /** Zdania e-maila w kolejności (wspólne dla HTML i tekstu). */
 export function voucherExpiryEmailLines(input: VoucherExpiryEmailInput): { intro: string[]; contact: string[]; outro: string[] } {
   const { seller } = input;
+  // Wyjątek od zasady „bez podstawiania” nazwy salonu za pełną nazwę firmy (decyzja Ryana, PR #794):
+  // ten e-mail informuje o niezawarciu umowy i zwrocie wpłaty, zamówienie jest już anulowane
+  // w transakcji, a e-maila nie da się wysłać ponownie, więc wstrzymanie go przy pustym polu
+  // odcięłoby kupującą od informacji. Nie kopiować do PDF bonu ani e-maila zamówienia: tam brak
+  // firmy blokuje wysyłkę (`seller_data_missing`). Temat zostaje z nazwą salonu.
+  const party = seller.legalName ?? seller.name;
   const valueNote = voucherValueNote(input.vatKind);
   return {
     intro: [
@@ -36,11 +42,11 @@ export function voucherExpiryEmailLines(input: VoucherExpiryEmailInput): { intro
       `Jeśli wpłata została już wysłana, salon zwróci ją w ciągu ${VOUCHER_WITHDRAWAL_DAYS} dni tym samym sposobem. W sprawie wpłaty albo nowego zamówienia skontaktuj się z salonem:`,
     ],
     contact: [
-      seller.name,
+      party,
       ...(seller.email ? [`E-mail: ${seller.email}`] : []),
       ...(seller.phone ? [`Telefon: ${seller.phone}`] : []),
     ],
-    outro: [voucherSellerSentence(seller.name)],
+    outro: [voucherSellerSentence(party)],
   };
 }
 
