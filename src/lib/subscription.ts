@@ -1,17 +1,15 @@
-import { eq, desc } from "drizzle-orm";
 import { planAITier, type AITier } from "@/lib/ai/plan-ai-limits";
 import { isAIInPlanOpen } from "@/lib/features";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
-import { salonSubscriptions, subscriptionPlans } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+import { selectSalonAccessRows, type SalonAccessRow } from "@/lib/server/salon-access-tx";
 import {
   SALON_ACCESS_UNAVAILABLE,
   fullAccessEndedAt,
   pickSalonAccessRow,
   resolveSalonAccess,
   type SalonAccess,
-  type SalonSubscriptionAccessRow,
 } from "@/lib/subscription-predicates";
 
 export type PlanSlug = "basic" | "pro";
@@ -22,7 +20,7 @@ export type CurrentPlan = {
   status: string;
 };
 
-type AccessRow = SalonSubscriptionAccessRow & { planName: string };
+type AccessRow = SalonAccessRow;
 
 type AccessRead = { access: SalonAccess; row: AccessRow | undefined };
 
@@ -38,22 +36,7 @@ type AccessRead = { access: SalonAccess; row: AccessRow | undefined };
  */
 async function readSalonAccess(salonId: string): Promise<AccessRead> {
   try {
-    const rows: AccessRow[] = await forSalon(salonId).raw((tx) =>
-      tx
-        .select({
-          planSlug: subscriptionPlans.slug,
-          planName: subscriptionPlans.name,
-          status: salonSubscriptions.status,
-          trialEndsAt: salonSubscriptions.trialEndsAt,
-          currentPeriodStart: salonSubscriptions.currentPeriodStart,
-          currentPeriodEnd: salonSubscriptions.currentPeriodEnd,
-          createdAt: salonSubscriptions.createdAt,
-        })
-        .from(salonSubscriptions)
-        .innerJoin(subscriptionPlans, eq(salonSubscriptions.planId, subscriptionPlans.id))
-        .where(eq(salonSubscriptions.salonId, salonId))
-        .orderBy(desc(salonSubscriptions.createdAt), desc(salonSubscriptions.id))
-    );
+    const rows: AccessRow[] = await forSalon(salonId).raw((tx) => selectSalonAccessRows(tx, salonId));
 
     const row = pickSalonAccessRow(rows);
     if (row?.status === "trialing" && !row.trialEndsAt) {

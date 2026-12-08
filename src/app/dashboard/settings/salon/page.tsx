@@ -93,6 +93,8 @@ export default function SalonSettingsPage() {
   const [industryType, setIndustryType] = useState("");
   const [nip, setNip] = useState("");
   const [legalName, setLegalName] = useState("");
+  // Nazwa zapisana w salonie — zapis wysyła pole tylko, gdy wpisana się różni (pusty odczyt nie usuwa).
+  const [savedLegalName, setSavedLegalName] = useState("");
   const [noticeLoad, setNoticeLoad] = useState<NoticeLoadState>("loading");
   // Adres zapisany w salonie — zapis wysyła pole tylko, gdy wpisany się różni.
   const [savedNoticeUrl, setSavedNoticeUrl] = useState("");
@@ -114,6 +116,7 @@ export default function SalonSettingsPage() {
           setIndustryType(data.salon.industryType || "");
           setNip(data.salon.nip || "");
           setLegalName(data.salon.sellerLegalName || "");
+          setSavedLegalName(data.salon.sellerLegalName || "");
         }
       } catch {
         toast.error("Nie można załadować danych salonu");
@@ -167,7 +170,8 @@ export default function SalonSettingsPage() {
       return;
     }
     const trimmedLegalName = legalName.trim();
-    if (trimmedLegalName !== "" && parseSalonSellerLegalName(trimmedLegalName) === null) {
+    const legalNameChanged = trimmedLegalName !== savedLegalName;
+    if (legalNameChanged && trimmedLegalName !== "" && parseSalonSellerLegalName(trimmedLegalName) === null) {
       toast.error(SALON_SELLER_LEGAL_NAME_INVALID_MESSAGE);
       return;
     }
@@ -197,7 +201,7 @@ export default function SalonSettingsPage() {
           district: parsedDistrict.data ?? null,
           industryType: industryType || null,
           nip: trimmedNip || null,
-          sellerLegalName: trimmedLegalName || null,
+          ...(legalNameChanged ? { sellerLegalName: trimmedLegalName || null } : {}),
           ...(noticeChanged ? { privacyNoticeUrl: trimmedNoticeUrl || null } : {}),
         }),
       });
@@ -211,6 +215,7 @@ export default function SalonSettingsPage() {
         // Serwer zwraca NIP jako 10 cyfr (bez kresek i „PL”).
         setNip(data.data?.nip ?? "");
         setLegalName(data.data?.sellerLegalName ?? "");
+        setSavedLegalName(data.data?.sellerLegalName ?? "");
         if (noticeChanged) {
           // Serwer zwraca adres po normalizacji (np. z ukośnikiem na końcu).
           const storedUrl: string = data.data?.privacyNoticeUrl ?? "";

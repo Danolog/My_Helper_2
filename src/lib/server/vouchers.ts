@@ -29,7 +29,7 @@ import { readSalonWriteAccess } from "@/lib/salon-write-access";
 import { salons, services, voucherDefinitions, voucherEvents, vouchers } from "@/lib/schema";
 import { forSalon, type DbTx } from "@/lib/server/repository";
 import {
-  hostedOnlyWithFullAccess,
+  hostedOnlyWithFullAccessInTx,
   resolveNoticeFromRow,
   type SalonPrivacyNotice,
 } from "@/lib/server/salon-privacy-notice";
@@ -222,9 +222,15 @@ export function voucherSaleSalonChecks(
  * przy pełnym dostępie salonu. Salon tylko do odczytu z samą informacją hostowaną nie sprzedaje
  * (`seller_data_missing`), bo strona informacji daje wtedy 404, a kupująca dostałaby martwy link
  * (Ryan, recenzja #789). Ta sama reguła w liście kontrolnej panelu (`voucherSaleReadiness`).
+ * Dostęp salonu czytany w transakcji wołającego, bez drugiego połączenia z puli (recenzja Leo #791);
+ * błąd odczytu = brak pełnego dostępu, czyli brak klauzuli hostowanej i odmowa sprzedaży.
  */
-async function voucherSaleNotice(salonId: string, salon: VoucherSaleSalonRow): Promise<SalonPrivacyNotice | null> {
-  return hostedOnlyWithFullAccess(salonId, resolveNoticeFromRow(salonId, salon));
+async function voucherSaleNotice(
+  tx: DbTx,
+  salonId: string,
+  salon: VoucherSaleSalonRow
+): Promise<SalonPrivacyNotice | null> {
+  return hostedOnlyWithFullAccessInTx(tx, salonId, resolveNoticeFromRow(salonId, salon));
 }
 
 async function readVoucherSaleSalon(tx: DbTx, salonId: string): Promise<VoucherSaleSalonRow | undefined> {
@@ -256,7 +262,7 @@ export async function voucherSaleState(tx: DbTx, salonId: string): Promise<Vouch
   if (!VOUCHER_ONLINE_SALE_OPEN) return { ok: false, reason: "online_sale_closed" };
   const salon = await readVoucherSaleSalon(tx, salonId);
   if (!salon) return { ok: false, reason: "salon_not_found" };
-  const checks = voucherSaleSalonChecks(salon, await voucherSaleNotice(salonId, salon));
+  const checks = voucherSaleSalonChecks(salon, await voucherSaleNotice(tx, salonId, salon));
   if (!checks.ok) return { ok: false, reason: checks.reason };
   if (checks.sellerFields.length > 0 || !checks.privacyNoticeUrl) return { ok: false, reason: "seller_data_missing" };
   if (!checks.blikPhone) return { ok: false, reason: "payment_not_configured" };
@@ -405,7 +411,7 @@ export async function voucherSaleReadiness(salonId: string): Promise<VoucherSale
       : VOUCHER_ONLINE_SALE_OPEN
         ? null
         : "online_sale_closed";
-    const checks = voucherSaleSalonChecks(salon, await voucherSaleNotice(salonId, salon));
+    const checks = voucherSaleSalonChecks(salon, await voucherSaleNotice(tx, salonId, salon));
     if (!checks.ok) return { found: true, blockedBy: blockedBy ?? checks.reason, missing: [], sellerFields: [] };
     const offer = await readActiveOfferDefinitions(tx, salonId);
     const missing = new Set<VoucherSaleRequirement>(checks.missing);

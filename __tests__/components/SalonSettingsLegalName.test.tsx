@@ -120,6 +120,26 @@ describe("Dane salonu: pełna nazwa firmy", () => {
     expect(sentBody().sellerLegalName).toBeNull();
   });
 
+  it("nazwa bez zmian: PUT bez pola (zapis nie nadpisuje nazwy firmy)", async () => {
+    vi.mocked(mutationFetch).mockResolvedValue(
+      jsonResponse({ success: true, data: { ...SALON, sellerLegalName: "Anna Kowalska Studio Ania" } }),
+    );
+    await renderPage({ ...SALON, sellerLegalName: "Anna Kowalska Studio Ania" });
+    await save();
+
+    await waitFor(() => expect(mutationFetch).toHaveBeenCalledTimes(1));
+    expect(sentBody()).not.toHaveProperty("sellerLegalName");
+  });
+
+  it("salon bez nazwy firmy i puste pole: PUT bez pola", async () => {
+    vi.mocked(mutationFetch).mockResolvedValue(jsonResponse({ success: true, data: { ...SALON, sellerLegalName: null } }));
+    await renderPage();
+    await save();
+
+    await waitFor(() => expect(mutationFetch).toHaveBeenCalledTimes(1));
+    expect(sentBody()).not.toHaveProperty("sellerLegalName");
+  });
+
   it.each([
     ["za krótka", "AB"],
     ["bez litery", "12345"],
