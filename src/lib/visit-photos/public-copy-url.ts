@@ -65,6 +65,30 @@ export function isVisitPhotoCopyUrl(url: unknown, salonId: string): boolean {
   return re !== null && re.test(url);
 }
 
+/** Wzorzec kopii dowolnego salonu (miejsce salonu zajmuje UUID), skompilowany raz. */
+const ANY_SALON_COPY_RE = new RegExp(PATTERN_TEMPLATE.split(SALON_SLOT).join(UUID));
+
+/**
+ * Czy adres ma kształt kopii publicznej zdjęcia wizyty jakiegokolwiek salonu.
+ * Ekrany galerii nie znają folderu salonu, a ta decyzja nie jest zabezpieczeniem
+ * (tylko wyłącza optymalizator), więc nie trzeba wiązać adresu z konkretnym salonem.
+ */
+export function isAnyVisitPhotoCopyUrl(url: unknown): boolean {
+  return typeof url === "string" && ANY_SALON_COPY_RE.test(url);
+}
+
+/**
+ * Czy obraz ma omijać optymalizator `next/image` (`unoptimized`).
+ * Optymalizator trzyma wynik w pamięci co najmniej `images.minimumCacheTTL`
+ * (domyślnie 4 godziny) i podaje go spod `/_next/image` bez pytania GCS, więc po
+ * wycofaniu zgody kopia żyłaby tam długo. Bez optymalizatora przeglądarka
+ * pobiera plik wprost z GCS, gdzie kopia ma krótki `max-age`, i po usunięciu znika.
+ * Dotyczy tylko kopii zdjęć wizyt; reszta galerii zostaje optymalizowana.
+ */
+export function shouldBypassImageOptimizer(url: unknown): boolean {
+  return isAnyVisitPhotoCopyUrl(url);
+}
+
 /**
  * Ten sam wzorzec jako wyrażenie SQL, z id salonu z podanego wyrażenia,
  * np. `visitPhotoCopyUrlSqlExpression("NEW.salon_id::text")` dla wyzwalacza.

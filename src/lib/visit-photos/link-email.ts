@@ -15,12 +15,14 @@
  *   HMAC adresu (`recipientHash`, bez adresu jawnym tekstem) dopiero po udanej wysyłce;
  *   czas daje wpis logu.
  * - `sendPhotoWithdrawalLinkEmail`: trwały link wycofania po decyzji (W1), wysyłka bez gwarancji
- *   (link widzi też klientka na stronie po decyzji).
+ *   (link widzi też klientka na stronie po decyzji); tylko na adres, na który poszedł link decyzji.
+ * - `sendPhotoWithdrawnEmail`: potwierdzenie wycofania zgody (A6), informacyjne, bez linku;
+ *   wysyłka bez gwarancji (potwierdzenie widać też od razu na stronie).
  *
  * Surowy token istnieje tylko w treści wiadomości; log i ślad: id salonu i zdjęcia.
  */
 import { eq, and } from "drizzle-orm";
-import { normalizeConsentContact } from "@/lib/consents/contact";
+import { consentContactHash, normalizeConsentContact } from "@/lib/consents/contact";
 import { photoConsentUrl } from "@/lib/consents/links";
 import { photoConsentText } from "@/lib/consents/texts";
 import { renderEmailButton, renderEmailLayout, sendEmail } from "@/lib/email";
@@ -109,8 +111,46 @@ export async function sendPhotoConsentRequestEmail(
   return { sent: true };
 }
 
+/** Stały kod logu: adres na karcie inny niż ten, na który poszedł link — link wycofania nie wychodzi. */
+export const WITHDRAWAL_LINK_EMAIL_RECIPIENT_CHANGED_CODE = "withdrawal_link_email_recipient_changed";
+
+/** Stały kod logu: adres na karcie inny niż ten, na który poszedł link — potwierdzenie nie wychodzi. */
+export const WITHDRAWN_EMAIL_RECIPIENT_CHANGED_CODE = "withdrawn_email_recipient_changed";
+
 /**
- * Trwały link wycofania e-mailem na adres z karty (po decyzji z jakąkolwiek zgodą). Nigdy nie
+ * Bieżący adres e-mail z karty, ale tylko gdy ma ten sam skrót co adres, na który poszedł link
+ * (`recipientHash`, zapisany przy zdjęciu i zgodzie). Adres zmieniony na karcie po zdjęciu mógłby
+ * należeć do kogoś innego, a wiadomość dotyczy zdjęcia klientki. Brak karty albo adresu → null
+ * bez logu; inny adres albo brak skrótu → null i log ze stałym kodem (bez adresu).
+ */
+async function cardEmailBoundToLink(input: {
+  salonId: string;
+  clientId: string;
+  recipientHash: string | null;
+  mismatchCode: string;
+  mismatchMessage: string;
+}): Promise<string | null> {
+  const { salonId, clientId, recipientHash, mismatchCode, mismatchMessage } = input;
+  const [card] = await forSalon(salonId).raw((tx) =>
+    tx
+      .select({ email: clients.email })
+      .from(clients)
+      .where(and(eq(clients.salonId, salonId), eq(clients.id, clientId)))
+      .limit(1)
+  );
+  const email = normalizeConsentContact("email", card?.email);
+  if (!email) return null;
+  if (!recipientHash || consentContactHash("email", email) !== recipientHash) {
+    logger.warn(mismatchMessage, { code: mismatchCode, salonId });
+    return null;
+  }
+  return email;
+}
+
+/**
+ * Trwały link wycofania e-mailem na adres z karty (po decyzji z jakąkolwiek zgodą). Link niesie
+ * dostęp do zdjęcia, więc wychodzi tylko na adres o skrócie, na który poszedł link decyzji
+ * (`recipientHash`); zmieniony adres na karcie → bez wysyłki, log ze stałym kodem. Nigdy nie
  * rzuca: brak adresu albo błąd wysyłki zostaje w logu (bez adresu i tokenu).
  */
 export async function sendPhotoWithdrawalLinkEmail(input: {
@@ -118,19 +158,19 @@ export async function sendPhotoWithdrawalLinkEmail(input: {
   clientId: string;
   salonName: string;
   withdrawalToken: string;
+  recipientHash: string | null;
 }): Promise<boolean> {
-  const { salonId, clientId, salonName, withdrawalToken } = input;
+  const { salonId, clientId, salonName, withdrawalToken, recipientHash } = input;
   try {
     const url = photoConsentUrl(withdrawalToken);
     if (!url) return false;
-    const [card] = await forSalon(salonId).raw((tx) =>
-      tx
-        .select({ email: clients.email })
-        .from(clients)
-        .where(and(eq(clients.salonId, salonId), eq(clients.id, clientId)))
-        .limit(1)
-    );
-    const email = normalizeConsentContact("email", card?.email);
+    const email = await cardEmailBoundToLink({
+      salonId,
+      clientId,
+      recipientHash,
+      mismatchCode: WITHDRAWAL_LINK_EMAIL_RECIPIENT_CHANGED_CODE,
+      mismatchMessage: "[VisitPhotos] withdrawal link e-mail skipped",
+    });
     if (!email) return false;
     const result = await sendEmail({
       to: email,
@@ -150,6 +190,59 @@ export async function sendPhotoWithdrawalLinkEmail(input: {
     return result.success;
   } catch (error) {
     logger.error("[VisitPhotos] withdrawal link e-mail failed", { salonId, ...toErrorIdentity(error) });
+    return false;
+  }
+}
+
+/**
+ * Potwierdzenie wycofania zgody na zdjęcie e-mailem na adres z karty (A6). Informacja, bez linku
+ * i bez tokenu. Gdy salon oznaczył zdjęcie jako opublikowane, wiadomość mówi, że salon dostał
+ * zadanie usunięcia posta. Wiadomość idzie tylko na adres o skrócie zapisanym przy zdjęciu i zgodzie
+ * (`recipientHash`, ten sam adres, na który poszedł link): adres zmieniony na karcie po zdjęciu
+ * mógłby należeć do kogoś innego, a wiadomość mówi o zdjęciu. Inny adres albo brak skrótu → bez
+ * wysyłki, log ze stałym kodem. Nigdy nie rzuca: brak karty, adresu albo błąd wysyłki zostaje
+ * w logu (bez adresu).
+ */
+export async function sendPhotoWithdrawnEmail(input: {
+  salonId: string;
+  clientId: string;
+  salonName: string | null;
+  wasPublished: boolean;
+  recipientHash: string | null;
+}): Promise<boolean> {
+  const { salonId, clientId, salonName, wasPublished, recipientHash } = input;
+  try {
+    const email = await cardEmailBoundToLink({
+      salonId,
+      clientId,
+      recipientHash,
+      mismatchCode: WITHDRAWN_EMAIL_RECIPIENT_CHANGED_CODE,
+      mismatchMessage: "[VisitPhotos] withdrawal confirmation e-mail skipped",
+    });
+    if (!email) return false;
+    const name = salonName?.trim() || null;
+    const where = name ? `w ${escapeHtml(name)}` : "w salonie";
+    const published = wasPublished
+      ? "<p>Salon oznaczył to zdjęcie jako opublikowane w mediach społecznościowych. Przekazaliśmy salonowi, żeby usunął post z Instagrama i Facebooka.</p>"
+      : "";
+    const result = await sendEmail({
+      to: email,
+      salonId,
+      clientId,
+      subject: name ? `${name}: zgoda na zdjęcie wycofana` : "Zgoda na zdjęcie wycofana",
+      html: renderEmailLayout(
+        "Zgoda wycofana",
+        `<p>Wycofaliśmy Twoją zgodę na zdjęcie z wizyty ${where}. Zdjęcie usunęliśmy z karty, z galerii salonu i z serwisu MyHelper.</p>` +
+          published +
+          "<p>Nic więcej nie musisz robić.</p>"
+      ),
+    });
+    if (!result.success) {
+      logger.warn("[VisitPhotos] withdrawal confirmation e-mail not sent", { salonId, reason: result.error ?? "unknown" });
+    }
+    return result.success;
+  } catch (error) {
+    logger.error("[VisitPhotos] withdrawal confirmation e-mail failed", { salonId, ...toErrorIdentity(error) });
     return false;
   }
 }

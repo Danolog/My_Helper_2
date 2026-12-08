@@ -47,11 +47,12 @@ import { consentContactHash, normalizeConsentContact } from "@/lib/consents/cont
 import { PHOTO_CONSENT_VERSION } from "@/lib/consents/texts";
 import { isVisitPhotosEnabled } from "@/lib/features";
 import { logger } from "@/lib/logger";
-import { clientConsents, clients, visitPhotos } from "@/lib/schema";
+import { clientConsents, clients, notifications, visitPhotos } from "@/lib/schema";
 import { forSalon, type DbTx } from "@/lib/server/repository";
 import { issueBoundPhotoLinkToken, photoLinkTokenBoundTo } from "./recipient-binding";
 import { deletePhotosInTx, recordVisitPhotoAudit } from "./repository";
 import { STATEMENT_VERSION_PATTERN } from "./staff-statements";
+import { photoWithdrawalNoticeText } from "./withdrawal-notice";
 
 /** Ważność linku decyzji: 14 dni (obiekt prywatny i tak znika po 30 dniach). */
 export const PHOTO_CONSENT_LINK_TTL_MS = 14 * 24 * 60 * 60_000;
@@ -85,6 +86,8 @@ type PhotoRow = {
   clientEmailHash: string | null;
   consentLinkIssuedBy: string | null;
   consentLinkStatementVersion: string | null;
+  createdAt: Date;
+  sharedAt: Date | null;
 };
 
 const PHOTO_COLUMNS = {
@@ -96,6 +99,8 @@ const PHOTO_COLUMNS = {
   clientEmailHash: visitPhotos.clientEmailHash,
   consentLinkIssuedBy: visitPhotos.consentLinkIssuedBy,
   consentLinkStatementVersion: visitPhotos.consentLinkStatementVersion,
+  createdAt: visitPhotos.createdAt,
+  sharedAt: visitPhotos.sharedAt,
 };
 
 /** Zdjęcie salonu zablokowane do końca transakcji (decyzja i wycofanie nie biegną równolegle). */
@@ -317,6 +322,8 @@ export type PhotoConsentDecisionResult =
       /** Salon i zdjęcie — do wysyłki linku wycofania na kontakt z karty (nie do odpowiedzi). */
       photoId: string;
       clientId: string;
+      /** Skrót adresu, na który poszedł link decyzji; link wycofania wychodzi tylko na ten adres. */
+      recipientHash: string;
     }
   | { status: "expired" }
   | { status: "invalid" };
@@ -402,6 +409,7 @@ export async function decidePhotoConsentByToken(
       withdrawalToken,
       photoId: photo.id,
       clientId: photo.clientId,
+      recipientHash: found.clientEmailHash,
     };
   });
   return result;
@@ -411,15 +419,33 @@ export type PhotoWithdrawalSource =
   | { source: "link_zdjecia"; withdrawnBy: null }
   | { source: "personel"; withdrawnBy: string };
 
-export type PhotoWithdrawalResult = { photoDeleted: boolean; withdrawn: number };
+/**
+ * Co wycofanie zmieniło, do powiadomień po transakcji (`./withdrawal-notice.ts`, e-mail do klientki).
+ * null = nic się nie zmieniło (powtórne wycofanie), więc nikogo nie powiadamiamy drugi raz.
+ */
+export type PhotoWithdrawalNotice = {
+  /** Karta klientki (z wiersza zdjęcia albo zgody); null = karty już nie ma. */
+  clientId: string | null;
+  /** Salon oznaczył zdjęcie jako opublikowane: wpis w panelu niesie zadanie „usuń post”. */
+  wasPublished: boolean;
+  /**
+   * Skrót adresu e-mail, na który poszedł link (`consentContactHash`, z wiersza zdjęcia albo zgody).
+   * Potwierdzenie wycofania idzie tylko na adres karty o tym samym skrócie; null = nie wysyłać.
+   */
+  recipientHash: string | null;
+};
+
+export type PhotoWithdrawalResult = { photoDeleted: boolean; withdrawn: number; notice: PhotoWithdrawalNotice | null };
 
 /**
  * Wycofanie zgody na zdjęcie (klient na stronie zdjęcia albo personel na
  * prośbę klienta): w JEDNEJ transakcji usuwa wszystkie kopie (kopia publiczna
  * i wpis galerii, obiekt prywatny, wiersz), a potem zapisuje wycofanie
  * wszystkich niewycofanych udzielonych zgód tego zdjęcia (ślad w rejestrze).
- * Wycofanie dotyczy całego zdjęcia, nie pojedynczego zakresu. Idempotentne:
- * zdjęcie już usunięte i zgody wycofane → `{ photoDeleted: false, withdrawn: 0 }`.
+ * Wycofanie dotyczy całego zdjęcia, nie pojedynczego zakresu. W tej samej transakcji powstaje
+ * wpis w powiadomieniach panelu salonu (A6) — z zadaniem „usuń post”, gdy zdjęcie było oznaczone
+ * jako opublikowane (zdjęcia już nie będzie, więc tylko wpis to pamięta). Idempotentne:
+ * zdjęcie już usunięte i zgody wycofane → `{ photoDeleted: false, withdrawn: 0, notice: null }`.
  */
 export async function withdrawPhotoConsent(
   salonId: string,
@@ -443,17 +469,34 @@ export async function withdrawPhotoConsent(
           isNull(clientConsents.withdrawnAt)
         )
       )
-      .returning({ id: clientConsents.id });
-    if (photoDeleted || rows.length > 0) {
-      // Ślad wycofania w tej samej transakcji: bez wpisu nie ma wycofania.
-      await recordVisitPhotoAudit(tx, "visit_photo.consent_withdrawn", {
-        salonId,
-        photoId,
-        actorUserId: by.withdrawnBy,
-        reason: by.source,
-      });
-    }
-    return { photoDeleted, withdrawn: rows.length };
+      .returning({ id: clientConsents.id, clientId: clientConsents.clientId, contactHash: clientConsents.contactHash });
+    if (!photoDeleted && rows.length === 0) return { photoDeleted, withdrawn: 0, notice: null };
+    // Ślad wycofania w tej samej transakcji: bez wpisu nie ma wycofania.
+    await recordVisitPhotoAudit(tx, "visit_photo.consent_withdrawn", {
+      salonId,
+      photoId,
+      actorUserId: by.withdrawnBy,
+      reason: by.source,
+    });
+    const notice: PhotoWithdrawalNotice = {
+      clientId: photo?.clientId ?? rows.find((row) => row.clientId)?.clientId ?? null,
+      wasPublished: Boolean(photo?.sharedAt),
+      recipientHash: photo?.clientEmailHash ?? rows.find((row) => row.contactHash)?.contactHash ?? null,
+    };
+    // Powiadomienie salonu w tej samej transakcji: salon dowie się o każdym wycofaniu.
+    await tx.insert(notifications).values({
+      salonId,
+      clientId: notice.clientId,
+      type: "system",
+      message: photoWithdrawalNoticeText({
+        source: by.source,
+        takenAt: photo?.createdAt ?? null,
+        sharedAt: photo?.sharedAt ?? null,
+      }),
+      status: "sent",
+      sentAt: new Date(),
+    });
+    return { photoDeleted, withdrawn: rows.length, notice };
   });
   return result;
 }

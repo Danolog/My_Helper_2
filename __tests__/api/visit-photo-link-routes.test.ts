@@ -175,6 +175,7 @@ describe("POST /api/visit-photos/link — akcje", () => {
       withdrawalToken: WITHDRAWAL,
       salonId: "s1",
       clientId: "c1",
+      recipientHash: "H".repeat(43),
     });
     const res = await call({ action: "decide", token: TOKEN, granted: ["zdjecie_karta"] });
     expect(res.status).toBe(200);
@@ -183,9 +184,10 @@ describe("POST /api/visit-photos/link — akcje", () => {
       withdrawalUrl: `http://localhost:3000/zdjecie#${WITHDRAWAL}`,
       withdrawalEmailed: true,
     });
-    expect(m.sendWithdrawal).toHaveBeenCalledWith({ salonId: "s1", clientId: "c1", salonName: "Salon Ania", withdrawalToken: WITHDRAWAL });
-    // Odpowiedź nie niesie id salonu ani karty.
+    expect(m.sendWithdrawal).toHaveBeenCalledWith({ salonId: "s1", clientId: "c1", salonName: "Salon Ania", withdrawalToken: WITHDRAWAL, recipientHash: "H".repeat(43) });
+    // Odpowiedź nie niesie id salonu, karty ani skrótu adresu.
     expect(JSON.stringify(res.body)).not.toContain("c1");
+    expect(JSON.stringify(res.body)).not.toContain("HHHH");
   });
 
   it("decide: odmowa wszystkiego — bez linku wycofania i bez e-maila", async () => {
@@ -197,6 +199,7 @@ describe("POST /api/visit-photos/link — akcje", () => {
       withdrawalToken: null,
       salonId: "s1",
       clientId: "c1",
+      recipientHash: "H".repeat(43),
     });
     const res = await call({ action: "decide", token: TOKEN, granted: [] });
     expect(res.body.data).toMatchObject({ photoDeleted: true, withdrawalUrl: null, withdrawalEmailed: false });

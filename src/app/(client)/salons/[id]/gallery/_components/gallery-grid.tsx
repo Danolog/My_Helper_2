@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { shouldBypassImageOptimizer } from "@/lib/visit-photos/public-copy-url";
 import {
   Image as ImageIcon,
   Loader2,
@@ -101,6 +102,7 @@ export function GalleryGrid({
               ) : photo.afterPhotoUrl ? (
                 <Image
                   src={photo.afterPhotoUrl}
+                  unoptimized={shouldBypassImageOptimizer(photo.afterPhotoUrl)}
                   alt={photo.description || "Zdjęcie galerii"}
                   fill
                   className="object-cover"
@@ -109,6 +111,7 @@ export function GalleryGrid({
               ) : photo.beforePhotoUrl ? (
                 <Image
                   src={photo.beforePhotoUrl}
+                  unoptimized={shouldBypassImageOptimizer(photo.beforePhotoUrl)}
                   alt={photo.description || "Zdjęcie galerii"}
                   fill
                   className="object-cover"

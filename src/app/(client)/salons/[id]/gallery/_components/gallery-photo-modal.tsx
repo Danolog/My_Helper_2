@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import Image from "next/image";
+import { shouldBypassImageOptimizer } from "@/lib/visit-photos/public-copy-url";
 import {
   X,
   Users,
@@ -275,6 +276,7 @@ export function GalleryPhotoModal({
                   <div className="relative aspect-[3/4]">
                     <Image
                       src={photo.beforePhotoUrl!}
+                      unoptimized={shouldBypassImageOptimizer(photo.beforePhotoUrl)}
                       alt="Przed"
                       fill
                       className="rounded-lg object-cover"
@@ -289,6 +291,7 @@ export function GalleryPhotoModal({
                   <div className="relative aspect-[3/4]">
                     <Image
                       src={photo.afterPhotoUrl!}
+                      unoptimized={shouldBypassImageOptimizer(photo.afterPhotoUrl)}
                       alt="Po"
                       fill
                       className="rounded-lg object-cover"
@@ -303,6 +306,7 @@ export function GalleryPhotoModal({
           <div className="relative w-full" style={{ height: "60vh" }}>
             <Image
               src={photo.afterPhotoUrl || photo.beforePhotoUrl || ""}
+              unoptimized={shouldBypassImageOptimizer(photo.afterPhotoUrl || photo.beforePhotoUrl)}
               alt={photo.description || "Zdjęcie galerii"}
               fill
               className="rounded-lg object-contain"
