@@ -127,6 +127,12 @@ vi.mock("fs/promises", () => ({
 // wartości schematu, więc pusty mock schematu nie ma już sensu. Kontrakt
 // i allowlista: __tests__/api/gallery-security.test.ts.
 
+// Wpis ze zdjęcia wizyty (A5): usunięcie wpisu i kopii publicznej w repozytorium zdjęć.
+const mockDeleteGalleryEntryOfVisitPhoto = vi.fn();
+vi.mock("@/lib/visit-photos/repository", () => ({
+  deleteGalleryEntryOfVisitPhoto: (...args: unknown[]) => mockDeleteGalleryEntryOfVisitPhoto(...args),
+}));
+
 vi.mock("@/lib/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() },
 }));
@@ -418,5 +424,109 @@ describe("gallery/[id] — uprawnienia z ctx.role, nie z user.role", () => {
     );
 
     expect(response.status).toBe(200);
+  });
+});
+
+// =======================================================
+// Wpis ze zdjęcia wizyty (visit_photo_id, autopilot A5)
+// =======================================================
+describe("gallery/[id] — wpis ze zdjęcia wizyty (A5)", () => {
+  const VISIT_PHOTO_ID = "a5a5a5a5-a5a5-4a5a-8a5a-a5a5a5a5a5a5";
+  const linkedPhoto = {
+    id: PHOTO_UUID,
+    salonId: TEST_IDS.SALON_UUID,
+    employeeId: null,
+    beforePhotoUrl: null,
+    afterPhotoUrl: `/uploads/zdjecia-wizyt/${TEST_IDS.SALON_UUID}/x.jpg`,
+    visitPhotoId: VISIT_PHOTO_ID,
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetSession.mockResolvedValue(ownerSession());
+    mockGetSalonContext.mockResolvedValue(ownerCtx);
+    mockDeleteGalleryEntryOfVisitPhoto.mockResolvedValue(true);
+  });
+
+  it("DELETE: wpis i kopia publiczna przez repozytorium zdjęć (salon i konto z sesji), bez zwykłego kasowania plików", async () => {
+    mockDbSelect.mockReturnValue(chainMock([linkedPhoto]));
+
+    const response = await deletePhoto(
+      createMockRequest(`http://localhost:3000/api/gallery/${PHOTO_UUID}`, { method: "DELETE" }),
+      createRouteParams(PHOTO_UUID)
+    );
+    const { status, body } = await parseResponse(response);
+
+    expect(status).toBe(200);
+    expect(body.success).toBe(true);
+    expect(mockDeleteGalleryEntryOfVisitPhoto).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, PHOTO_UUID, "owner-salon-a");
+    expect(mockDbDelete).not.toHaveBeenCalled();
+    expect(mockUnlink).not.toHaveBeenCalled();
+  });
+
+  it("DELETE: wpis bez powiązania nadal zwykłą ścieżką (bez repozytorium zdjęć)", async () => {
+    mockDbSelect.mockReturnValue(chainMock([{ ...linkedPhoto, visitPhotoId: null, afterPhotoUrl: null }]));
+    mockDbDelete.mockReturnValue(chainMock([]));
+
+    const response = await deletePhoto(
+      createMockRequest(`http://localhost:3000/api/gallery/${PHOTO_UUID}`, { method: "DELETE" }),
+      createRouteParams(PHOTO_UUID)
+    );
+
+    expect(response.status).toBe(200);
+    expect(mockDeleteGalleryEntryOfVisitPhoto).not.toHaveBeenCalled();
+    expect(mockDbDelete).toHaveBeenCalled();
+  });
+
+  it("DELETE: błąd repozytorium → 500 bez szczegółów", async () => {
+    mockDbSelect.mockReturnValue(chainMock([linkedPhoto]));
+    mockDeleteGalleryEntryOfVisitPhoto.mockRejectedValue(new Error("bucket detail"));
+
+    const { status, body } = await parseResponse(
+      await deletePhoto(
+        createMockRequest(`http://localhost:3000/api/gallery/${PHOTO_UUID}`, { method: "DELETE" }),
+        createRouteParams(PHOTO_UUID)
+      )
+    );
+
+    expect(status).toBe(500);
+    expect(JSON.stringify(body)).not.toContain("bucket detail");
+  });
+
+  it.each([
+    ["afterPhotoUrl", { afterPhotoUrl: `/uploads/gallery/${crypto.randomUUID()}.jpg` }],
+    ["beforePhotoUrl", { beforePhotoUrl: `/uploads/gallery/${crypto.randomUUID()}.jpg` }],
+  ])("PATCH %s wpisu ze zdjęcia wizyty → 409 z czytelnym tekstem, bez zapisu", async (_label, patchBody) => {
+    mockDbSelect.mockReturnValue(chainMock([linkedPhoto]));
+
+    const { status, body } = await parseResponse(
+      await patchPhoto(
+        createMockRequest(`http://localhost:3000/api/gallery/${PHOTO_UUID}`, { method: "PATCH", body: patchBody }),
+        createRouteParams(PHOTO_UUID)
+      )
+    );
+
+    expect(status).toBe(409);
+    expect(body.code).toBe("VISIT_PHOTO_COPY_LOCKED");
+    expect(body.error).toMatch(/Usuń wpis/);
+    expect(mockDbUpdate).not.toHaveBeenCalled();
+  });
+
+  it("PATCH opisu wpisu ze zdjęcia wizyty → 200 (adresy nietknięte)", async () => {
+    mockDbSelect
+      .mockReturnValueOnce(chainMock([linkedPhoto]))
+      .mockReturnValueOnce(chainMock([linkedPhoto]));
+    mockDbUpdate.mockReturnValue(chainMock([linkedPhoto]));
+
+    const response = await patchPhoto(
+      createMockRequest(`http://localhost:3000/api/gallery/${PHOTO_UUID}`, {
+        method: "PATCH",
+        body: { description: "Nowy opis" },
+      }),
+      createRouteParams(PHOTO_UUID)
+    );
+
+    expect(response.status).toBe(200);
+    expect(mockDbUpdate).toHaveBeenCalled();
   });
 });

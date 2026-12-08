@@ -1,7 +1,7 @@
 import { existsSync } from "fs";
 import { writeFile, mkdir } from "fs/promises";
 import { join } from "path";
-import { put, del } from "@vercel/blob";
+import { put, del, list } from "@vercel/blob";
 import { gcsPublicTarget, type GcsPublicTarget } from "@/lib/gcs-config";
 import type { File as GcsFile } from "@google-cloud/storage";
 
@@ -294,6 +294,86 @@ export async function upload(
       pathname,
     };
   }
+}
+
+/** Obiekt w publicznym magazynie (lista do sprzątania kopii bez wpisu). */
+export interface PublicObjectInfo {
+  /** Nazwa obiektu względem korzenia magazynu, np. `zdjecia-wizyt/<salon>/<plik>`. */
+  name: string;
+  /** Adres w tej samej postaci, jaką zwraca `upload` (do `deleteFile`). */
+  url: string;
+  createdAt: Date;
+}
+
+export interface PublicObjectListing {
+  objects: PublicObjectInfo[];
+  /** `true`, gdy pod prefiksem jest więcej obiektów niż `limit` (reszta w kolejnym przebiegu). */
+  truncated: boolean;
+}
+
+/** Prefiks listy: jeden folder najwyższego poziomu, np. `zdjecia-wizyt/` (bez traversal). */
+const LIST_PREFIX_RE = /^[a-z0-9-]+\/$/;
+
+/** Pliki pod katalogiem lokalnym (rekurencyjnie), ścieżki względne z `/`. */
+async function listLocalFiles(dir: string): Promise<Array<{ rel: string; createdAt: Date }>> {
+  const { readdir, stat } = await import("fs/promises");
+  let entries: string[];
+  try {
+    entries = await readdir(dir, { recursive: true });
+  } catch (error) {
+    if ((error as { code?: string } | null)?.code === "ENOENT") return [];
+    throw error;
+  }
+  const files: Array<{ rel: string; createdAt: Date }> = [];
+  for (const rel of entries) {
+    const info = await stat(join(dir, rel));
+    if (info.isFile()) files.push({ rel: rel.split("\\").join("/"), createdAt: info.mtime });
+  }
+  return files;
+}
+
+/**
+ * Lista obiektów bieżącego sterownika pod prefiksem (najwyżej `limit`). Służy wyłącznie
+ * sprzątaniu: adres w wyniku ma tę samą postać co z `upload`, więc `deleteFile` go przyjmie.
+ */
+export async function listPublicObjects(prefix: string, limit: number): Promise<PublicObjectListing> {
+  if (!LIST_PREFIX_RE.test(prefix)) throw new Error("Invalid storage list prefix");
+  const driver = resolveStorageDriver();
+
+  if (driver === "gcs") {
+    const { bucket, publicBase } = gcsTarget();
+    const [files, nextQuery] = await (await gcsBucket(bucket)).getFiles({
+      prefix,
+      maxResults: limit,
+      autoPaginate: false,
+    });
+    return {
+      objects: files.map((file) => ({
+        name: file.name,
+        url: `${publicBase}/${encodeObjectPath(file.name)}`,
+        createdAt: new Date(String(file.metadata.timeCreated ?? 0)),
+      })),
+      truncated: Boolean(nextQuery),
+    };
+  }
+
+  if (driver === "vercel-blob") {
+    const page = await list({ prefix, limit });
+    return {
+      objects: page.blobs.map((blob) => ({ name: blob.pathname, url: blob.url, createdAt: new Date(blob.uploadedAt) })),
+      truncated: page.hasMore,
+    };
+  }
+
+  const files = await listLocalFiles(join(process.cwd(), "public", "uploads", prefix));
+  return {
+    objects: files.slice(0, limit).map(({ rel, createdAt }) => ({
+      name: `${prefix}${rel}`,
+      url: `/uploads/${prefix}${rel}`,
+      createdAt,
+    })),
+    truncated: files.length > limit,
+  };
 }
 
 /**

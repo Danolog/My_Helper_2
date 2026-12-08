@@ -15,22 +15,33 @@ import {
   getSalonContext,
 } from "@/lib/ai/helpers";
 import { wrapUntrustedData } from "@/lib/ai/untrusted-data";
+import { isVisitPhotosEnabled } from "@/lib/features";
 import { logger } from "@/lib/logger";
 import { toErrorIdentity } from "@/lib/safe-error";
 import { galleryPhotos, employees, services } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+import { loadPublicationCaptionData } from "@/lib/visit-photos/publication";
 
 /** Nazwa funkcji AI w zapisie zużycia i w logu błędów modelu. */
 const AI_FEATURE = "photo_caption";
 
+/**
+ * Zdjęcie z galerii (`photoId`) albo zdjęcie wizyty z kolejki publikacji (`visitPhotoId`, A5):
+ * dokładnie jedno z dwóch. Dla zdjęcia wizyty do modelu idą tylko salon i usługa — bez bajtów
+ * zdjęcia i bez danych klientki.
+ */
 const requestSchema = z.object({
-  photoId: z.string().uuid("Nieprawidlowy format ID zdjecia"),
+  photoId: z.string().uuid("Nieprawidlowy format ID zdjecia").optional(),
+  visitPhotoId: z.string().uuid("Nieprawidłowy format ID zdjęcia").optional(),
   platform: z.enum(["instagram", "facebook", "tiktok"]),
   tone: z
     .enum(["professional", "casual", "fun", "luxurious", "educational"])
     .default("professional"),
   includeEmoji: z.boolean().default(true),
   includeHashtags: z.boolean().default(true),
+}).refine((data) => (data.photoId === undefined) !== (data.visitPhotoId === undefined), {
+  message: "Podaj dokładnie jedno: photoId albo visitPhotoId",
+  path: ["photoId"],
 });
 
 /**
@@ -97,8 +108,13 @@ export async function POST(req: Request) {
     );
   }
 
-  const { photoId, platform, tone, includeEmoji, includeHashtags } =
+  const { photoId, visitPhotoId, platform, tone, includeEmoji, includeHashtags } =
     parsed.data;
+
+  // Zdjęcia wizyt są za flagą: wyłączona → 404, zanim cokolwiek trafi do modelu.
+  if (visitPhotoId && !isVisitPhotosEnabled()) {
+    return Response.json({ error: "Nie znaleziono zdjęcia o podanym ID." }, { status: 404 });
+  }
 
   // Konfiguracja modelu przed odczytem danych i zapisem zużycia: brak projektu
   // albo klucz w pliku → 503 AI_UNAVAILABLE, bez zapytań do bazy.
@@ -123,27 +139,45 @@ export async function POST(req: Request) {
   } | null = null;
 
   try {
-    const result = await forSalon(salonId).raw((tx) =>
-      tx
-        .select({
-          id: galleryPhotos.id,
-          description: galleryPhotos.description,
-          productsUsed: galleryPhotos.productsUsed,
-          techniques: galleryPhotos.techniques,
-          duration: galleryPhotos.duration,
-          beforePhotoUrl: galleryPhotos.beforePhotoUrl,
-          afterPhotoUrl: galleryPhotos.afterPhotoUrl,
-          employeeFirstName: employees.firstName,
-          serviceName: services.name,
-        })
-        .from(galleryPhotos)
-        .leftJoin(employees, eq(galleryPhotos.employeeId, employees.id))
-        .leftJoin(services, eq(galleryPhotos.serviceId, services.id))
-        .where(and(eq(galleryPhotos.id, photoId), eq(galleryPhotos.salonId, salonId)))
-        .then((r) => r[0] ?? null)
-    );
+    if (visitPhotoId) {
+      // Tylko zdjęcie z aktywną zgodą na publikację; z danych tylko nazwa usługi.
+      const data = await loadPublicationCaptionData(salonId, visitPhotoId);
+      photo = data
+        ? {
+            id: visitPhotoId,
+            description: null,
+            productsUsed: null,
+            techniques: null,
+            duration: null,
+            beforePhotoUrl: null,
+            afterPhotoUrl: null,
+            employeeFirstName: null,
+            serviceName: data.serviceName,
+          }
+        : null;
+    } else {
+      const result = await forSalon(salonId).raw((tx) =>
+        tx
+          .select({
+            id: galleryPhotos.id,
+            description: galleryPhotos.description,
+            productsUsed: galleryPhotos.productsUsed,
+            techniques: galleryPhotos.techniques,
+            duration: galleryPhotos.duration,
+            beforePhotoUrl: galleryPhotos.beforePhotoUrl,
+            afterPhotoUrl: galleryPhotos.afterPhotoUrl,
+            employeeFirstName: employees.firstName,
+            serviceName: services.name,
+          })
+          .from(galleryPhotos)
+          .leftJoin(employees, eq(galleryPhotos.employeeId, employees.id))
+          .leftJoin(services, eq(galleryPhotos.serviceId, services.id))
+          .where(and(eq(galleryPhotos.id, photoId!), eq(galleryPhotos.salonId, salonId)))
+          .then((r) => r[0] ?? null)
+      );
 
-    photo = result;
+      photo = result;
+    }
   } catch (error) {
     // Komunikat błędu zapytania niesie jego parametry (opis zdjęcia, imię):
     // w logu tylko nazwa i kod.

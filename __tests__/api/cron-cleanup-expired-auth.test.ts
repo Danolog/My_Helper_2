@@ -15,8 +15,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockRequest, parseResponse } from "./helpers";
 
-const { cleanup, visitCleanup, photoCleanup, photoAuditCleanup, logger } = vi.hoisted(() => ({
+const { cleanup, visitCleanup, photoCleanup, photoAuditCleanup, copyCleanup, logger } = vi.hoisted(() => ({
   cleanup: vi.fn(),
+  copyCleanup: vi.fn(),
   visitCleanup: vi.fn(),
   photoCleanup: vi.fn(),
   photoAuditCleanup: vi.fn(),
@@ -28,6 +29,7 @@ vi.mock("@/lib/server/system", () => ({
   cleanupVisitLinkTokens: (...a: unknown[]) => visitCleanup(...a),
   cleanupExpiredVisitPhotos: (...a: unknown[]) => photoCleanup(...a),
   cleanupExpiredVisitPhotoAudit: (...a: unknown[]) => photoAuditCleanup(...a),
+  cleanupOrphanedVisitPhotoCopies: (...a: unknown[]) => copyCleanup(...a),
 }));
 
 // Tylko moduł sesji: auth-middleware (bramka CRON_SECRET) zostaje prawdziwy.
@@ -53,6 +55,31 @@ describe("/api/cron/cleanup-expired-auth", () => {
     visitCleanup.mockResolvedValue({ deleted: 0, complete: true });
     photoCleanup.mockResolvedValue({ deleted: 0, complete: true });
     photoAuditCleanup.mockResolvedValue({ deleted: 0, complete: true });
+    copyCleanup.mockResolvedValue({ deleted: 0, complete: true });
+  });
+
+  it("kopie zdjęć wizyt bez wpisu galerii (A5) w tym samym przebiegu: liczniki w odpowiedzi", async () => {
+    copyCleanup.mockResolvedValue({ deleted: 2, complete: false });
+    const { status, body } = await parseResponse(await POST(cronRequest("POST")));
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ deletedOrphanedVisitPhotoCopies: 2, orphanedVisitPhotoCopiesComplete: false });
+    expect(copyCleanup).toHaveBeenCalledTimes(1);
+  });
+
+  it("błąd sprzątania kopii → 500 bez szczegółów, pozostałe retencje wykonane, log tylko tożsamości błędu", async () => {
+    copyCleanup.mockRejectedValue(Object.assign(new Error("zdjecia-wizyt/x/y.jpg copy-detail"), { code: "ECONN" }));
+    const { status, body } = await parseResponse(await POST(cronRequest("POST")));
+    expect(status).toBe(500);
+    expect(body).toMatchObject({ success: false, error: "Nie udało się usunąć kopii zdjęć wizyt bez wpisu galerii" });
+    expect(cleanup).toHaveBeenCalledTimes(1);
+    expect(photoCleanup).toHaveBeenCalledTimes(1);
+    expect(photoAuditCleanup).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(body)).not.toContain("copy-detail");
+    expect(logger.error).toHaveBeenCalledWith(
+      "[Cron] Cleanup orphaned visit photo copies error",
+      expect.objectContaining({ errorCode: "ECONN" })
+    );
+    expect(JSON.stringify(logger.error.mock.calls)).not.toContain("copy-detail");
   });
 
   it("retencja śladu zdjęć (365 dni) w tym samym przebiegu: liczniki w odpowiedzi", async () => {
