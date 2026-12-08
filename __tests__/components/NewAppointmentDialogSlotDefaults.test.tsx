@@ -53,6 +53,20 @@ describe("NewAppointmentDialog — wartości ze slotu kalendarza", () => {
     expect(screen.getByTestId("appointment-date-input")).toHaveValue("2026-03-03");
   });
 
+  it("zamknięcie z zewnątrz (bez onOpenChange) czyści notatki i wyszukiwanie klienta", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(dialog({ open: true }));
+    await user.type(await screen.findByTestId("appointment-notes-input"), "alergia na lateks");
+    await user.type(screen.getByTestId("client-search-input"), "Anna");
+    expect(screen.getByTestId("appointment-notes-input")).toHaveValue("alergia na lateks");
+
+    rerender(dialog({ open: false }));
+    rerender(dialog({ open: true }));
+
+    expect(await screen.findByTestId("appointment-notes-input")).toHaveValue("");
+    expect(screen.getByTestId("client-search-input")).toHaveValue("");
+  });
+
   it("po zamknięciu otwarcie bez wartości ze slotu ma pustą godzinę", async () => {
     const user = userEvent.setup();
     const { rerender } = render(dialog({ open: true, defaultTime: "10:30", defaultEmployeeId: "emp-1" }));

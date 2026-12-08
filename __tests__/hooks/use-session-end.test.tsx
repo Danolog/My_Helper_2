@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useCalendarNavigation } from "@/app/dashboard/calendar/_hooks/use-calendar-navigation";
 import {
   SESSION_END_GRACE_MS,
+  SESSION_END_MAX_DELAY_MS,
   SESSION_END_RETRY_MS,
   useSessionEnd,
 } from "@/app/dashboard/calendar/_hooks/use-session-end";
@@ -240,6 +241,21 @@ describe("kalendarz panelu — koniec sesji zamyka okienka wizyty", () => {
     });
     expect(onEnd).not.toHaveBeenCalled();
     expect(auth.getSession).not.toHaveBeenCalled();
+  });
+
+  it("termin dalszy niż limit setTimeout: zegar przycięty, bez natychmiastowego sprawdzenia", async () => {
+    auth.session = signedIn(NOW + 40 * 24 * 60 * MIN);
+    renderHook(() => useSessionEnd(vi.fn()));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(auth.getSession).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(1);
+    auth.getSession.mockResolvedValue({ data: signedIn(NOW + 40 * 24 * 60 * MIN), error: null });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SESSION_END_MAX_DELAY_MS);
+    });
+    expect(auth.getSession).toHaveBeenCalledTimes(1);
   });
 
   it("odmontowanie (wyjście z kalendarza) czyści zegar sprawdzenia", async () => {

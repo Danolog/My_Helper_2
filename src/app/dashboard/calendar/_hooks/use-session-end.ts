@@ -6,6 +6,9 @@ import { getSession, useSession } from "@/lib/auth-client";
 /** Zapas po terminie wygaśnięcia, zanim zapytamy serwer (zegary klienta i serwera). */
 export const SESSION_END_GRACE_MS = 5_000;
 
+/** Najdłuższe opóźnienie, jakie przyjmuje setTimeout (dłuższe odpala się od razu). */
+export const SESSION_END_MAX_DELAY_MS = 2 ** 31 - 1;
+
 /** Ponowne sprawdzenie, gdy serwer nie odpowiedział albo nie podał terminu. */
 export const SESSION_END_RETRY_MS = 60_000;
 
@@ -48,7 +51,8 @@ export function useSessionEnd(onEnd: () => void): void {
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     const schedule = (atMs: number) => {
-      timer = setTimeout(() => void check(), Math.max(0, atMs - Date.now()) + SESSION_END_GRACE_MS);
+      const delayMs = Math.max(0, atMs - Date.now()) + SESSION_END_GRACE_MS;
+      timer = setTimeout(() => void check(), Math.min(delayMs, SESSION_END_MAX_DELAY_MS));
     };
 
     const check = async () => {

@@ -1572,7 +1572,9 @@ export const weMissYouNotificationSchema = z.object({
 // ==========================================
 
 // Definicja w `@/lib/uuid` (bez zależności serwerowych, do kodu klienckiego).
-export { isValidUuid } from "@/lib/uuid";/** Body żądania, którego nie da się odczytać jako JSON (pusty, ucięty, nie-JSON). */
+export { isValidUuid } from "@/lib/uuid";
+
+/** Body żądania, którego nie da się odczytać jako JSON (pusty, ucięty, nie-JSON). */
 export const INVALID_JSON_BODY: ValidationErrorBody = {
   success: false,
   error: "Validation failed",
@@ -1596,5 +1598,3 @@ export async function parseJsonBody<T extends z.ZodType>(
   }
   return parseBody(schema, body);
 }
-
-
