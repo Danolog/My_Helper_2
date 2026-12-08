@@ -61,7 +61,8 @@ describe("issueOneClickToken / verifyOneClickToken", () => {
     vi.stubEnv("BETTER_AUTH_SECRET", "");
     expect(issueOneClickToken(SALON, CONSENT)).toBeNull();
     expect(verifyOneClickToken(token)).toBeNull();
-    vi.stubEnv("BETTER_AUTH_SECRET", "krotki");
+    const tooShort = randomBytes(8).toString("hex");
+    vi.stubEnv("BETTER_AUTH_SECRET", tooShort);
     expect(issueOneClickToken(SALON, CONSENT)).toBeNull();
   });
 
