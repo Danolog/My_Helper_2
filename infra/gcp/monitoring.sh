@@ -44,7 +44,13 @@
 #       i „public copy needs manual cleanup” (RODO, polityka orphan);
 #       src/lib/server/system/visit-photos-retention.ts, src/lib/visit-photos).
 #       Część tych wpisów ma severity WARNING, więc filtr zaczyna od WARNING.
-# (5), (6), (7) i (8) dublują ogólny alert (1) celowo: osobna nazwa w powiadomieniu
+#   (9) alert na logach: podwójny zakup planu — webhook Stripe anulował drugą
+#       opłaconą subskrypcję salonu (ostrzeżenie
+#       DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCELED) albo anulowanie się nie
+#       udało (błąd DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCEL_FAILED);
+#       src/app/api/stripe/webhook/route.ts. Regulamin obiecuje zwrot tego
+#       samego dnia, więc każde wystąpienie ma dać e-mail. Filtr od WARNING.
+# (5), (6), (7), (8) i (9) dublują ogólny alert (1) celowo: osobna nazwa w powiadomieniu
 # mówi od razu, że chodzi o SMS-y wszystkich salonów.
 # Alerty na logach: limit powiadomień 10 min i autoClose 30 min. Bez
 # labelExtractors: treść wpisu (message, stack_trace) może zawierać dane
@@ -98,6 +104,7 @@ SMS_BALANCE_ALERT="myhelper-sms-balance-alert"
 SMS_ABORT_ALERT="myhelper-sms-reminders-aborted-alert"
 SMS_DELETIONS_ALERT="myhelper-sms-deletions-alert"
 VISIT_PHOTOS_ALERT="myhelper-visit-photos-alert"
+DUPLICATE_SUBSCRIPTION_ALERT="myhelper-duplicate-subscription-alert"
 
 # Progi i okna.
 NOTIFY_RATE_LIMIT="600s"
@@ -123,6 +130,11 @@ SMS_DELETIONS_FILTER='resource.type="cloud_run_revision" AND resource.labels.ser
 # trafia na wierzch wpisu JSON) albo po stałym komunikacie. Od WARNING, bo
 # sprzątanie niedokończone i osierocone kopie logują ostrzeżenie.
 VISIT_PHOTOS_FILTER='resource.type="cloud_run_revision" AND resource.labels.service_name="myhelper" AND severity>=WARNING AND (jsonPayload.code="VISIT_PHOTO_AUDIT_GUARD_OFF" OR jsonPayload.code="public_copy_sweep_incomplete" OR jsonPayload.code="public_copy_orphaned" OR jsonPayload.code="public_copy_delete_failed" OR jsonPayload.msg="[VisitPhotos] public copy not recognized" OR jsonPayload.msg="[VisitPhotos] public copy needs manual cleanup")'
+# Podwójny zakup planu: komunikat webhooka zaczyna się od stałego kodu i
+# dwukropka, a dalej ma opis. Wyrażenie zakotwiczone na początku (=~ "^KOD:")
+# rozróżnia kody, w tym pomija info DUPLICATE_SUBSCRIPTION_CHECKOUT_ALREADY_CANCELED
+# (powtórka już obsłużona). Od WARNING, bo anulowanie loguje ostrzeżenie.
+DUPLICATE_SUBSCRIPTION_FILTER='resource.type="cloud_run_revision" AND resource.labels.service_name="myhelper" AND severity>=WARNING AND (jsonPayload.msg=~"^DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCELED:" OR jsonPayload.msg=~"^DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCEL_FAILED:")'
 
 die() { echo "error: $*" >&2; exit 2; }
 
@@ -328,6 +340,9 @@ create_all() {
   # (8)
   create_policy "$VISIT_PHOTOS_ALERT" "$(log_alert_json "$VISIT_PHOTOS_ALERT" "$VISIT_PHOTOS_FILTER" \
     "Zdjęcia wizyt: retencja śladu odmawia (wyzwalacz śladu wyłączony, kod VISIT_PHOTO_AUDIT_GUARD_OFF) albo sprzątanie kopii publicznych jest niedokończone lub zostawiło osierocony obiekt (public_copy_sweep_incomplete, public_copy_orphaned, public_copy_delete_failed, public copy not recognized, public copy needs manual cleanup). Postępowanie: docs/runbook-zdjecia-wizyt.md, sekcja „Alert na zdjęcia wizyt”. Szczegóły: logi myhelper-logs (europe-central2).")"
+  # (9)
+  create_policy "$DUPLICATE_SUBSCRIPTION_ALERT" "$(log_alert_json "$DUPLICATE_SUBSCRIPTION_ALERT" "$DUPLICATE_SUBSCRIPTION_FILTER" \
+    "Podwójny zakup planu: salon opłacił drugą subskrypcję. DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCELED = druga subskrypcja anulowana w Stripe, zwrot całej kwoty trzeba zrobić tego samego dnia (regulamin), z fakturą i korektą do zera. DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCEL_FAILED = anulowanie się nie udało, Stripe ponawia; gdy błąd trwa dłużej niż godzinę, anulować subskrypcję w Stripe ręcznie ze skutkiem natychmiastowym. Postępowanie: docs/operations/fakturowanie-planow.md, część „Druga opłacona subskrypcja (podwójny zakup)”. Szczegóły (same identyfikatory: zdarzenie, sesja, salon, subskrypcja): logi myhelper-logs (europe-central2).")"
 }
 
 # Usunięcie polityki $1, jeśli istnieje.
@@ -343,6 +358,7 @@ undo_all() {
   lookup monitoring uptime list-configs "--filter=displayName=\"${RUNAPP_UPTIME}\"" "--format=value(name)"
   if [[ -n "$LOOKUP" ]]; then run monitoring uptime delete "$LOOKUP"; fi
   if [[ "$ONLY_RUNAPP" == 0 ]]; then
+    delete_policy "$DUPLICATE_SUBSCRIPTION_ALERT"
     delete_policy "$VISIT_PHOTOS_ALERT"
     delete_policy "$SMS_DELETIONS_ALERT"
     delete_policy "$SMS_ABORT_ALERT"
