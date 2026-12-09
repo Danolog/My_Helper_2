@@ -33,6 +33,13 @@ export const DPA_ACCEPTANCE_REQUIRED_MESSAGE =
   "Zaznacz akceptację aktualnej umowy powierzenia i kup ponownie. Nic nie zostało pobrane.";
 
 /**
+ * 409 DPA_ACCEPTANCE_REQUIRED, gdy żądanie przyniosło `acceptedDpaVersion` różną od bieżącej
+ * (karta otwarta przed zmianą wersji umowy): odświeżenie strony daje bieżącą wersję w polu.
+ */
+export const DPA_VERSION_MISMATCH_MESSAGE =
+  "Umowa powierzenia zmieniła się od otwarcia strony. Odśwież stronę i zaakceptuj bieżącą wersję.";
+
+/**
  * Zdanie przy zgodzie na regulamin, gdy salon kupuje plan w okresie próbnym.
  * Regulamin w wersji płatnej (pkt 12.3): okres płatny liczy się od dnia zakupu,
  * a trasa zakupu nie przenosi pozostałych dni okresu próbnego do Stripe.

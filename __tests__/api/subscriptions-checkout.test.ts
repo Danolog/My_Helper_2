@@ -36,7 +36,7 @@ import Stripe from "stripe";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { POST } from "@/app/api/subscriptions/checkout/route";
 import { PURCHASE_CLOSED_CODE, PURCHASE_CLOSED_MESSAGE } from "@/lib/features";
-import { DPA_ACCEPTANCE_REQUIRED_CODE, DPA_ACCEPTANCE_REQUIRED_MESSAGE, TERMS_VERSION_MISMATCH_CODE } from "@/lib/legal/checkout-consent";
+import { DPA_ACCEPTANCE_REQUIRED_CODE, DPA_ACCEPTANCE_REQUIRED_MESSAGE, DPA_VERSION_MISMATCH_MESSAGE, TERMS_VERSION_MISMATCH_CODE } from "@/lib/legal/checkout-consent";
 import { LEGAL_DOCUMENTS } from "@/lib/legal/documents";
 import { logger } from "@/lib/logger";
 import { SOLD_PLAN_SLUG } from "@/lib/plan-catalog";
@@ -2112,10 +2112,24 @@ describe("POST /api/subscriptions/checkout", () => {
         expect(body.code).toBe(DPA_ACCEPTANCE_REQUIRED_CODE);
         expect(body.dpaVersion).toBe(DPA_VERSION);
         expect(body.dpaHref).toBe(LEGAL_DOCUMENTS.dpa.href);
+        expect(body.error).toBe(DPA_VERSION_MISMATCH_MESSAGE);
+        expect(body.error).toBe("Umowa powierzenia zmieniła się od otwarcia strony. Odśwież stronę i zaakceptuj bieżącą wersję.");
         expect(consent.events).toEqual(["dpa-read"]);
         expectNoConsentNoStripe();
       },
     );
+
+    it("brak pola DPA: dotychczasowy komunikat, nie komunikat o zmianie wersji", async () => {
+      consent.dpaRows = [];
+
+      const res = await POST(rawCheckoutRequest({ planSlug: "basic", acceptedTermsVersion: TERMS_VERSION }));
+      const body = await res.json();
+
+      expect(res.status).toBe(409);
+      expect(body.error).toBe(DPA_ACCEPTANCE_REQUIRED_MESSAGE);
+      expect(body.error).not.toBe(DPA_VERSION_MISMATCH_MESSAGE);
+      expectNoConsentNoStripe();
+    });
 
     it("(c) DPA w bieżącej wersji już jest i przyszło pole DPA: tylko wpis regulaminu, bez drugiego wpisu DPA", async () => {
       const res = await POST(
@@ -2188,6 +2202,20 @@ describe("POST /api/subscriptions/checkout", () => {
     it("błąd zapisu pary wpisów (DPA i regulamin): 500 bez Stripe", async () => {
       consent.dpaRows = [];
       consent.insertResult = Object.assign(new Error("db"), { code: "23514" });
+
+      const res = await POST(
+        rawCheckoutRequest({ planSlug: "basic", acceptedTermsVersion: TERMS_VERSION, acceptedDpaVersion: DPA_VERSION }),
+      );
+
+      expect(res.status).toBe(500);
+      expect((await res.json()).code).toBe("TERMS_ACCEPTANCE_NOT_RECORDED");
+      expect(mockGetStripe).not.toHaveBeenCalled();
+      expect(mockSessionsCreate).not.toHaveBeenCalled();
+    });
+
+    it("zapis zwraca wiersz regulaminu, ale nie wiersza DPA: 500 TERMS_ACCEPTANCE_NOT_RECORDED, Stripe niewołany", async () => {
+      consent.dpaRows = [];
+      consent.insertResult = [{ id: "terms-acceptance-1", document: "terms" }];
 
       const res = await POST(
         rawCheckoutRequest({ planSlug: "basic", acceptedTermsVersion: TERMS_VERSION, acceptedDpaVersion: DPA_VERSION }),

@@ -11,6 +11,7 @@ import { recordLegalAcceptances, requiredLegalVersions } from "@/lib/legal/accep
 import {
   DPA_ACCEPTANCE_REQUIRED_CODE,
   DPA_ACCEPTANCE_REQUIRED_MESSAGE,
+  DPA_VERSION_MISMATCH_MESSAGE,
   TERMS_VERSION_MISMATCH_CODE,
   TERMS_VERSION_MISMATCH_MESSAGE,
 } from "@/lib/legal/checkout-consent";
@@ -153,7 +154,9 @@ function stripeUnavailableResponse() {
  * - 409 DPA_ACCEPTANCE_REQUIRED (with `dpaVersion`, `dpaHref`): no current DPA row and
  *   `acceptedDpaVersion` missing or different from the current version. Checked after
  *   the billing data, before any Stripe call; nothing written. The panel then shows the
- *   DPA field and sends both versions with the next request.
+ *   DPA field and sends both versions with the next request. When the field came but
+ *   differs from the current version (page opened before the DPA changed), the message is
+ *   DPA_VERSION_MISMATCH_MESSAGE ("refresh the page"); same code, status and fields.
  * - The consent row (`legal_acceptances`, document `terms`, source `checkout`,
  *   version from the server, salon from the session's owned salon, user from the
  *   session) is written by `recordLegalAcceptances` in its own short forSalon
@@ -430,7 +433,8 @@ export async function POST(request: Request) {
             code: DPA_ACCEPTANCE_REQUIRED_CODE,
             dpaVersion: legalVersions.dpa,
             dpaHref: LEGAL_DOCUMENTS.dpa.href,
-            error: DPA_ACCEPTANCE_REQUIRED_MESSAGE,
+            // Pole przyszło, ale z inną wersją niż bieżąca (stara karta): komunikat z prośbą o odświeżenie.
+            error: acceptedDpaVersion !== undefined ? DPA_VERSION_MISMATCH_MESSAGE : DPA_ACCEPTANCE_REQUIRED_MESSAGE,
           },
           { status: 409 },
         );
