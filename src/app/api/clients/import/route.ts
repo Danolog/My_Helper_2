@@ -17,7 +17,7 @@ import {
   IMPORT_INVALID_CODE,
   IMPORT_TOO_LARGE_CODE,
   SALON_CLIENT_LIMIT,
-  hasDpaAcceptance,
+  getDpaAcceptanceState,
   parseClientImportRequest,
   readImportBody,
   runClientImport,
@@ -44,13 +44,13 @@ import {
 /** Tylko właścicielka — `roles: []` wyklucza recepcję i pracownika. */
 const OWNER_ONLY = { roles: [] } as const;
 
-function dpaRequired() {
+function dpaRequired(outdated: boolean) {
   return NextResponse.json(
     {
       success: false,
       code: DPA_REQUIRED_CODE,
       // Ten sam tekst co ekran (recenzja #697, Leo N-9): jedno źródło komunikatu.
-      error: SUBMIT_ERROR_TEXTS.DPA_REQUIRED,
+      error: outdated ? SUBMIT_ERROR_TEXTS.DPA_CHANGED : SUBMIT_ERROR_TEXTS.DPA_REQUIRED,
     },
     { status: 403 }
   );
@@ -70,9 +70,10 @@ export async function POST(request: Request) {
     const salonReadOnly = await requireWritableSalon(salonId);
     if (salonReadOnly) return salonReadOnly;
 
-    if (!(await hasDpaAcceptance(salonId))) {
-      logger.info("[ClientImport API] Refused: no DPA acceptance", { salonId });
-      return dpaRequired();
+    const dpaState = await getDpaAcceptanceState(salonId);
+    if (dpaState !== "current") {
+      logger.info("[ClientImport API] Refused: no current DPA acceptance", { salonId, dpaState });
+      return dpaRequired(dpaState === "outdated");
     }
 
     const read = await readImportBody(request, IMPORT_BODY_MAX_BYTES);

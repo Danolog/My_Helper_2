@@ -29,6 +29,9 @@ export const SKIP_LABEL = "Pomiń";
 /** Spec sekcja 3, krok 1 — salon bez zapisanej akceptacji umowy powierzenia. */
 export const DPA_REQUIRED_TEXT = `Zanim przeniesiesz klientki, potrzebujemy Twojej akceptacji umowy powierzenia danych. Napisz do nas na ${SUPPORT_CONTACT} — odpiszemy z treścią umowy.`;
 
+/** Salon ma akceptację tylko starszej wersji umowy powierzenia (403 `DPA_REQUIRED`). */
+export const DPA_CHANGED_TEXT = `Umowa powierzenia danych się zmieniła, a Twoja akceptacja dotyczy starszej wersji. Zanim przeniesiesz klientki, zaakceptuj ją ponownie: napisz do nas na ${SUPPORT_CONTACT} — odpiszemy z aktualną treścią umowy.`;
+
 /** Panel w trybie tylko do odczytu (403 `SALON_READ_ONLY` z GET …/import/keys). */
 export const IMPORT_READ_ONLY_TEXT =
   "Panel jest w trybie tylko do odczytu, więc teraz nie przeniesiesz klientek. Wcześniejszy import możesz dalej cofnąć w historii importów poniżej.";

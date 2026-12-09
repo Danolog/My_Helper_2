@@ -18,7 +18,7 @@ import { pluralPl } from "@/lib/dashboard-first-steps";
 import { SUPPORT_CONTACT } from "@/lib/support-contact";
 import { IMPORT_LIMITS } from "./normalize";
 import type { ImportRowError, ImportRowWarning } from "./rows";
-import { DPA_REQUIRED_TEXT } from "./texts";
+import { DPA_CHANGED_TEXT, DPA_REQUIRED_TEXT } from "./texts";
 
 /**
  * Wersja brzmienia oświadczeń z kroku 5. JEDNA stała dla ekranu i serwera:
@@ -169,6 +169,7 @@ export const KEYS_ERROR_TEXT =
  */
 export const SUBMIT_ERROR_TEXTS = {
   DPA_REQUIRED: DPA_REQUIRED_TEXT,
+  DPA_CHANGED: DPA_CHANGED_TEXT,
   SALON_READ_ONLY:
     "Panel jest w trybie tylko do odczytu, więc teraz nie dodasz klientek. Nic nie zostało zapisane.",
   CLIENT_LIMIT: `Po tym imporcie salon miałby ponad ${IMPORT_LIMITS.salonMaxClients} klientek, a tyle na razie mieści kartoteka. Nic nie zostało zapisane. Napisz do nas na ${SUPPORT_CONTACT}.`,
