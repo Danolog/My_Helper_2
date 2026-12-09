@@ -24,10 +24,10 @@ export const LEGAL_DOCS_PUBLISHED: boolean = true;
  * w nagłówkach wersji płatnych ustawia się na dzień wdrożenia, i pnpm pomoc:pdf (PDF pomocy
  * ma treść dla bieżącej flagi).
  */
-export const PAID_TERMS_PUBLISHED: boolean = false;
+export const PAID_TERMS_PUBLISHED: boolean = true;
 
 /** Wersja (data) regulaminu i polityki prywatności z płatną subskrypcją. */
-export const PAID_DOCS_VERSION = "2026-12-11";
+export const PAID_DOCS_VERSION = "2026-12-09";
 
 /** Wersje obowiązujące, dopóki płatna subskrypcja nie jest opublikowana. */
 export const TERMS_VERSION_WITHOUT_PAYMENTS = "2026-12-10";

@@ -9,7 +9,9 @@
  *   pilnuje `__tests__/lib/ai-access-message.test.ts`.
  * - Karta obecnego planu w panelu (`CurrentPlanCard`): przy poziomie AI
  *   `none` każdy wiersz AI listy (`PLAN_AI_FEATURE_ROWS`) ma dopisek; przy
- *   `cheap` i `full` — żaden.
+ *   `cheap` i `full` — żaden. Liczymy dopiski na liście funkcji karty, poza
+ *   blokiem zakupu (`panel-purchase`): od PR5 zakup jest otwarty, a wybór
+ *   planu w bloku zakupu ma własne listy funkcji z dopiskami.
  */
 import { render, screen, within } from "@testing-library/react";
 import { describe, it, expect, vi, afterEach } from "vitest";
@@ -121,10 +123,23 @@ describe("CurrentPlanCard — wiersze AI przy poziomie AI none, cheap i full", (
     );
   }
 
-  /** Wiersz listy funkcji (span z tekstem wiersza) — jego dopisek jest w środku. */
+  /** Poza blokiem zakupu (wybór planu ma własne listy funkcji). */
+  function outsidePurchase(element: Element | null | undefined): boolean {
+    return !element?.closest('[data-testid="panel-purchase"]');
+  }
+
+  /** Dopiski o AI na liście funkcji karty, bez bloku zakupu. */
+  function cardNotes(): HTMLElement[] {
+    return screen.queryAllByTestId(NOTE).filter((note) => outsidePurchase(note));
+  }
+
+  /** Wiersz listy funkcji karty (span z tekstem wiersza) — jego dopisek jest w środku. */
   function featureRow(feature: string): HTMLElement {
     const match = screen
-      .getAllByText((_content, element) => element?.tagName === "SPAN" && element.firstChild?.textContent === feature)
+      .getAllByText(
+        (_content, element) =>
+          element?.tagName === "SPAN" && element.firstChild?.textContent === feature && outsidePurchase(element),
+      )
       .at(0);
     if (!match) throw new Error(`brak wiersza „${feature}”`);
     return match;
@@ -139,7 +154,7 @@ describe("CurrentPlanCard — wiersze AI przy poziomie AI none, cheap i full", (
     const aiRows = plan.features.filter((f) => PLAN_AI_FEATURE_ROWS.includes(f));
     const otherRows = plan.features.filter((f) => !PLAN_AI_FEATURE_ROWS.includes(f));
     expect(aiRows.length).toBeGreaterThan(0);
-    expect(screen.getAllByTestId(NOTE)).toHaveLength(aiRows.length);
+    expect(cardNotes()).toHaveLength(aiRows.length);
     for (const row of aiRows) {
       expect(within(featureRow(row)).getByTestId(NOTE)).toHaveTextContent(AI_DISABLED_MESSAGE);
     }
@@ -150,11 +165,11 @@ describe("CurrentPlanCard — wiersze AI przy poziomie AI none, cheap i full", (
 
   it.each(["cheap", "full"] as const)("poziom %s: bez zastrzeżenia przy wierszach AI", (tier) => {
     renderCard(tier === "full" ? pro : basic, tier);
-    expect(screen.queryByTestId(NOTE)).toBeNull();
+    expect(cardNotes()).toEqual([]);
   });
 
   it("plan o nieznanej liście (bez wierszy AI), poziom none: bez zastrzeżenia", () => {
     renderCard({ ...basic, features: ["Kalendarz"] }, "none");
-    expect(screen.queryByTestId(NOTE)).toBeNull();
+    expect(cardNotes()).toEqual([]);
   });
 });

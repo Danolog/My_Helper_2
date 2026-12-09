@@ -28,7 +28,11 @@ import {
 import { AI_DISABLED_MESSAGE } from "@/lib/ai/plan-ai-limits";
 import { useSession } from "@/lib/auth-client";
 import { TRIAL_DAYS } from "@/lib/constants";
-import { PURCHASE_CLOSED_NO_CHARGE_TEXT, isPlanPurchaseOpen } from "@/lib/features";
+import {
+  PLAN_BILLING_OPEN_TEXT,
+  PURCHASE_CLOSED_NO_CHARGE_TEXT,
+  isPlanPurchaseOpen,
+} from "@/lib/features";
 import { PLANS_ON_SALE, SOLD_PLAN_SLUG } from "@/lib/plan-catalog";
 import { PLAN_AI_FEATURE_ROWS, PRO_INCLUDES_BASIC, featuresFor } from "@/lib/plan-features";
 import { currentRegistrationParams, withRegistrationParams } from "@/lib/registration-params";
@@ -40,15 +44,12 @@ const LOAD_ERROR = "Nie udało się załadować planów cenowych. Spróbuj ponow
 /**
  * Zakup planu odbywa się w panelu (regulamin pkt 12.2): tam salon widzi pole
  * zgody na regulamin i zdanie o przepadających dniach okresu próbnego.
- * Zalogowany salon dostaje na /pricing tylko odnośnik do tej strony.
+ * Zalogowany salon dostaje na /pricing tylko odnośnik do tej strony. Panel
+ * sprzedaje oba plany (wybór Basic albo Pro przy zakupie, regulamin pkt 12.10),
+ * więc każda karta ma tę samą etykietę „Kup w panelu”.
  */
 const PANEL_PURCHASE_HREF = "/dashboard/subscription";
 const PANEL_PURCHASE_LABEL = "Kup w panelu";
-/**
- * Karta planu spoza SOLD_PLAN_SLUG (Pro): panel sprzedaje tylko SOLD_PLAN_SLUG,
- * a Pro dochodzi po zakupie przez okno zmiany planu, więc karta nie obiecuje zakupu.
- */
-const PANEL_GO_LABEL = "Przejdź do panelu";
 
 type Plan = {
   id: string;
@@ -242,7 +243,7 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
                   {showPanelLink && (
                     <Button asChild className="w-full mt-8" size="lg">
                       <Link href={PANEL_PURCHASE_HREF}>
-                        {isTrialPlan ? PANEL_PURCHASE_LABEL : PANEL_GO_LABEL}
+                        {PANEL_PURCHASE_LABEL}
                         <ArrowRight className="h-4 w-4 ml-2" />
                       </Link>
                     </Button>
@@ -257,7 +258,7 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
         <div className="max-w-3xl mx-auto mt-6 mb-16 space-y-2 text-center">
           <PlanNetPriceFootnote id={footnoteId} />
           <p className="text-sm text-muted-foreground" data-testid="plan-billing-note">
-            {purchaseOpen ? "Płatność kartą co miesiąc." : PURCHASE_CLOSED_NO_CHARGE_TEXT}
+            {purchaseOpen ? PLAN_BILLING_OPEN_TEXT : PURCHASE_CLOSED_NO_CHARGE_TEXT}
           </p>
           {isLoggedIn && !purchaseOpen && (
             <p className="text-sm text-muted-foreground" data-testid="plan-purchase-closed">
