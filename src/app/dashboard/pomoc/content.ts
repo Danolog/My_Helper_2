@@ -870,7 +870,7 @@ const FAQ_ALWAYS: ReadonlyArray<FaqItem> = [
   {
     question: "Klient mówi, że nie może zarezerwować wizyty online, choć są wolne terminy. Dlaczego?",
     answer:
-      "Sprawdź jego kartę w „Klienci”. Jeśli widzisz baner blokady, rezerwacja online jest dla niego wyłączona — ręcznie albo automatycznie, po liczbie nieobecności ustawionej w „Dane salonu” → „Automatyczna blokada rezerwacji online”. Taki klient widzi prośbę o telefon do salonu. Blokadę zdejmiesz w karcie klienta przyciskiem „Odblokuj”.",
+      "Sprawdź jego kartę w „Klienci”. Jeśli widzisz baner blokady, rezerwacja online jest dla niego wyłączona — ręcznie albo automatycznie, po liczbie nieobecności ustawionej w „Dane salonu” → „Automatyczna blokada rezerwacji online”. Taki klient widzi prośbę o telefon do salonu. Blokadę zdejmuje właściciel salonu w karcie klienta przyciskiem „Odblokuj”.",
     link: { label: "Otwórz klientów", href: "/dashboard/clients" },
   },
   {
@@ -999,3 +999,13 @@ export function helpFaq(paidTermsPublished: boolean = PAID_TERMS_PUBLISHED): Rea
 
 /** Najczęstsze pytania dla bieżącej wartości `PAID_TERMS_PUBLISHED`. */
 export const FAQ: ReadonlyArray<FaqItem> = helpFaq();
+
+/**
+ * Znacznik wersji treści zapisywany w polu „Keywords” metadanych PDF instrukcji
+ * (`scripts/pomoc-pdf.ts`). PDF jest plikiem statycznym, więc test porównuje
+ * ten znacznik z bieżącym `PAID_TERMS_PUBLISHED`: zmiana flagi bez
+ * `pnpm pomoc:pdf` nie przejdzie testów.
+ */
+export function helpPdfVersionKeyword(paidTermsPublished: boolean = PAID_TERMS_PUBLISHED): string {
+  return `myhelper-paid-terms-${paidTermsPublished ? "true" : "false"}`;
+}
