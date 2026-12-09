@@ -628,7 +628,7 @@ export async function POST(request: Request) {
         payment_method_types: ["card"],
         line_items: [lineItem],
         success_url: `${origin}/dashboard/subscription/success?session_id={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${origin}/pricing`,
+        cancel_url: `${origin}/dashboard/subscription`,
         customer_email: user.email,
         expires_at: Math.floor(Date.now() / 1000) + CHECKOUT_SESSION_TTL_SECONDS,
         // Same identyfikatory (bez danych osobowych): wpis zgody łączy sesję

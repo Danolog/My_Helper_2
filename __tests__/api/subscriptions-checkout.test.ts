@@ -1039,7 +1039,8 @@ describe("POST /api/subscriptions/checkout", () => {
       expect(params.success_url).toBe(
         "https://app.example.test/dashboard/subscription/success?session_id={CHECKOUT_SESSION_ID}",
       );
-      expect(params.cancel_url).toBe("https://app.example.test/pricing");
+      expect(params.cancel_url).toBe("https://app.example.test/dashboard/subscription");
+      expect(params.cancel_url).not.toContain("/pricing");
       expect(params.customer_email).toBe("wlasciciel@example.com");
       expect(params.metadata).toEqual({
         salonId: "salon-1",
@@ -1095,7 +1096,8 @@ describe("POST /api/subscriptions/checkout", () => {
       expect(params.success_url).toBe(
         "https://app.example.test/dashboard/subscription/success?session_id={CHECKOUT_SESSION_ID}",
       );
-      expect(params.cancel_url).toBe("https://app.example.test/pricing");
+      expect(params.cancel_url).toBe("https://app.example.test/dashboard/subscription");
+      expect(params.cancel_url).not.toContain("/pricing");
       expect(params.customer_email).toBe("wlasciciel@example.com");
       expect(params.metadata).toEqual({
         salonId: "salon-1",
