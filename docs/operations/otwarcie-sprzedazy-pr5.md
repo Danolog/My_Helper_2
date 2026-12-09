@@ -28,7 +28,7 @@ Tworzymy dwie ceny miesięczne w złotych, obie jako kwoty brutto (z podatkiem V
 - plan Basic: 60,27 zł miesięcznie,
 - plan Pro: 97,17 zł miesięcznie.
 
-Powód: to są kwoty netto 49 zł i 79 zł powiększone o 23% VAT. Stripe pobiera z karty dokładnie tyle, ile wpiszemy, a faktura w Fakturowni musi się z tą kwotą zgadzać co do grosza (patrz `docs/operations/fakturowanie-planow.md`, część „Co musi być na fakturze”). Ceny muszą być cykliczne, bo subskrypcja odnawia się co miesiąc.
+Powód: to są kwoty netto 49 zł i 79 zł powiększone o 23% VAT. Stripe pobiera z karty dokładnie tyle, ile wpiszemy, a faktura w Fakturowni musi się z tą kwotą zgadzać co do grosza (patrz `docs/operations/fakturowanie-planow.md`, część „Co musi być na fakturze”). Ceny muszą być cykliczne, naliczane co 1 miesiąc, w złotych i aktywne, bo subskrypcja odnawia się co miesiąc. Aplikacja sprawdza to przy każdym zakupie: walutę, okres, to, czy cena jest aktywna, i kwotę co do grosza. Cena niezgodna z tym opisem albo zamienione identyfikatory Basic i Pro zatrzymują zakup, zanim salon trafi na stronę Stripe (patrz krok 6, punkt 1).
 
 Identyfikatory obu cen (zaczynają się od `price_`) zapisujemy w zmiennych repozytorium w kroku 1g, nigdzie indziej.
 
@@ -77,7 +77,7 @@ Sekrety trafiają do Secret Manager, a nie do repozytorium. Wartość z panelu S
 - `stripe-secret-key`: tajny klucz Stripe z trybu produkcyjnego,
 - `stripe-webhook-secret`: sekret podpisu z kroku 1f.
 
-Polecenie dla każdego z nich ma postać `gcloud secrets versions add <NAZWA_SEKRETU> --project=<PROJECT_ID> --data-file=<PLIK>`, po którym usuwamy plik. Oba sekrety dodajemy razem: aplikacja przy samym kluczu bez sekretu podpisu odrzuca każdy webhook (kod 503), a płatności nie działają. Nowa wersja sekretu zaczyna działać dopiero po kolejnym wdrożeniu usługi, więc w tym kroku nic się jeszcze nie zmienia dla użytkowników.
+Polecenie dla każdego z nich ma postać `gcloud secrets versions add <NAZWA_SEKRETU> --project=<PROJECT_ID> --data-file=<PLIK>`, po którym usuwamy plik. Oba sekrety dodajemy razem. Przy samym kluczu bez sekretu podpisu (albo odwrotnie) wdrożenie zatrzyma się na sprawdzeniu sekretów, a gdyby usługa jednak ruszyła, aplikacja nie wystartuje. Zły sekret podpisu przepuszcza wdrożenie, ale każdy webhook dostaje wtedy odpowiedź 400 (patrz krok 6, punkt 3). Nowa wersja sekretu zaczyna działać dopiero po kolejnym wdrożeniu usługi, więc w tym kroku nic się jeszcze nie zmienia dla użytkowników.
 
 Zmienne repozytorium (Ustawienia repozytorium, „Variables”, albo `gh variable set <NAZWA> --body <WARTOŚĆ>`) to trzy wartości, które wdrożenie przekazuje do aplikacji:
 
@@ -143,7 +143,9 @@ Sprawdzenie: `gh variable get AI_IN_PLAN --repo Danolog/My_Helper_2` ma zwróci�
 
 Uwaga do starego runbooka: warunek 6 w `docs/runbook-ai-in-plan.md` (dolny przycisk strony cennika prowadzi do planu Basic) jest nieaktualny, bo przycisk prowadzi już do panelu zakupu, w którym salon wybiera plan. Ten warunek uznajemy za zamknięty, a w osobnej poprawce skreślamy go w tamtym dokumencie.
 
-Jeśli `AI_IN_PLAN` nie jest `on`, ale ma być, włączamy je według `docs/runbook-ai-in-plan.md`, część „Włączenie”: najpierw zmienna repozytorium, potem wdrożenie, potem sprawdzenie. Decyzja, czy zakup Pro wiąże się z tą zmienną, należy do Ethana.
+Jeśli `AI_IN_PLAN` nie jest `on`, ale ma być, włączamy je według `docs/runbook-ai-in-plan.md`, część „Włączenie”: najpierw zmienna repozytorium, potem wdrożenie, potem sprawdzenie.
+
+**Warunek wejścia do kroku 5:** `AI_IN_PLAN` ma wartość `on`. Zakup Pro nie sprawdza tej zmiennej, więc dopóki tak jest, sprzedaż otwieramy tylko przy włączonym AI. To decyzja Ethana z przeglądu bramek z 9 grudnia (warunek 5 w `docs/runbook-ai-in-plan.md`). Bez `on` nie wdrażamy PR5.
 
 ## Krok 5. Wdrożenie PR5 (Darek)
 
@@ -175,9 +177,9 @@ To sprawdzenie całego łańcucha na prawdziwych pieniądzach. Robi je Darek, w�
 
 Kolejność i co sprawdzamy:
 
-1. W panelu, w widoku subskrypcji, wybieramy plan Basic, zaznaczamy zgody i przechodzimy do płatności. **Na stronie Stripe widoczna jest kwota 60,27 zł**, bez dopłaty i bez przeliczenia na inną walutę. Inna kwota oznacza złą cenę albo włączone Stripe Tax lub Adaptive Pricing: przerywamy, płatności nie kończymy i wracamy do kroku 1.
+1. W panelu, w widoku subskrypcji, wybieramy plan Basic, zaznaczamy zgody i przechodzimy do płatności. **Na stronie Stripe widoczna jest kwota 60,27 zł**, bez dopłaty i bez przeliczenia na inną walutę. Inna kwota oznacza włączone Stripe Tax lub Adaptive Pricing: przerywamy, płatności nie kończymy i wracamy do kroku 1. Jeśli zamiast strony Stripe panel pokazuje błąd, a w logach jest `STRIPE_PRICE_MISMATCH` (odpowiedź 503), cena w Stripe nie zgadza się z opisem z kroku 1a albo identyfikatory Basic i Pro są zamienione: poprawiamy cenę lub zmienne i wdrażamy ponownie.
 2. Płacimy kartą. Po powrocie do aplikacji panel pokazuje aktywną subskrypcję planu Basic, a informacja o dniach okresu próbnego jest zgodna z tym, co salon zobaczył przed zakupem (zakup kończy okres próbny).
-3. W panelu Stripe, w zdarzeniach webhooka, zdarzenia z tej płatności mają odpowiedź **200**. Odpowiedź inna niż 200 (zwłaszcza 400 albo 503) oznacza zły sekret podpisu albo brak sekretów: poprawiamy sekrety, wdrażamy ponownie i powtarzamy sprawdzenie.
+3. W panelu Stripe, w zdarzeniach webhooka, zdarzenia z tej płatności mają odpowiedź **200**. Odpowiedź **400** oznacza zły sekret podpisu (inny niż pokazany przy webhooku w kroku 1f). Odpowiedź **503** oznacza, że webhook nie ma konfiguracji płatności. W obu przypadkach poprawiamy sekrety, wdrażamy ponownie i powtarzamy sprawdzenie.
 4. Fakturę wystawiamy w Fakturowni według `docs/operations/fakturowanie-planow.md` (nie czekamy do poniedziałku): nabywca, data otrzymania zapłaty, pozycja „Plan Basic MyHelper” z okresem, kwota brutto dokładnie 60,27 zł, w uwagach numer płatności. Faktura trafia do Krajowego Systemu e-Faktur (albo nie, jeśli działalność ma jeszcze zwolnienie, które Darek potwierdził z księgową w kroku 1h), a kopia przychodzi e-mailem. W Stripe nie przyszedł żaden automatyczny dokument.
 5. Zwrot i korekta, jako próba całej ścieżki: zwrot w Stripe w pełnej kwocie, a tego samego dnia faktura korygująca do zera, z numerem płatności w uwagach. Przy zwrocie w okresie czternastu dni dotyczy to także odstąpienia (regulamin punkt 14.3) i anulowania subskrypcji ze skutkiem natychmiastowym, co opisuje ta sama instrukcja w części „Odstąpienie od umowy”. Po zwrocie sprawdzamy, że subskrypcja jest anulowana w Stripe, a panel konta testowego nie pokazuje już aktywnego planu.
 
