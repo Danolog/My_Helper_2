@@ -127,7 +127,7 @@ Salon korzysta z panelu, w którym prowadzi kalendarz, kartotekę, usługi i pra
 
 ## 11. Obowiązki salonu
 
-1. Salon jest administratorem danych swoich klientów i pracowników. MyHelper przetwarza je w imieniu salonu na podstawie [umowy powierzenia przetwarzania danych](/dpa). Umowa jest załącznikiem nr 2 do regulaminu. Salon akceptuje ją przy zakładaniu salonu osobnym polem. Zapisujemy wersję i datę akceptacji.
+1. Salon jest administratorem danych swoich klientów i pracowników. MyHelper przetwarza je w imieniu salonu na podstawie [umowy powierzenia przetwarzania danych](/dpa). Umowa jest załącznikiem nr 2 do regulaminu. Salon akceptuje ją przy zakładaniu salonu osobnym polem. Nową wersję umowy salon akceptuje w panelu, na ekranie importu klientów. Zapisujemy wersję, datę akceptacji i konto, które ją złożyło.
 2. Salon informuje swoich klientów o przetwarzaniu ich danych i ma podstawę prawną do danych wpisywanych do kartoteki. **Informacje o zdrowiu (np. alergie) salon zapisuje tylko za wyraźną zgodą klienta** i zaznacza ją w polu zgody w kartotece.
 3. Salon nie wpisuje do pól tekstowych więcej danych, niż potrzebuje.
 4. Salon, który zapisuje numer BLIK, potwierdza, że numer zobaczy każda osoba rezerwująca wizytę z zadatkiem, także gość, na ekranie i w SMS-ie. Numer można usunąć w ustawieniach. Nie znika on wtedy z SMS-ów już wysłanych ani z historii powiadomień.
@@ -295,6 +295,10 @@ const PAID_TERMS_CHANGES: readonly LegalTextChange[] = [
   [
     "3. **Skutek.** Umowę uważa się za niezawartą. Konto i salon są bezpłatne (pkt 9 i 12), więc nie ma płatności do zwrotu.",
     "3. **Skutek.** Umowę uważa się za niezawartą. Zwracamy wszystkie płatności otrzymane na jej podstawie niezwłocznie, najpóźniej w ciągu 14 dni od otrzymania oświadczenia. Zwrot trafia na kartę, którą salon zapłacił, chyba że zgodzi się na inny sposób. Zwrot nic nie kosztuje. Po odstąpieniu od zakupu planu panel salonu przechodzi w tryb tylko do odczytu, a dane salonu zostają.",
+  ],
+  [
+    "Nową wersję umowy salon akceptuje w panelu, na ekranie importu klientów.",
+    "Nową wersję umowy salon akceptuje w panelu, na ekranie importu klientów albo przy zakupie planu.",
   ],
   [
     "MyHelper, [konto salonu / konto klienta](*)",

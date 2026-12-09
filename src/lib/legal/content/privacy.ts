@@ -28,7 +28,7 @@ MyHelper to aplikacja do rezerwacji wizyt i prowadzenia salonu usługowego. Twoj
 
 Administrator: AMD Dariusz Gradzik, ul. T. Kościuszki 19, 72-200 Nowogard, NIP 8561293713, REGON 811103360, e-mail: **kontakt@nordsignal.cc**.
 
-**b) Przetwarzamy dane w imieniu salonu.** Gdy umawiasz wizytę albo salon prowadzi Twoją kartotekę, za Twoje dane odpowiada **ten salon**. MyHelper przechowuje je i przetwarza tylko na polecenie salonu, na podstawie [umowy powierzenia przetwarzania danych](/dpa). Salon akceptuje tę umowę przy zakładaniu salonu. Dotyczy to:
+**b) Przetwarzamy dane w imieniu salonu.** Gdy umawiasz wizytę albo salon prowadzi Twoją kartotekę, za Twoje dane odpowiada **ten salon**. MyHelper przechowuje je i przetwarza tylko na polecenie salonu, na podstawie [umowy powierzenia przetwarzania danych](/dpa). Salon akceptuje tę umowę przy zakładaniu salonu, a jej nową wersję w panelu. Dotyczy to:
 - kartoteki klienta,
 - wizyt, także rezerwacji gościa bez konta,
 - historii powiadomień SMS, także wysłanych wcześniej SMS-ów z numerem BLIK właściciela (nowe SMS-y go nie zawierają),
@@ -49,7 +49,7 @@ W sprawie tych danych (dostęp, poprawienie, usunięcie) najlepiej napisz do sal
 - hasło: **nie przechowujemy go.** Zapisujemy tylko jego skrót (hash), z którego nie da się odtworzyć hasła;
 - dane sesji: czas logowania, adres IP i informacja o przeglądarce. Sesja wygasa po 15 minutach bezczynności;
 - dane salonu: nazwa, branża, telefon i adres, które właściciel podaje przy zakładaniu salonu. Nazwa, branża i telefon są wymagane, bez nich salonu nie da się założyć. Adres jest dobrowolny: salon bez lokalu go nie podaje. Te dane, a także e-mail salonu, można później zmienić albo uzupełnić w ustawieniach. Telefon, adres i e-mail salonu są widoczne publicznie na wizytówce salonu i na liście salonów, bo na tym polega usługa zamówiona przez salon;
-- przy zakładaniu salonu: zapis akceptacji regulaminu i umowy powierzenia (wersja dokumentu, data i konto, które go zaakceptowało);
+- zapis akceptacji regulaminu i umowy powierzenia przy zakładaniu salonu oraz akceptacji nowej wersji umowy powierzenia w panelu, na ekranie importu klientów (wersja dokumentu, data i konto, które go zaakceptowało);
 - przy zakładaniu salonu, jeśli właściciel zaznaczy zgodę na e-maile od MyHelper: zapis zgody (konto, salon, wersja treści zgody, data udzielenia i wycofania). Zgoda jest dobrowolna, bez niej salon zakłada się tak samo;
 - źródło rejestracji salonu: oznaczenia z linku, z którego właściciel wszedł do rejestracji (np. kod polecenia albo partnera, nazwa kampanii, darmowe narzędzie, z którego właściciel przeszedł do rejestracji), albo kod polecenia wpisany ręcznie. Te oznaczenia nie zawierają danych osobowych.
 
@@ -324,6 +324,10 @@ const PAID_PRIVACY_CHANGES: readonly LegalTextChange[] = [
   [
     "| **Każda osoba rezerwująca wizytę z zadatkiem w danym salonie, po włączeniu zadatków**",
     "| Stripe (Stripe Payments Europe, Limited, Dublin, Irlandia) | Irlandia; spółka powiązana Stripe, Inc. w USA | adres e-mail konta właściciela salonu, dane karty wpisane na stronie płatności, plan, kwota i daty płatności | płatność kartą za plan salonu |\n| Fakturownia (Fakturownia sp. z o.o., Warszawa) | Polska; podwykonawcy Fakturowni także w USA | pełna nazwa firmy, NIP i adres salonu, adres e-mail konta właściciela, pozycje i kwoty faktury | wystawienie i wysłanie faktury VAT za plan |\n| **Każda osoba rezerwująca wizytę z zadatkiem w danym salonie, po włączeniu zadatków**",
+  ],
+  [
+    "umowy powierzenia w panelu, na ekranie importu klientów (wersja dokumentu",
+    "umowy powierzenia w panelu, na ekranie importu klientów albo przy zakupie planu (wersja dokumentu",
   ],
   [
     "Generowanie grafik i wideo, powiadomienia push i płatności kartą są wyłączone i nie dostają danych.",
