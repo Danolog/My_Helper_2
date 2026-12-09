@@ -785,6 +785,23 @@ describe("POST /api/subscriptions/checkout", () => {
       expect(mockSessionsCreate).not.toHaveBeenCalled();
       expectNoWrites();
     });
+
+    it("błąd bazy w końcowym catch: w logu tylko nazwa i kod błędu, bez komunikatu z danymi", async () => {
+      accessQueue.push(
+        Object.assign(new Error("Failed query: select ...\nparams: KOMUNIKAT_BAZY_Z_DANYMI"), {
+          cause: { code: "57P01" },
+        }),
+      );
+
+      const res = await POST(checkoutRequest("pro"));
+
+      expect(res.status).toBe(500);
+      expect(logger.error).toHaveBeenCalledWith("Subscription checkout error", {
+        errorName: "Error",
+        errorCode: "57P01",
+      });
+      expect(JSON.stringify(vi.mocked(logger.error).mock.calls)).not.toContain("KOMUNIKAT_BAZY_Z_DANYMI");
+    });
   });
 
   describe("(b) Stripe nieskonfigurowany", () => {

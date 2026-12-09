@@ -950,7 +950,8 @@ export async function POST(request: Request) {
       url: outcome.checkoutSession.url,
     });
   } catch (error) {
-    logger.error("Subscription checkout error", { error });
+    // Sama nazwa i kod: błąd bazy niesie w komunikacie parametry zapytania.
+    logger.error("Subscription checkout error", { ...toErrorIdentity(error) });
     return NextResponse.json(
       { success: false, error: "Nie udalo sie utworzyc sesji platnosci" },
       { status: 500 },
