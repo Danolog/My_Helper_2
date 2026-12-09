@@ -13,7 +13,8 @@ import { fetchImportKeys } from "@/lib/client-import/submit";
  * `GET /api/clients/import/keys` (sekcja 10); odpowiedź 200 niesie od razu
  * klucze do podglądu (krok 4), więc nie pytamy drugi raz:
  * - 200 → `accepted` + klucze (tylko znormalizowane telefony i e-maile);
- * - 403 z kodem `DPA_REQUIRED` → `required` („Napisz do nas”);
+ * - 403 z kodem `DPA_REQUIRED` → `required` (akceptacja umowy na ekranie, #840/#841;
+ *   po zapisie `refresh` pyta ponownie i 200 odblokowuje import);
  * - 403 z kodem `SALON_READ_ONLY` → `readOnly` (panel tylko do odczytu, to nie błąd sieci);
  * - każda inna odpowiedź albo błąd sieci → `error` (kafelki ukryte, ponów).
  * Klucze żyją tylko w stanie komponentu (bez szkiców, bez logów).

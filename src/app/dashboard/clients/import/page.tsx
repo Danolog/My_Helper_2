@@ -64,6 +64,7 @@ function ClientImportScreen() {
         dpaOutdated={dpaOutdated}
         existingKeys={keys}
         onRetryDpa={retry}
+        onDpaAccepted={refresh}
         onInviteShownChange={setInviteShownInFlow}
         onImportChanged={() => {
           setHistoryKey((n) => n + 1);

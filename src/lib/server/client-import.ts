@@ -224,7 +224,7 @@ export type DpaAcceptanceState = "current" | "outdated" | "missing";
 
 /**
  * Stan akceptacji umowy powierzenia (`legal_acceptances`, `document = 'dpa'`, E-7).
- * Akceptacji w imporcie nie zbieramy (MVP; ścieżka: kontakt z pomocą).
+ * Akceptację zbiera ekran importu przez `POST /api/legal/dpa-acceptance` (#840/#841).
  *
  * `current` tylko gdy jest wpis z bieżącą wersją DPA z rejestru dokumentów
  * (`requiredLegalVersions()`, ta sama wersja co przy zakupie planu). Wpisy

@@ -3,6 +3,7 @@ import { SUPPORT_CONTACT } from "@/lib/support-contact";
 import { ImportReadError, type ImportReadErrorCode } from "@/lib/client-import/readers";
 import {
   COLUMN_REASON_HINTS,
+  DPA_CHANGED_TEXT,
   DPA_REQUIRED_TEXT,
   FIELD_LABELS,
   HEALTH_COLUMN_TEXT,
@@ -70,9 +71,17 @@ describe("teksty błędów czytników", () => {
 
 describe("brzmienia ze spec", () => {
   it("umowa powierzenia, kolumna zdrowotna i nazwy pól — dosłownie", () => {
+    // #840/#841: akceptacja na ekranie importu — bez zdania o pisaniu do pomocy.
     expect(DPA_REQUIRED_TEXT).toBe(
-      `Zanim przeniesiesz klientki, potrzebujemy Twojej akceptacji umowy powierzenia danych. Napisz do nas na ${SUPPORT_CONTACT} — odpiszemy z treścią umowy.`
+      "Zanim przeniesiesz klientki, przeczytaj umowę powierzenia danych i zaakceptuj ją."
     );
+    expect(DPA_CHANGED_TEXT).toBe(
+      "Umowa powierzenia danych się zmieniła, a Twoja akceptacja dotyczy starszej wersji. Zanim przeniesiesz klientki, przeczytaj aktualną umowę i zaakceptuj ją ponownie."
+    );
+    for (const text of [DPA_REQUIRED_TEXT, DPA_CHANGED_TEXT]) {
+      expect(text).not.toContain(SUPPORT_CONTACT);
+      expect(text).not.toMatch(/napisz do nas/i);
+    }
     expect(HEALTH_COLUMN_TEXT).toBe(
       "Alergii nie przenosimy. Zapytaj klientkę przy najbliższej wizycie i wpisz je w jej karcie po jej zgodzie."
     );

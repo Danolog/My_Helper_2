@@ -13,7 +13,7 @@ import { DPA_REQUIRED_CODE, getDpaAcceptanceState, readImportKeys } from "@/lib/
  *
  * Te same bramki co `POST /api/clients/import`: 401 bez sesji, 403 rola inna
  * niż właścicielka, 403 `SALON_READ_ONLY`, 403 `DPA_REQUIRED` (ekran importu
- * pokazuje wtedy „Napisz do nas”). Odpowiedź bez imion i bez id kart. Kluczy
+ * pokazuje wtedy akceptację umowy, `POST /api/legal/dpa-acceptance`). Odpowiedź bez imion i bez id kart. Kluczy
  * nie logujemy — tylko liczby.
  */
 

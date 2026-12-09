@@ -1,5 +1,6 @@
 /**
- * Import klientek — wywołania tras z przeglądarki (kroki 4–6 i historia).
+ * Import klientek — wywołania tras z przeglądarki (kroki 4–6, historia
+ * i akceptacja umowy powierzenia w kroku 1).
  *
  * Odpowiedzi rozpoznajemy po polu `code` (a dopiero potem po statusie), bo
  * jeden status niesie różne przypadki: 403 `DPA_REQUIRED` ≠ 403
@@ -12,6 +13,7 @@
  * Zapis i cofnięcie idą przez `mutationFetch` (token CSRF).
  */
 import { mutationFetch } from "@/lib/api-client";
+import { DPA_ACCEPTANCE_URL, DPA_NOT_PUBLISHED_CODE, DPA_VERSION_MISMATCH_CODE } from "@/lib/legal/dpa-acceptance";
 import { buildExistingClientKeys, type ExistingClientKeys } from "./normalize";
 import type { SubmitErrorKind, RevertErrorKind } from "./review-texts";
 import type { ImportClient } from "./rows";
@@ -64,6 +66,40 @@ export async function fetchImportKeys(signal?: AbortSignal): Promise<ImportKeysO
     // Tekst dla salonu wybiera ekran ze stałych; z serwera bierzemy tylko stan.
     if (code === "DPA_REQUIRED") return { kind: "dpaRequired", outdated: body?.dpaState === "outdated" };
     if (code === "SALON_READ_ONLY") return { kind: "readOnly" };
+  }
+  return { kind: "error" };
+}
+
+// ── Akceptacja umowy powierzenia (POST /api/legal/dpa-acceptance) ───────────
+
+export type DpaAcceptOutcome =
+  | { kind: "ok" }
+  /** 409: umowa zmieniła się od otwarcia ekranu — bieżąca wersja i odnośnik z serwera. */
+  | { kind: "versionChanged"; version: string; href: string }
+  /** 403 `SALON_READ_ONLY` albo 409 `DPA_NOT_PUBLISHED`: stan bramek do odświeżenia. */
+  | { kind: "refused" }
+  | { kind: "error" };
+
+/** Zapis akceptacji wersji pokazanej na ekranie (serwer zapisuje swoją bieżącą). */
+export async function acceptDpa(version: string): Promise<DpaAcceptOutcome> {
+  const res = await mutationFetch(DPA_ACCEPTANCE_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ version }),
+  });
+  const body = await readJson(res);
+  if (res.ok) return body?.success === true ? { kind: "ok" } : { kind: "error" };
+  const code = codeOf(body);
+  if (res.status === 409 && code === DPA_VERSION_MISMATCH_CODE) {
+    const next = body?.dpaVersion;
+    const href = body?.dpaHref;
+    if (typeof next === "string" && next.length > 0 && typeof href === "string" && href.startsWith("/") && !href.startsWith("//")) {
+      return { kind: "versionChanged", version: next, href };
+    }
+    return { kind: "error" };
+  }
+  if ((res.status === 403 && code === "SALON_READ_ONLY") || (res.status === 409 && code === DPA_NOT_PUBLISHED_CODE)) {
+    return { kind: "refused" };
   }
   return { kind: "error" };
 }
