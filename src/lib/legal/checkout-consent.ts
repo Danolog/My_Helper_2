@@ -1,6 +1,7 @@
 /**
  * Zgoda na regulamin przy zakupie planu: kody odpowiedzi trasy zakupu, komunikaty
- * dla salonu i pole wyboru w cenniku i w oknie zmiany planu.
+ * dla salonu i pole wyboru w cenniku i w oknie zmiany planu. Także pole akceptacji
+ * umowy powierzenia (DPA), które panel pokazuje po odmowie 409 DPA_ACCEPTANCE_REQUIRED.
  *
  * Moduł bez zależności serwerowych (czyta go przeglądarka): wersja regulaminu
  * pochodzi z rejestru dokumentów, tego samego, z którym trasa porównuje wersję
@@ -13,7 +14,6 @@ import {
   type LegalDocuments,
 } from "@/lib/legal/documents";
 import { PAST_DUE_GRACE_DAYS } from "@/lib/subscription-predicates";
-import { SUPPORT_CONTACT } from "@/lib/support-contact";
 
 /** 409: wersja regulaminu z żądania różni się od bieżącej (np. strona otwarta przed zmianą regulaminu). */
 export const TERMS_VERSION_MISMATCH_CODE = "TERMS_VERSION_MISMATCH";
@@ -25,10 +25,19 @@ export const TERMS_VERSION_MISMATCH_MESSAGE =
   "Regulamin zmienił się, gdy strona była otwarta. Odśwież stronę, przeczytaj aktualny regulamin i zaznacz zgodę ponownie. Nic nie zostało pobrane.";
 
 /**
- * W ustawieniach salonu nie ma miejsca na akceptację nowej wersji DPA, więc
- * komunikat prowadzi do kontaktu (ta sama droga co przy imporcie klientek).
+ * Salon nie ma akceptacji bieżącej wersji DPA, a żądanie nie przyniosło jej w polu
+ * `acceptedDpaVersion`. Panel pokazuje wtedy pole „Akceptuję umowę powierzenia w wersji X”
+ * (`checkoutDpaConsent`), a zaznaczenie go i ponowny zakup zapisuje akceptację.
  */
-export const DPA_ACCEPTANCE_REQUIRED_MESSAGE = `Zanim kupisz plan, potrzebujemy Twojej akceptacji aktualnej umowy powierzenia przetwarzania danych. Napisz do nas na ${SUPPORT_CONTACT}, a odpiszemy z treścią umowy. Nic nie zostało pobrane.`;
+export const DPA_ACCEPTANCE_REQUIRED_MESSAGE =
+  "Zaznacz akceptację aktualnej umowy powierzenia i kup ponownie. Nic nie zostało pobrane.";
+
+/**
+ * 409 DPA_ACCEPTANCE_REQUIRED, gdy żądanie przyniosło `acceptedDpaVersion` różną od bieżącej
+ * (karta otwarta przed zmianą wersji umowy): odświeżenie strony daje bieżącą wersję w polu.
+ */
+export const DPA_VERSION_MISMATCH_MESSAGE =
+  "Umowa powierzenia zmieniła się od otwarcia strony. Odśwież stronę i zaakceptuj bieżącą wersję.";
 
 /**
  * Zdanie przy zgodzie na regulamin, gdy salon kupuje plan w okresie próbnym.
@@ -71,6 +80,21 @@ export function checkoutTermsConsent(
   const terms = documents.terms;
   if (!isLegalPagePublished("terms", published, documents) || terms.version === null) return null;
   return { href: terms.href, version: terms.version };
+}
+
+/**
+ * Pole akceptacji umowy powierzenia przy zakupie planu (po 409 DPA_ACCEPTANCE_REQUIRED):
+ * odnośnik do treści DPA i wersja, którą formularz wyśle jako `acceptedDpaVersion`.
+ * `null`, gdy DPA nie jest opublikowana albo nie ma wersji (trasa i tak odmówi zakupu).
+ * Wersja z tego samego rejestru, z którym trasa porównuje pole; zapisuje wersję z serwera.
+ */
+export function checkoutDpaConsent(
+  published: boolean = LEGAL_DOCS_PUBLISHED,
+  documents: LegalDocuments = LEGAL_DOCUMENTS,
+): CheckoutTermsConsent | null {
+  const dpa = documents.dpa;
+  if (!isLegalPagePublished("dpa", published, documents) || dpa.version === null) return null;
+  return { href: dpa.href, version: dpa.version };
 }
 
 /**

@@ -42,7 +42,12 @@ export type AllPlansMap = Record<string, PlanData>;
  * gdy odmowy nie było albo przyszła bez kodu. Po odmowie z powodu wersji
  * regulaminu pole zgody czyści się (zgoda dotyczyła poprzedniej wersji).
  */
-export type ChangePlanHandler = (slug: string, acceptedTermsVersion: string) => Promise<string | null>;
+export type ChangePlanHandler = (
+  slug: string,
+  acceptedTermsVersion: string,
+  /** Wersja umowy powierzenia z pola pokazanego po 409 DPA_ACCEPTANCE_REQUIRED; bez pola brak. */
+  acceptedDpaVersion?: string,
+) => Promise<string | null>;
 
 export type ExpirationData = {
   daysRemaining: number | null;

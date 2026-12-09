@@ -2,11 +2,17 @@
 
 import { useState } from "react";
 import { CreditCard, Loader2 } from "lucide-react";
+import { CheckoutDpaConsentField } from "@/components/subscription/checkout-dpa-consent";
 import { CheckoutTermsConsentField } from "@/components/subscription/checkout-terms-consent";
 import { PlanPriceHeadline } from "@/components/subscription/plan-price-headline";
 import { Button } from "@/components/ui/button";
 import { isPlanPurchaseOpen } from "@/lib/features";
-import { TERMS_VERSION_MISMATCH_CODE, checkoutTermsConsent } from "@/lib/legal/checkout-consent";
+import {
+  DPA_ACCEPTANCE_REQUIRED_CODE,
+  TERMS_VERSION_MISMATCH_CODE,
+  checkoutDpaConsent,
+  checkoutTermsConsent,
+} from "@/lib/legal/checkout-consent";
 import { SOLD_PLAN_SLUG, type PlanOnSale } from "@/lib/plan-catalog";
 import { netGrosze } from "@/lib/plan-price";
 import { SUPPORT_CONTACT } from "@/lib/support-contact";
@@ -23,6 +29,9 @@ export const PRICE_MISSING_CONTACT_TEXT =
 
 /** Pole zgody na regulamin przy zakupie (wersja z rejestru dokumentów). */
 const TERMS_CONSENT = checkoutTermsConsent();
+
+/** Pole akceptacji umowy powierzenia (po 409 DPA_ACCEPTANCE_REQUIRED; wersja z rejestru dokumentów). */
+const DPA_CONSENT = checkoutDpaConsent();
 
 /**
  * Cena z wiersza planu, albo null, gdy jej brak lub ma zły format — wtedy
@@ -65,7 +74,10 @@ interface PanelPurchaseProps {
  * próbnego (TrialNotice), salonu bez subskrypcji (NoSubscription) i subskrypcji
  * anulowanej (PlanActions). Bez zaznaczenia zgody przycisk jest nieaktywny;
  * odmowa 409 z powodu zmiany regulaminu odznacza zgodę (dotyczyła poprzedniej
- * wersji). Przy zamkniętym zakupie zamiast tego zdanie z adresem kontaktowym.
+ * wersji). Odmowa 409 DPA_ACCEPTANCE_REQUIRED (salon bez umowy powierzenia w bieżącej
+ * wersji) pokazuje drugie pole „Akceptuję umowę powierzenia w wersji X”; od tej chwili
+ * przycisk działa tylko przy obu zaznaczonych polach, a żądanie wysyła obie wersje.
+ * Przy zamkniętym zakupie zamiast tego zdanie z adresem kontaktowym.
  */
 export function PanelPurchase({
   id,
@@ -80,6 +92,9 @@ export function PanelPurchase({
   buttonClassName,
 }: PanelPurchaseProps) {
   const [termsAccepted, setTermsAccepted] = useState(false);
+  // Pole DPA tylko po odmowie trasy: salon z DPA w bieżącej wersji go nie widzi.
+  const [dpaRequired, setDpaRequired] = useState(false);
+  const [dpaAccepted, setDpaAccepted] = useState(false);
 
   if (!isPlanPurchaseOpen()) {
     return (
@@ -90,10 +105,19 @@ export function PanelPurchase({
   }
 
   const validPrice = validPriceOrNull(price);
+  const dpaReady = !dpaRequired || (DPA_CONSENT !== null && dpaAccepted);
   async function buyPlan(version: string) {
-    const refusalCode = await onChangePlan(planSlug, version);
+    const refusalCode =
+      dpaRequired && DPA_CONSENT !== null
+        ? await onChangePlan(planSlug, version, DPA_CONSENT.version)
+        : await onChangePlan(planSlug, version);
     // Regulamin zmienił się w trakcie: zgoda dotyczyła poprzedniej wersji.
     if (refusalCode === TERMS_VERSION_MISMATCH_CODE) setTermsAccepted(false);
+    // Brak umowy powierzenia w bieżącej wersji: pokaż jej pole (niezaznaczone).
+    if (refusalCode === DPA_ACCEPTANCE_REQUIRED_CODE) {
+      setDpaRequired(true);
+      setDpaAccepted(false);
+    }
   }
 
   return (
@@ -117,13 +141,22 @@ export function PanelPurchase({
         disabled={changePlanLoading}
         trialActive={trialActive}
       />
+      {dpaRequired && (
+        <CheckoutDpaConsentField
+          id={`${id}-dpa`}
+          consent={DPA_CONSENT}
+          checked={dpaAccepted}
+          onCheckedChange={setDpaAccepted}
+          disabled={changePlanLoading}
+        />
+      )}
       <div>
         <Button
           size="sm"
           onClick={() => {
-            if (TERMS_CONSENT && termsAccepted && validPrice !== null) void buyPlan(TERMS_CONSENT.version);
+            if (TERMS_CONSENT && termsAccepted && dpaReady && validPrice !== null) void buyPlan(TERMS_CONSENT.version);
           }}
-          disabled={changePlanLoading || TERMS_CONSENT === null || !termsAccepted || validPrice === null}
+          disabled={changePlanLoading || TERMS_CONSENT === null || !termsAccepted || !dpaReady || validPrice === null}
           className={buttonClassName}
         >
           {changePlanLoading ? (
