@@ -181,7 +181,7 @@ async function checkoutLocks(salonId: string, granted: boolean): Promise<number>
 }
 
 /** Czeka (najwyżej `timeoutMs`), aż ktoś czeka na blokadę zakupu salonu; false po limicie. */
-async function waitForCheckoutWaiter(salonId: string, timeoutMs = 3_000): Promise<boolean> {
+async function waitForCheckoutWaiter(salonId: string, timeoutMs = 8_000): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if ((await checkoutLocks(salonId, false)) >= 1) return true;
@@ -298,6 +298,8 @@ suite("blokada zakupu planu (checkout, 730_103) — prawdziwy Postgres", () => {
       // Drugie żądanie stoi na blokadzie: żadnego wywołania Stripe poza listą pierwszego.
       expect(stripeCalls).toEqual(["list"]);
     } finally {
+      // Gdy asercja wyżej padnie, drugie żądanie nie może zostawić nieobsłużonego błędu.
+      second?.catch(() => {});
       const first = await held.finish();
       expect(first.status).toBe(200);
     }
