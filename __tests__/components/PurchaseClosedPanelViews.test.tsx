@@ -3,7 +3,8 @@
  * i widok „Brak aktywnej subskrypcji” (NoSubscription) a przełącznik zakupu
  * planu (`isPlanPurchaseOpen()`).
  *
- * Zakup zamknięty (wartość z prawdziwego modułu, false): baner w ostatnich
+ * Od PR5 prawdziwy moduł zwraca true (zakup otwarty). Zakup zamknięty
+ * (atrapa, na wypadek wycofania przełącznika): baner w ostatnich
  * 3 dniach mówi o trybie tylko do odczytu, bez wezwania do zakupu, z etykietą
  * „Szczegóły”; widok bez subskrypcji zamiast „Wybierz plan” podaje kontakt.
  * Zakup otwarty (atrapa modułu features): wezwanie do zakupu, „Wykup teraz”,
@@ -62,13 +63,15 @@ beforeEach(() => {
   hoisted.subscription = { isTrialing: true, trialDaysRemaining: 2 };
 });
 
-describe("zakup zamknięty (wartość z modułu)", () => {
+describe("zakup zamknięty (atrapa)", () => {
   beforeEach(() => {
-    hoisted.purchaseOpen = hoisted.real;
+    hoisted.purchaseOpen = false;
   });
 
-  it("prawdziwy isPlanPurchaseOpen() zwraca false", () => {
-    expect(hoisted.real).toBe(false);
+  // Wyzwalacz: od PR5 zakup jest otwarty; zachowanie przy zamkniętym zakupie
+  // (wycofanie przełącznika) sprawdza atrapa w tym bloku.
+  it("prawdziwy isPlanPurchaseOpen() zwraca true (zakup otwarty od PR5)", () => {
+    expect(hoisted.real).toBe(true);
   });
 
   it("baner, 2 dni do końca: zdanie o trybie tylko do odczytu, link „Szczegóły” do panelu subskrypcji, brak „Wykup”", () => {
@@ -123,9 +126,9 @@ describe("zakup zamknięty (wartość z modułu)", () => {
   });
 });
 
-describe("zakup otwarty (atrapa)", () => {
+describe("zakup otwarty (wartość z modułu)", () => {
   beforeEach(() => {
-    hoisted.purchaseOpen = true;
+    hoisted.purchaseOpen = hoisted.real;
   });
 
   it("baner, 2 dni do końca: wezwanie do zakupu i link „Wykup teraz”", () => {

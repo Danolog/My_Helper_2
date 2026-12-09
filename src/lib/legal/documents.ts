@@ -23,7 +23,7 @@ export const LEGAL_DOCS_PUBLISHED: boolean = true;
  * otwarciem zakupu w `isPlanPurchaseOpen()`. Przed przełączeniem `PAID_DOCS_VERSION` i daty
  * w nagłówkach wersji płatnych ustawia się na dzień wdrożenia.
  */
-export const PAID_TERMS_PUBLISHED: boolean = false;
+export const PAID_TERMS_PUBLISHED: boolean = true;
 
 /** Wersja (data) regulaminu i polityki prywatności z płatną subskrypcją. */
 export const PAID_DOCS_VERSION = "2026-12-11";

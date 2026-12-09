@@ -1,7 +1,9 @@
 /**
  * Wygląd banera okresu próbnego na stronie głównej panelu: tokeny motywu
  * (TRIAL_TONES) zamiast surowej palety, stan „kończy się” wyraźniejszy niż zwykły.
- * Teksty i przełącznik zakupu sprawdza PurchaseClosedPanelViews.test.tsx.
+ * Teksty i przełącznik zakupu sprawdza PurchaseClosedPanelViews.test.tsx;
+ * baner tylko do odczytu sprawdzamy przy prawdziwym przełączniku (od PR5
+ * otwarty) i przy zamkniętym zakupie (atrapa).
  */
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,6 +12,7 @@ import { TRIAL_TONES, trialTone } from "@/components/subscription/trial-tone";
 import {
   READ_ONLY_BANNER_TEXT,
   READ_ONLY_CONTACT_TEXT,
+  READ_ONLY_PURCHASE_TEXT,
   SUBSCRIPTION_INACTIVE_READ_ONLY_TITLE,
   TRIAL_ENDED_READ_ONLY_TITLE,
 } from "@/lib/salon-read-only";
@@ -24,7 +27,16 @@ type SubscriptionStub = {
 
 const hoisted = vi.hoisted(() => ({
   subscription: { isTrialing: true, trialDaysRemaining: 9 } as SubscriptionStub,
+  purchaseOpen: { real: true, current: true },
 }));
+
+// isPlanPurchaseOpen() czyta przełącznik; domyślnie wartość z prawdziwego modułu.
+vi.mock("@/lib/features", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/features")>();
+  hoisted.purchaseOpen.real = actual.isPlanPurchaseOpen();
+  hoisted.purchaseOpen.current = hoisted.purchaseOpen.real;
+  return { ...actual, isPlanPurchaseOpen: () => hoisted.purchaseOpen.current };
+});
 
 vi.mock("@/hooks/use-subscription", () => ({
   useSubscription: () => hoisted.subscription,
@@ -42,6 +54,7 @@ const RAW_PALETTE = /\b(?:bg|text|border|from|to)-(?:blue|amber|indigo|purple|pi
 
 beforeEach(() => {
   hoisted.subscription = { isTrialing: true, trialDaysRemaining: 9 };
+  hoisted.purchaseOpen.current = hoisted.purchaseOpen.real;
 });
 
 describe("DashboardTrialBanner — wygląd", () => {
@@ -106,10 +119,23 @@ describe("Tryb tylko do odczytu (D2) — baner panelu", () => {
     expect(banner).toHaveAttribute("role", "status");
     expect(screen.getByText(TRIAL_ENDED_READ_ONLY_TITLE)).toBeInTheDocument();
     expect(TRIAL_ENDED_READ_ONLY_TITLE).toBe("Okres próbny zakończony – panel w trybie tylko do odczytu");
-    // Zakup zamknięty (prawdziwa flaga): kontakt zamiast wezwania do zakupu.
+    // Zakup otwarty (prawdziwa flaga od PR5): wezwanie do zakupu i „Wykup teraz”.
+    expect(hoisted.purchaseOpen.real).toBe(true);
+    expect(banner).toHaveTextContent(`${READ_ONLY_BANNER_TEXT} ${READ_ONLY_PURCHASE_TEXT}`);
+    expect(screen.getByRole("link", { name: /Wykup teraz/ })).toHaveAttribute("href", "/dashboard/subscription");
+    expect(screen.queryByText(READ_ONLY_CONTACT_TEXT, { exact: false })).toBeNull();
+    expect(banner.outerHTML).not.toMatch(RAW_PALETTE);
+  });
+
+  it("okres próbny po terminie, zakup zamknięty (atrapa): kontakt zamiast wezwania do zakupu, „Szczegóły”", () => {
+    hoisted.purchaseOpen.current = false;
+    hoisted.subscription = { isTrialing: true, trialDaysRemaining: 0, readOnly: true, accessState: "expired" };
+    render(<DashboardReadOnlyBanner />);
+
+    const banner = screen.getByTestId("dashboard-read-only-banner");
     expect(banner).toHaveTextContent(`${READ_ONLY_BANNER_TEXT} ${READ_ONLY_CONTACT_TEXT}`);
     expect(screen.getByRole("link", { name: /Szczegóły/ })).toHaveAttribute("href", "/dashboard/subscription");
-    expect(banner.outerHTML).not.toMatch(RAW_PALETTE);
+    expect(screen.queryByRole("link", { name: /Wykup teraz/ })).toBeNull();
   });
 
   it.each<[SalonAccessState | null]>([["canceled"], ["past_due"], ["none"], [null]])(

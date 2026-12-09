@@ -365,7 +365,7 @@ export function isPlanPurchaseOpen(): boolean {
  * `PAID_TERMS_PUBLISHED`: obie wartości muszą być równe, inaczej pada
  * `__tests__/lib/plan-purchase-paid-terms.test.ts`.
  */
-export const PLAN_PURCHASE_SWITCH: boolean = false;
+export const PLAN_PURCHASE_SWITCH: boolean = true;
 
 /** Reguła otwarcia zakupu: przełącznik i opublikowane płatne wersje dokumentów naraz. */
 export function planPurchaseOpenFor(purchaseSwitch: boolean, paidTermsPublished: boolean): boolean {

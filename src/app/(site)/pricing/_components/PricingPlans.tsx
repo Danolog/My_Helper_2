@@ -40,15 +40,12 @@ const LOAD_ERROR = "Nie udało się załadować planów cenowych. Spróbuj ponow
 /**
  * Zakup planu odbywa się w panelu (regulamin pkt 12.2): tam salon widzi pole
  * zgody na regulamin i zdanie o przepadających dniach okresu próbnego.
- * Zalogowany salon dostaje na /pricing tylko odnośnik do tej strony.
+ * Zalogowany salon dostaje na /pricing tylko odnośnik do tej strony. Panel
+ * sprzedaje oba plany (wybór Basic albo Pro przy zakupie, regulamin pkt 12.10),
+ * więc każda karta ma tę samą etykietę „Kup w panelu”.
  */
 const PANEL_PURCHASE_HREF = "/dashboard/subscription";
 const PANEL_PURCHASE_LABEL = "Kup w panelu";
-/**
- * Karta planu spoza SOLD_PLAN_SLUG (Pro): panel sprzedaje tylko SOLD_PLAN_SLUG,
- * a Pro dochodzi po zakupie przez okno zmiany planu, więc karta nie obiecuje zakupu.
- */
-const PANEL_GO_LABEL = "Przejdź do panelu";
 
 type Plan = {
   id: string;
@@ -242,7 +239,7 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
                   {showPanelLink && (
                     <Button asChild className="w-full mt-8" size="lg">
                       <Link href={PANEL_PURCHASE_HREF}>
-                        {isTrialPlan ? PANEL_PURCHASE_LABEL : PANEL_GO_LABEL}
+                        {PANEL_PURCHASE_LABEL}
                         <ArrowRight className="h-4 w-4 ml-2" />
                       </Link>
                     </Button>
