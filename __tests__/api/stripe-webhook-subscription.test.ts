@@ -281,6 +281,79 @@ describe("webhook checkout.session.completed — subskrypcja, 200", () => {
     expect(f.committed).toEqual([]);
   });
 
+  it("anulowanie drugiej subskrypcji ze znacznikiem duplicate_checkout w cancellation_details.comment", async () => {
+    cancelSubscription.mockResolvedValue({ id: "sub_1", status: "canceled" });
+    f.selects.push([], [PLAN_PRO], [{ id: "sub-paid", status: "active", stripeSubscriptionId: "sub_OTHER" }]);
+
+    expect((await deliver(webhookSession())).status).toBe(200);
+
+    expect(cancelSubscription).toHaveBeenCalledWith("sub_1", {
+      cancellation_details: { comment: "duplicate_checkout" },
+    });
+  });
+
+  it("powtórka po anulowaniu duplikatu (subskrypcja canceled ze znacznikiem) → info „already handled”, bez error „manual handling”", async () => {
+    retrieveSubscription.mockResolvedValue({
+      ...STRIPE_SUB,
+      status: "canceled",
+      cancellation_details: { comment: "duplicate_checkout", feedback: null, reason: "cancellation_requested" },
+    });
+    f.selects.push([], [PLAN_PRO]);
+
+    expect((await deliver(webhookSession())).status).toBe(200);
+
+    expect(cancelSubscription).not.toHaveBeenCalled();
+    expect(f.committed).toEqual([]);
+    expect(logger.error).not.toHaveBeenCalledWith(expect.stringContaining("manual handling"), expect.anything());
+    expect(logger.info).toHaveBeenCalledWith(
+      expect.stringContaining("DUPLICATE_SUBSCRIPTION_CHECKOUT_ALREADY_CANCELED"),
+      { eventId: "evt_1", sessionId: "cs_test_123", salonId: "salon-1", stripeSubscriptionId: "sub_1" }
+    );
+  });
+
+  it("subskrypcja canceled bez znacznika duplikatu → nadal error „NOT confirmed — manual handling”", async () => {
+    retrieveSubscription.mockResolvedValue({
+      ...STRIPE_SUB,
+      status: "canceled",
+      cancellation_details: { comment: null, feedback: null, reason: "payment_failed" },
+    });
+    f.selects.push([], [PLAN_PRO]);
+
+    expect((await deliver(webhookSession())).status).toBe(200);
+
+    expect(logger.error).toHaveBeenCalledWith(
+      "Subscription checkout NOT confirmed via webhook — manual handling",
+      expect.objectContaining({ eventId: "evt_1", sessionId: "cs_test_123", code: "SUBSCRIPTION_NOT_ACTIVE" })
+    );
+    expect(logger.info).not.toHaveBeenCalledWith(
+      expect.stringContaining("DUPLICATE_SUBSCRIPTION_CHECKOUT_ALREADY_CANCELED"),
+      expect.anything()
+    );
+  });
+
+  it("dwie równoczesne dostawy: druga dostaje błąd anulowania, a subskrypcja jest już canceled ze znacznikiem → 200, info, bez error", async () => {
+    retrieveSubscription.mockResolvedValueOnce(STRIPE_SUB).mockResolvedValue({
+      ...STRIPE_SUB,
+      status: "canceled",
+      cancellation_details: { comment: "duplicate_checkout", feedback: null, reason: "cancellation_requested" },
+    });
+    cancelSubscription.mockRejectedValue(
+      Object.assign(new Error("Stripe invalid request"), { type: "StripeInvalidRequestError", code: "resource_missing" })
+    );
+    f.selects.push([], [PLAN_PRO], [{ id: "sub-paid", status: "active", stripeSubscriptionId: "sub_OTHER" }]);
+
+    expect((await deliver(webhookSession())).status).toBe(200);
+
+    expect(cancelSubscription).toHaveBeenCalledTimes(1);
+    expect(f.committed).toEqual([]);
+    expect(logger.error).not.toHaveBeenCalledWith(expect.stringContaining("CANCEL_FAILED"), expect.anything());
+    expect(logger.error).not.toHaveBeenCalledWith(expect.stringContaining("manual handling"), expect.anything());
+    expect(logger.info).toHaveBeenCalledWith(
+      expect.stringContaining("DUPLICATE_SUBSCRIPTION_CHECKOUT_ALREADY_CANCELED"),
+      { eventId: "evt_1", sessionId: "cs_test_123", salonId: "salon-1", stripeSubscriptionId: "sub_1" }
+    );
+  });
+
   it('checkout.session.completed z amount_total 11920 → 200, wpis płatności amount "119.20", currency "PLN"', async () => {
     f.selects.push([], [PLAN_PRO], []);
     expect((await deliver(webhookSession({ amount_total: 11920 }))).status).toBe(200);
@@ -328,6 +401,24 @@ describe("webhook checkout.session.completed — subskrypcja, 400/500", () => {
     );
     expect(logger.warn).not.toHaveBeenCalledWith(
       expect.stringContaining("DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCELED"),
+      expect.anything()
+    );
+  });
+
+  it("500: anulowanie padło, a subskrypcja nadal aktywna (bez znacznika) → error CANCEL_FAILED, Stripe ponowi", async () => {
+    cancelSubscription.mockRejectedValue(
+      Object.assign(new Error("Stripe invalid request"), { type: "StripeInvalidRequestError" })
+    );
+    f.selects.push([], [PLAN_PRO], [{ id: "sub-paid", status: "active", stripeSubscriptionId: "sub_OTHER" }]);
+
+    expect((await deliver(webhookSession())).status).toBe(500);
+
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.stringContaining("DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCEL_FAILED"),
+      expect.objectContaining({ stripeSubscriptionId: "sub_1", errorCode: "StripeInvalidRequestError" })
+    );
+    expect(logger.info).not.toHaveBeenCalledWith(
+      expect.stringContaining("DUPLICATE_SUBSCRIPTION_CHECKOUT_ALREADY_CANCELED"),
       expect.anything()
     );
   });

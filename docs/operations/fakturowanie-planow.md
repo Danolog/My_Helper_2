@@ -65,7 +65,9 @@ Salon może otworzyć płatność za jeden plan, wrócić do panelu i otworzyć 
 
 Jak to rozpoznać: w logach aplikacji pojawia się ostrzeżenie zaczynające się od `DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCELED`. Zawiera same identyfikatory: zdarzenia Stripe, sesji płatności, salonu i anulowanej subskrypcji. Po identyfikatorze sesji znajdujemy płatność w Stripe. Jeśli zamiast tego w logu jest błąd `DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCEL_FAILED`, aplikacja nie zdołała anulować subskrypcji i Stripe ponowi próbę sam; gdy błąd się powtarza dłużej niż godzinę, anulujemy tę subskrypcję w Stripe ręcznie ze skutkiem natychmiastowym.
 
-Co zrobić: **zwrot całej kwoty drugiej płatności** na kartę, z której salon zapłacił, tego samego dnia, w którym zobaczymy ostrzeżenie. Tej płatności nie fakturujemy, bo salon nie dostał za nią usługi, a pierwsza płatność ma swoją zwykłą fakturę. Jeśli faktura do drugiej płatności powstała już przez pomyłkę w poniedziałkowym fakturowaniu, robimy do niej korektę do zera tego samego dnia, jak przy każdym zwrocie. Salonowi piszemy krótko, że druga płatność była podwójna i wróciła w całości.
+Co zrobić: tego samego dnia, w którym zobaczymy ostrzeżenie, **oddajemy całą kwotę drugiej płatności** na kartę, z której salon zapłacił. Dokumenty robimy tak jak przy każdym zwrocie: najpierw fakturę do drugiej płatności, potem korektę do zera z datą zwrotu, obie tego samego dnia. Jeśli faktura do tej płatności powstała już w poniedziałkowym fakturowaniu, robimy tylko korektę. W uwagach faktury, obok numeru płatności, piszemy „podwójny zakup, zwrot w całości”, żeby przy uzgodnieniu miesięcznym było od razu widać, skąd ta para. Pierwsza płatność ma swoją zwykłą fakturę. Salonowi piszemy krótko, że druga płatność była podwójna i wróciła w całości. Prowizji Stripe od tej płatności nikt nam nie oddaje, więc liczbę takich zwrotów Felix pokazuje w raporcie tygodniowym obok odstąpień.
+
+Pytania do księgowej (wpłata nienależna, okres na fakturze, JPK przy zwrocie na przełomie miesięcy) są otwarte, a do czasu odpowiedzi obowiązuje faktura i korekta.
 
 ### Odstąpienie od umowy (punkt 14.3 regulaminu)
 

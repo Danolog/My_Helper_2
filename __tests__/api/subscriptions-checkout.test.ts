@@ -830,6 +830,26 @@ describe("POST /api/subscriptions/checkout", () => {
       expect(JSON.stringify(body)).not.toMatch(/API Key/);
       expectNoWrites();
     });
+
+    it("checkout.sessions.create pada: w logu tylko nazwa i kod błędu, bez komunikatu Stripe", async () => {
+      mockGetStripe.mockReturnValue(stripeClient());
+      mockSessionsCreate.mockRejectedValue(
+        Object.assign(new Error("Invalid customer_email: KOMUNIKAT_STRIPE_Z_DANYMI"), {
+          type: "StripeInvalidRequestError",
+          code: "email_invalid",
+        }),
+      );
+      selectQueue.push([PLAN_PRO], []);
+
+      const res = await POST(checkoutRequest("pro"));
+
+      expect(res.status).toBe(502);
+      expect(logger.error).toHaveBeenCalledWith(
+        "Stripe Checkout creation failed",
+        expect.objectContaining({ errorName: "Error", errorCode: "email_invalid", planSlug: "pro" }),
+      );
+      expect(JSON.stringify(vi.mocked(logger.error).mock.calls)).not.toContain("KOMUNIKAT_STRIPE_Z_DANYMI");
+    });
   });
 
   describe("ścieżka poprawna i błędy wejścia", () => {
@@ -2713,6 +2733,88 @@ describe("POST /api/subscriptions/checkout", () => {
       expect(res.status).toBe(409);
       expect(mockSessionsList).not.toHaveBeenCalled();
       expect(mockSessionsExpire).not.toHaveBeenCalled();
+    });
+
+    describe("łączny limit czasu sekcji pod blokadą i zawężona lista", () => {
+      // Zegar trasy (Date.now) przesuwany przez atrapy Stripe: `clock.advance(ms)` = wolna odpowiedź.
+      const START_MS = Date.UTC(2026, 10, 19, 10, 0, 0);
+      let nowMs = START_MS;
+      const clock = { advance: (ms: number) => { nowMs += ms; } };
+
+      beforeEach(() => {
+        nowMs = START_MS;
+        vi.spyOn(Date, "now").mockImplementation(() => nowMs);
+      });
+
+      afterEach(() => {
+        vi.mocked(Date.now).mockRestore();
+      });
+
+      it("lista otwartych sesji tylko z created.gte = teraz − (czas życia sesji 2100 s + 60 s)", async () => {
+        purchaseFromTrial();
+
+        const res = await POST(checkoutRequest("pro"));
+
+        expect(res.status).toBe(200);
+        expect(mockSessionsList).toHaveBeenCalledWith(
+          expect.objectContaining({ status: "open", created: { gte: Math.floor(START_MS / 1000) - 2160 } }),
+          expect.anything(),
+        );
+      });
+
+      it("wywołania Stripe pod blokadą: limit nie dłuższy niż pozostały budżet 20 s i bez ponowień SDK", async () => {
+        purchaseFromTrial();
+        mockSessionsList.mockImplementation(async () => {
+          clock.advance(15_000);
+          return { object: "list", data: [], has_more: false };
+        });
+
+        const res = await POST(checkoutRequest("pro"));
+
+        expect(res.status).toBe(200);
+        expect(mockSessionsList.mock.calls[0]![1]).toEqual({ timeout: 8_000, maxNetworkRetries: 0 });
+        expect(mockSessionsCreate.mock.calls[0]![1]).toEqual({ timeout: 5_000, maxNetworkRetries: 0 });
+      });
+
+      it("budżet 20 s wyczerpany przy odczycie stron: 503 CHECKOUT_TIMEOUT, bez kolejnej strony, wygaszania i nowej sesji", async () => {
+        purchaseFromTrial();
+        mockSessionsList.mockImplementation(async () => {
+          clock.advance(21_000);
+          return { object: "list", data: [openSession("cs_other", { metadata: { salonId: "salon-2" } })], has_more: true };
+        });
+
+        const res = await POST(checkoutRequest("pro"));
+        const body = await res.json();
+
+        expect(res.status).toBe(503);
+        expect(body.code).toBe("CHECKOUT_TIMEOUT");
+        expect(body.error).toContain("Nic nie zostało pobrane");
+        expect(mockSessionsList).toHaveBeenCalledTimes(1);
+        expect(mockSessionsExpire).not.toHaveBeenCalled();
+        expect(mockSessionsCreate).not.toHaveBeenCalled();
+        expect(logger.error).toHaveBeenCalledWith(
+          expect.stringContaining("time budget"),
+          expect.objectContaining({ planSlug: "pro", termsAcceptanceId: "terms-acceptance-1" }),
+        );
+        expectNoWrites();
+      });
+
+      it("budżet wyczerpany po wygaszeniu poprzedniej sesji: 503 CHECKOUT_TIMEOUT, sessions.create niewołane", async () => {
+        purchaseFromTrial();
+        mockSessionsList.mockResolvedValue({ object: "list", data: [openSession("cs_old_basic")], has_more: false });
+        mockSessionsExpire.mockImplementation(async () => {
+          clock.advance(20_000);
+          return openSession("cs_old_basic", { status: "expired" });
+        });
+
+        const res = await POST(checkoutRequest("pro"));
+        const body = await res.json();
+
+        expect(res.status).toBe(503);
+        expect(body.code).toBe("CHECKOUT_TIMEOUT");
+        expect(mockSessionsExpire).toHaveBeenCalledTimes(1);
+        expect(mockSessionsCreate).not.toHaveBeenCalled();
+      });
     });
   });
 });

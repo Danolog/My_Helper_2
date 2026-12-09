@@ -60,6 +60,50 @@ const CHECKOUT_SESSION_TTL_SECONDS = 35 * 60;
 const OPEN_SESSIONS_PAGE_SIZE = 100;
 const OPEN_SESSIONS_MAX_PAGES = 10;
 
+// Lista otwartych sesji tylko z okna, w którym sesja zakupu może być jeszcze
+// otwarta: czas życia sesji + minuta zapasu na różnicę zegarów. Starsze
+// otwarte sesje (np. zadatki z dłuższym czasem życia) nie zajmują stron.
+const OPEN_SESSIONS_CREATED_WINDOW_SECONDS = CHECKOUT_SESSION_TTL_SECONDS + 60;
+
+// Łączny budżet czasu wywołań Stripe pod blokadą zakupu (lista, wygaszenie,
+// utworzenie). Sekcja trzyma połączenie z puli (`max: 5` na instancję), więc
+// wolny Stripe nie może jej zająć na minuty. Każde wywołanie dostaje limit
+// min(8 s, pozostały budżet) i bez ponowień SDK (domyślnie 2 — każde ponowienie
+// to kolejny pełny limit, budżet przestałby obowiązywać). Budżet wyczerpany
+// przed wywołaniem → 503 CHECKOUT_TIMEOUT, nowej sesji nie ma.
+const CHECKOUT_LOCKED_SECTION_BUDGET_MS = 20_000;
+
+/** Budżet sekcji pod blokadą zakupu wyczerpany przed kolejnym wywołaniem Stripe. */
+class CheckoutTimeBudgetExceededError extends Error {
+  constructor() {
+    super("Checkout lock section time budget exceeded");
+    this.name = "CheckoutTimeBudgetExceededError";
+  }
+}
+
+interface LockedStripeCallOptions {
+  timeout: number;
+  maxNetworkRetries: 0;
+}
+
+/**
+ * Budżet czasu liczony od chwili utworzenia. `nextCallOptions()` daje opcje
+ * żądania Stripe z limitem nie dłuższym niż pozostały czas albo rzuca
+ * `CheckoutTimeBudgetExceededError`, gdy czasu nie zostało.
+ */
+function startLockedSectionBudget(budgetMs: number) {
+  const deadline = Date.now() + budgetMs;
+  return {
+    nextCallOptions(): LockedStripeCallOptions {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) throw new CheckoutTimeBudgetExceededError();
+      return { timeout: Math.min(STRIPE_LOCKED_READ_OPTIONS.timeout, remaining), maxNetworkRetries: 0 };
+    },
+  };
+}
+
+type LockedSectionBudget = ReturnType<typeof startLockedSectionBudget>;
+
 type ExpireOpenSessionsOutcome =
   | { ok: true; expiredSessionIds: string[] }
   | { ok: false; sessionId: string | null; error: unknown };
@@ -86,8 +130,10 @@ function isOpenPlanPurchaseSessionOf(session: Stripe.Checkout.Session, salonId: 
 async function expireOpenPlanCheckoutSessions(
   stripe: Stripe,
   salonId: string,
+  budget: LockedSectionBudget,
 ): Promise<ExpireOpenSessionsOutcome> {
   const toExpire: string[] = [];
+  const createdSince = Math.floor(Date.now() / 1000) - OPEN_SESSIONS_CREATED_WINDOW_SECONDS;
   try {
     let startingAfter: string | undefined;
     let pages = 0;
@@ -99,10 +145,11 @@ async function expireOpenPlanCheckoutSessions(
       const page = await stripe.checkout.sessions.list(
         {
           status: "open",
+          created: { gte: createdSince },
           limit: OPEN_SESSIONS_PAGE_SIZE,
           ...(startingAfter ? { starting_after: startingAfter } : {}),
         },
-        STRIPE_LOCKED_READ_OPTIONS,
+        budget.nextCallOptions(),
       );
       pages += 1;
       for (const session of page.data) {
@@ -117,7 +164,7 @@ async function expireOpenPlanCheckoutSessions(
   }
   for (const sessionId of toExpire) {
     try {
-      await stripe.checkout.sessions.expire(sessionId, {}, STRIPE_LOCKED_READ_OPTIONS);
+      await stripe.checkout.sessions.expire(sessionId, {}, budget.nextCallOptions());
     } catch (error) {
       return { ok: false, sessionId, error };
     }
@@ -252,7 +299,11 @@ function stripeUnavailableResponse() {
  * (`withSalonCheckoutLock`), więc dwa równoczesne żądania nie zostawią dwóch
  * otwartych sesji. Błąd odczytu albo wygaszenia → 503
  * PREVIOUS_CHECKOUT_NOT_EXPIRED bez nowej sesji; blokada zajęta (drugie
- * żądanie czeka dłużej niż limit) → 503 CHECKOUT_IN_PROGRESS. Druga opłacona
+ * żądanie czeka dłużej niż limit) → 503 CHECKOUT_IN_PROGRESS. Lista obejmuje
+ * tylko sesje utworzone w oknie czasu życia sesji + 1 min (`created.gte`).
+ * Wywołania Stripe pod blokadą mają łączny budżet 20 s (każde: limit
+ * min(8 s, reszta budżetu), bez ponowień SDK); budżet wyczerpany przed
+ * kolejnym wywołaniem → 503 CHECKOUT_TIMEOUT bez nowej sesji. Druga opłacona
  * sesja, która mimo to dojdzie (np. opłacona przed wygaszeniem), jest
  * anulowana w webhooku (`/api/stripe/webhook`).
  *
@@ -758,12 +809,23 @@ export async function POST(request: Request) {
     let outcome:
       | { kind: "created"; checkoutSession: Stripe.Checkout.Session; expiredSessionIds: string[] }
       | { kind: "previous-not-expired"; sessionId: string | null; error: unknown }
+      | { kind: "time-budget-exceeded"; stage: "expire" | "create" }
       | { kind: "create-failed"; error: unknown };
     try {
       outcome = await withSalonCheckoutLock(salonId, async () => {
-        const expired = await expireOpenPlanCheckoutSessions(stripe, salonId);
+        const budget = startLockedSectionBudget(CHECKOUT_LOCKED_SECTION_BUDGET_MS);
+        const expired = await expireOpenPlanCheckoutSessions(stripe, salonId, budget);
         if (!expired.ok) {
+          if (expired.error instanceof CheckoutTimeBudgetExceededError) {
+            return { kind: "time-budget-exceeded" as const, stage: "expire" as const };
+          }
           return { kind: "previous-not-expired" as const, sessionId: expired.sessionId, error: expired.error };
+        }
+        let createOptions: LockedStripeCallOptions;
+        try {
+          createOptions = budget.nextCallOptions();
+        } catch {
+          return { kind: "time-budget-exceeded" as const, stage: "create" as const };
         }
         try {
           const checkoutSession = await stripe.checkout.sessions.create(
@@ -785,8 +847,8 @@ export async function POST(request: Request) {
                 termsAcceptanceId,
               },
             },
-            // Pod blokadą (połączenie z bazą zajęte): jawny limit zamiast domyślnych 80 s SDK.
-            STRIPE_LOCKED_READ_OPTIONS,
+            // Pod blokadą (połączenie z bazą zajęte): limit z budżetu sekcji zamiast domyślnych 80 s SDK.
+            createOptions,
           );
           return { kind: "created" as const, checkoutSession, expiredSessionIds: expired.expiredSessionIds };
         } catch (stripeError) {
@@ -831,11 +893,32 @@ export async function POST(request: Request) {
       );
     }
 
-    if (outcome.kind === "create-failed") {
-      logger.error("Stripe Checkout creation failed", {
-        error: outcome.error instanceof Error ? outcome.error.message : outcome.error,
+    if (outcome.kind === "time-budget-exceeded") {
+      // Stripe odpowiadał za wolno: sekcja pod blokadą przerwana przed kolejnym
+      // wywołaniem, nowa sesja nie powstała (wcześniej wygaszone sesje zostają wygaszone).
+      logger.error("Subscription checkout refused: Stripe calls under checkout lock exceeded time budget — nothing created", {
+        stage: outcome.stage,
+        budgetMs: CHECKOUT_LOCKED_SECTION_BUDGET_MS,
         planSlug: plan.slug,
         termsAcceptanceId,
+      });
+      return NextResponse.json(
+        {
+          success: false,
+          code: "CHECKOUT_TIMEOUT",
+          error:
+            "System płatności odpowiada zbyt wolno. Nic nie zostało pobrane — spróbuj ponownie za chwilę.",
+        },
+        { status: 503 },
+      );
+    }
+
+    if (outcome.kind === "create-failed") {
+      // Tylko nazwa i kod błędu: komunikat Stripe (np. błąd walidacji) może nieść dane osobowe.
+      logger.error("Stripe Checkout creation failed", {
+        planSlug: plan.slug,
+        termsAcceptanceId,
+        ...toErrorIdentity(outcome.error),
       });
       return NextResponse.json(
         {

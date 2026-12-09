@@ -25,7 +25,7 @@ import {
   confirmSubscriptionCheckout,
   type SubscriptionCheckoutSession,
 } from "@/lib/subscription-confirmation";
-import type { SubscriptionTx } from "@/lib/subscription-locks";
+import { STRIPE_LOCKED_READ_OPTIONS, type SubscriptionTx } from "@/lib/subscription-locks";
 import { paidPeriodEndSql, paidPeriodStartSql } from "@/lib/subscription-paid-period";
 import { notifyOwnerOfFailedPayment } from "@/lib/subscription-payment-failed";
 import { hasRealStripeSubscription, pastDueGraceEndsAt } from "@/lib/subscription-predicates";
@@ -695,10 +695,15 @@ async function handleCheckoutSessionCompleted(event: Stripe.Event, stripe: Strip
  *   subscription of THIS session is canceled at once, so it does not charge
  *   every month; warn `DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCELED` (ids only) —
  *   a person refunds the full amount (docs/operations/fakturowanie-planow.md).
+ *   The cancel carries `cancellation_details.comment = "duplicate_checkout"`.
  *   Cancel failed → error `DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCEL_FAILED` and
- *   throw → 500 → Stripe retries. A retry after a successful cancel reads the
- *   subscription as canceled in confirm (409 SUBSCRIPTION_NOT_ACTIVE), so it
- *   is not canceled twice,
+ *   throw → 500 → Stripe retries, unless Stripe already shows the
+ *   subscription canceled with that marker (a concurrent delivery canceled
+ *   it) → info `DUPLICATE_SUBSCRIPTION_CHECKOUT_ALREADY_CANCELED`, 200,
+ * - SUBSCRIPTION_NOT_ACTIVE for a subscription canceled with that marker (a
+ *   retry after a successful cancel): info
+ *   `DUPLICATE_SUBSCRIPTION_CHECKOUT_ALREADY_CANCELED`, 200, not canceled
+ *   twice and not logged as manual handling,
  * - other invalid data / conflict (400/404/409): logged for manual handling,
  *   200 (a retry would not change the outcome).
  */
@@ -739,11 +744,64 @@ async function handleSubscriptionCheckoutCompleted(
     return;
   }
 
+  // Powtórka zdarzenia po anulowaniu duplikatu: confirm widzi canceled (409
+  // SUBSCRIPTION_NOT_ACTIVE). Znacznik w Stripe mówi, że to nasze anulowanie,
+  // więc to nie jest przypadek do ręcznej obsługi.
+  const stripeSubscriptionId = checkoutSessionSubscriptionId(checkoutSession);
+  if (
+    result.code === "SUBSCRIPTION_NOT_ACTIVE" &&
+    stripeSubscriptionId &&
+    (await isCanceledAsDuplicateCheckout(stripe, stripeSubscriptionId))
+  ) {
+    logDuplicateAlreadyCanceled(event, checkoutSession, stripeSubscriptionId);
+    return;
+  }
+
   logger.error("Subscription checkout NOT confirmed via webhook — manual handling", {
     eventId: event.id,
     sessionId: checkoutSession.id,
     code: result.code,
     status: result.status,
+  });
+}
+
+/**
+ * Znacznik anulowania zdublowanej subskrypcji w Stripe
+ * (`cancellation_details.comment`). Służy jako klucz idempotencji: powtórka
+ * zdarzenia albo równoległa dostawa rozpoznaje po nim, że subskrypcję anulowała
+ * już ta ścieżka.
+ */
+const DUPLICATE_CHECKOUT_CANCEL_COMMENT = "duplicate_checkout";
+
+function checkoutSessionSubscriptionId(checkoutSession: RawCheckoutSessionData): string | null {
+  const subRef = checkoutSession.subscription;
+  return typeof subRef === "string" ? subRef : (subRef?.id ?? null);
+}
+
+/**
+ * Czy subskrypcja jest w Stripe anulowana jako duplikat zakupu (status
+ * canceled i nasz znacznik). Błąd odczytu = nie wiadomo → false, a wołający
+ * zostaje przy dotychczasowej ścieżce (error, ponowienie albo ręczna obsługa).
+ */
+async function isCanceledAsDuplicateCheckout(stripe: Stripe, stripeSubscriptionId: string): Promise<boolean> {
+  try {
+    const sub = await stripe.subscriptions.retrieve(stripeSubscriptionId, {}, STRIPE_LOCKED_READ_OPTIONS);
+    return sub.status === "canceled" && sub.cancellation_details?.comment === DUPLICATE_CHECKOUT_CANCEL_COMMENT;
+  } catch {
+    return false;
+  }
+}
+
+function logDuplicateAlreadyCanceled(
+  event: Stripe.Event,
+  checkoutSession: RawCheckoutSessionData,
+  stripeSubscriptionId: string
+) {
+  logger.info("DUPLICATE_SUBSCRIPTION_CHECKOUT_ALREADY_CANCELED: duplicate plan purchase already canceled in Stripe — already handled", {
+    eventId: event.id,
+    sessionId: checkoutSession.id,
+    salonId: checkoutSession.metadata?.salonId ?? null,
+    stripeSubscriptionId,
   });
 }
 
@@ -764,8 +822,7 @@ async function cancelDuplicateCheckoutSubscription(
     sessionId: checkoutSession.id,
     salonId: checkoutSession.metadata?.salonId ?? null,
   };
-  const subRef = checkoutSession.subscription;
-  const stripeSubscriptionId = typeof subRef === "string" ? subRef : (subRef?.id ?? null);
+  const stripeSubscriptionId = checkoutSessionSubscriptionId(checkoutSession);
   if (!stripeSubscriptionId) {
     // confirm odrzuca sesję bez subskrypcji wcześniej (MISSING_SUBSCRIPTION); na wszelki wypadek ślad.
     logger.error("DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCEL_FAILED: session without Stripe subscription — manual handling", ids);
@@ -774,8 +831,15 @@ async function cancelDuplicateCheckoutSubscription(
 
   let canceled: Stripe.Subscription;
   try {
-    canceled = await stripe.subscriptions.cancel(stripeSubscriptionId);
+    canceled = await stripe.subscriptions.cancel(stripeSubscriptionId, {
+      cancellation_details: { comment: DUPLICATE_CHECKOUT_CANCEL_COMMENT },
+    });
   } catch (error) {
+    // Dwie równoległe dostawy: druga dostaje błąd, bo pierwsza już anulowała.
+    if (await isCanceledAsDuplicateCheckout(stripe, stripeSubscriptionId)) {
+      logDuplicateAlreadyCanceled(event, checkoutSession, stripeSubscriptionId);
+      return;
+    }
     logger.error("DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCEL_FAILED: Stripe cancel failed — Stripe will retry the event", {
       ...ids,
       stripeSubscriptionId,
@@ -784,7 +848,7 @@ async function cancelDuplicateCheckoutSubscription(
     throw error;
   }
 
-  logger.warn("DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCELED: second paid plan purchase canceled in Stripe — refund the full amount, no invoice", {
+  logger.warn("DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCELED: second paid plan purchase canceled in Stripe — refund the full amount, invoice and correction to zero", {
     ...ids,
     stripeSubscriptionId,
     stripeStatus: canceled.status,

@@ -85,6 +85,14 @@ export function lockStripeSubscription(tx: SubscriptionTx, stripeSubscriptionId:
   return advisoryLock(tx, "stripeSub", stripeSubscriptionId);
 }
 
+/**
+ * Blokada zakupu planu salonu — zawsze SAMA w transakcji (z inną blokadą
+ * subskrypcji `assertLockOrder` rzuca błąd, w obu kierunkach).
+ */
+export function lockSalonCheckout(tx: SubscriptionTx, salonId: string): Promise<void> {
+  return advisoryLock(tx, "checkout", salonId);
+}
+
 /** Blokada wierszy subskrypcji salonu — po stripe_sub i po odczycie Stripe. */
 export function lockSalonSubscriptions(tx: SubscriptionTx, salonId: string): Promise<void> {
   return advisoryLock(tx, "salon", salonId);
@@ -124,8 +132,8 @@ export function withSalonSubscriptionLock<T>(
 /**
  * Transakcja z limitem czekania i blokadą zakupu planu salonu (`checkout`).
  * Trzyma połączenie przez wywołania Stripe (lista otwartych sesji, wygaszenie,
- * utworzenie), dlatego każde z nich ma jawny limit czasu
- * (`STRIPE_LOCKED_READ_OPTIONS`). Drugie równoczesne żądanie tego salonu
+ * utworzenie), dlatego wołający ogranicza je jawnie: limit na wywołanie i
+ * łączny budżet całej sekcji (trasa checkout). Drugie równoczesne żądanie tego salonu
  * czeka najwyżej `SUBSCRIPTION_LOCK_TIMEOUT` i kończy się 55P03
  * (`isSubscriptionLockFailure`). Transakcja `forSalon(salonId).raw`: rola
  * aplikacji i RLS salonu.
@@ -133,7 +141,7 @@ export function withSalonSubscriptionLock<T>(
 export function withSalonCheckoutLock<T>(salonId: string, fn: (tx: SubscriptionTx) => Promise<T>): Promise<T> {
   return forSalon(salonId).raw(async (tx) => {
     await setSubscriptionLockTimeout(tx);
-    await advisoryLock(tx, "checkout", salonId);
+    await lockSalonCheckout(tx, salonId);
     return fn(tx);
   });
 }
