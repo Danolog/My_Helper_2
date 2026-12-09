@@ -26,6 +26,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { POST } from "@/app/api/clients/import/route";
 import { GET } from "@/app/api/clients/imports/route";
 import { DELETE } from "@/app/api/clients/imports/[id]/route";
+import { LEGAL_DOCUMENTS } from "@/lib/legal/documents";
 import { appointments, clientImports, clients, employees, legalAcceptances, salons, user } from "@/lib/schema";
 
 const h = await vi.hoisted(async () => (await import("./pg-harness")).createIntegrationDb());
@@ -165,7 +166,7 @@ suite("cofnięcie importu klientek: prawdziwy Postgres, salony A–D", () => {
         salonId: ids[key],
         userId: OWNERS[i]!,
         document: "dpa",
-        version: "it-t3",
+        version: LEGAL_DOCUMENTS.dpa.version as string,
         source: "create_salon",
       }))
     );
