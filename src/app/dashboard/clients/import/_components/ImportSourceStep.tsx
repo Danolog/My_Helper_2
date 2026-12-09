@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import {
+  DPA_CHANGED_TEXT,
   DPA_REQUIRED_TEXT,
   IMPORT_READ_ONLY_TEXT,
   SOURCE_TEXTS,
@@ -32,11 +33,14 @@ const SOURCE_ICONS: Record<ImportSourceKind, LucideIcon> = {
  */
 export function ImportSourceStep({
   dpaStatus,
+  dpaOutdated = false,
   onRetry,
   onSelect,
   position,
 }: {
   dpaStatus: ImportDpaStatus;
+  /** Akceptacja starszej wersji umowy: tekst o zmianie umowy zamiast „brak akceptacji”. */
+  dpaOutdated?: boolean;
   onRetry: () => void;
   onSelect: (source: ImportSourceKind) => void;
   /** „Krok 1 z 6” — tylko przy kafelkach, nie na ekranach stanu. */
@@ -55,7 +59,7 @@ export function ImportSourceStep({
     return (
       <Card data-testid="import-dpa-required">
         <CardContent className="flex flex-col gap-4 py-6">
-          <p className="text-base">{DPA_REQUIRED_TEXT}</p>
+          <p className="text-base">{dpaOutdated ? DPA_CHANGED_TEXT : DPA_REQUIRED_TEXT}</p>
           <Button asChild className="min-h-11 self-start">
             <a href={`mailto:${SUPPORT_CONTACT}`}>
               <Mail aria-hidden="true" />

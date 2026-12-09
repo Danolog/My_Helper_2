@@ -39,6 +39,8 @@ export async function GET() {
         {
           success: false,
           code: DPA_REQUIRED_CODE,
+          // Stan umowy dla ekranu: klient wybiera własny tekst ze stałych.
+          dpaState: dpaState === "outdated" ? "outdated" : "missing",
           // Ten sam tekst co ekran i POST (recenzja #697, Leo N-9).
           error: dpaState === "outdated" ? SUBMIT_ERROR_TEXTS.DPA_CHANGED : SUBMIT_ERROR_TEXTS.DPA_REQUIRED,
         },

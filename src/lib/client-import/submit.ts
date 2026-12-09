@@ -43,7 +43,7 @@ const isIntOrNull = (v: unknown): v is number | null => v === null || isInt(v);
 
 export type ImportKeysOutcome =
   | { kind: "ok"; keys: ExistingClientKeys }
-  | { kind: "dpaRequired" }
+  | { kind: "dpaRequired"; /** Akceptacja dotyczy starszej wersji umowy (`dpaState: "outdated"`). */ outdated: boolean }
   | { kind: "readOnly" }
   | { kind: "error" };
 
@@ -61,7 +61,8 @@ export async function fetchImportKeys(signal?: AbortSignal): Promise<ImportKeysO
   }
   if (res.status === 403) {
     const code = codeOf(body);
-    if (code === "DPA_REQUIRED") return { kind: "dpaRequired" };
+    // Tekst dla salonu wybiera ekran ze stałych; z serwera bierzemy tylko stan.
+    if (code === "DPA_REQUIRED") return { kind: "dpaRequired", outdated: body?.dpaState === "outdated" };
     if (code === "SALON_READ_ONLY") return { kind: "readOnly" };
   }
   return { kind: "error" };

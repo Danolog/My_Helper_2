@@ -49,6 +49,8 @@ function dpaRequired(outdated: boolean) {
     {
       success: false,
       code: DPA_REQUIRED_CODE,
+      // Stan umowy dla ekranu: klient wybiera własny tekst ze stałych.
+      dpaState: outdated ? "outdated" : "missing",
       // Ten sam tekst co ekran (recenzja #697, Leo N-9): jedno źródło komunikatu.
       error: outdated ? SUBMIT_ERROR_TEXTS.DPA_CHANGED : SUBMIT_ERROR_TEXTS.DPA_REQUIRED,
     },

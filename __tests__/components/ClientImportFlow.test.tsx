@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { SUPPORT_CONTACT } from "@/lib/support-contact";
 import { ClientImportFlow } from "@/app/dashboard/clients/import/_components/ClientImportFlow";
 import type { ImportDraft } from "@/lib/client-import/mapping";
-import { DPA_REQUIRED_TEXT, HEALTH_COLUMN_TEXT, IMPORT_READ_ONLY_TEXT } from "@/lib/client-import/texts";
+import { DPA_CHANGED_TEXT, DPA_REQUIRED_TEXT, HEALTH_COLUMN_TEXT, IMPORT_READ_ONLY_TEXT } from "@/lib/client-import/texts";
 import type { ImportDpaStatus } from "@/app/dashboard/clients/import/_hooks/use-import-dpa-status";
 
 /**
@@ -59,6 +59,17 @@ describe("krok 1 — źródło i umowa powierzenia", () => {
     );
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     expect(screen.queryByTestId("import-source-sheet")).not.toBeInTheDocument();
+  });
+
+  it("akceptacja starej wersji umowy: tekst o zmianie umowy zamiast tekstu o braku akceptacji", () => {
+    render(<ClientImportFlow dpaStatus="required" dpaOutdated onRetryDpa={vi.fn()} />);
+    const box = screen.getByTestId("import-dpa-required");
+    expect(within(box).getByText(DPA_CHANGED_TEXT)).toBeInTheDocument();
+    expect(within(box).queryByText(DPA_REQUIRED_TEXT)).not.toBeInTheDocument();
+    expect(within(box).getByRole("link", { name: /Napisz do nas/ })).toHaveAttribute(
+      "href",
+      `mailto:${SUPPORT_CONTACT}`
+    );
   });
 
   it("błąd sprawdzenia: bez kafelków, z ponowieniem", () => {

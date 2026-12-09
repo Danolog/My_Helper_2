@@ -244,11 +244,6 @@ export async function getDpaAcceptanceState(salonId: string): Promise<DpaAccepta
   return "outdated";
 }
 
-/** Czy salon ma akceptację bieżącej wersji umowy powierzenia. */
-export async function hasDpaAcceptance(salonId: string): Promise<boolean> {
-  return (await getDpaAcceptanceState(salonId)) === "current";
-}
-
 /**
  * Znormalizowane klucze telefonów i e-maili kartoteki salonu do podglądu
  * (sekcja 5). Bez imion, bez id kart; posortowane, żeby kolejność nie zdradzała
