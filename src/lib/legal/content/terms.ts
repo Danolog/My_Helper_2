@@ -242,7 +242,7 @@ Data: ……………………
 const PAID_TERMS_CHANGES: readonly LegalTextChange[] = [
   [
     "Wersja: 10.12.2026 · obowiązuje od: 10.12.2026",
-    "Wersja: 11.12.2026 · obowiązuje od: 11.12.2026",
+    "Wersja: 09.12.2026 · obowiązuje od: 09.12.2026",
   ],
   [
     "funkcje AI według planu salonu (pkt 12.4–12.9)",

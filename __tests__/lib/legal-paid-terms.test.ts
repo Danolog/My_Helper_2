@@ -78,10 +78,13 @@ describe("przełącznik wersji płatnej", () => {
     expect(SUBPROCESSORS_CONTENT).not.toBe(SUBPROCESSORS_CONTENT_WITHOUT_PAYMENTS);
   });
 
-  it("wersja płatna jest nowsza od obu wersji bez płatności (zgoda na starą wersję dostaje 409)", () => {
+  // Wersje porównuje się wyłącznie równością (requiredLegalVersions, checkLegalAcceptance,
+  // getDpaAcceptanceState, trasa zakupu), nie porządkiem dat: wersja płatna z dniem wdrożenia
+  // (09.12.2026) może być wcześniejsza datą od wersji bez płatności (10.12.2026).
+  it("wersja płatna różni się od obu wersji bez płatności (zgoda na inną wersję dostaje 409)", () => {
     expect(PAID_DOCS_VERSION).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    expect(PAID_DOCS_VERSION > TERMS_VERSION_WITHOUT_PAYMENTS).toBe(true);
-    expect(PAID_DOCS_VERSION > PRIVACY_VERSION_WITHOUT_PAYMENTS).toBe(true);
+    expect(PAID_DOCS_VERSION).not.toBe(TERMS_VERSION_WITHOUT_PAYMENTS);
+    expect(PAID_DOCS_VERSION).not.toBe(PRIVACY_VERSION_WITHOUT_PAYMENTS);
   });
 
   it("nagłówki wersji płatnych zgodne z PAID_DOCS_VERSION, bez płatności z rejestrem", () => {
