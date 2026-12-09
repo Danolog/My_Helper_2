@@ -608,9 +608,8 @@ describe("monitoring: alert podwójnego zakupu planu (druga opłacona subskrypcj
     }
   });
 
-  // Komunikaty dodaje PR #846; do jego scalenia webhook ich nie ma i strażnik czeka.
   const webhook = readFileSync(join(ROOT, "src/app/api/stripe/webhook/route.ts"), "utf8");
-  it.runIf(webhook.includes("DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCELED"))(
+  it(
     "webhook loguje kody tak, jak filtr je dopasowuje (zmiana w kodzie bez zmiany filtra → czerwony)",
     () => {
       expect(webhook).toContain('logger.warn("DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCELED: ');

@@ -49,9 +49,13 @@
 #       DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCELED) albo anulowanie się nie
 #       udało (błąd DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCEL_FAILED);
 #       src/app/api/stripe/webhook/route.ts. Regulamin obiecuje zwrot tego
-#       samego dnia, więc każde wystąpienie ma dać e-mail. Filtr od WARNING.
-# (5), (6), (7), (8) i (9) dublują ogólny alert (1) celowo: osobna nazwa w powiadomieniu
-# mówi od razu, że chodzi o SMS-y wszystkich salonów.
+#       samego dnia, więc wystąpienie ma dać e-mail. Limit powiadomień to 10 minut:
+#       kilka wystąpień w jednym oknie daje jeden e-mail, więc po nim trzeba
+#       przejrzeć wszystkie wpisy w logach. Filtr od WARNING.
+# (5), (6) i (7) dublują ogólny alert (1) celowo: osobna nazwa w powiadomieniu
+# mówi od razu, że chodzi o SMS-y wszystkich salonów. (8) i (9) dublują (1) tylko
+# częściowo: wpisy ERROR łapie też (1), ale wpisy WARNING (np. anulowanie
+# drugiej subskrypcji, CANCELED) łapie wyłącznie ich własny alert.
 # Alerty na logach: limit powiadomień 10 min i autoClose 30 min. Bez
 # labelExtractors: treść wpisu (message, stack_trace) może zawierać dane
 # osobowe — nie wyciągamy jej do etykiet powiadomienia.
