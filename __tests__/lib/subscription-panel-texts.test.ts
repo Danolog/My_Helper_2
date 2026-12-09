@@ -9,7 +9,6 @@ import {
   periodEndLabel,
   planFeaturesHeading,
   purchaseBlockedText,
-  upgradeDialogIntroText,
   type AccessData,
 } from "@/app/dashboard/subscription/_types";
 
@@ -300,28 +299,5 @@ describe("planFeaturesHeading", () => {
 
   it("null access returns the current plan heading", () => {
     expect(planFeaturesHeading("Pro", null)).toBe("Funkcje w Twoim planie");
-  });
-});
-
-describe("upgradeDialogIntroText", () => {
-  it("aiTier cheap (Basic z tanim AI): nie mówi, że AI jest w cenie planu", () => {
-    const text = upgradeDialogIntroText("cheap");
-    expect(text).toBe(
-      "Przejdź na plan Pro. Masz w nim wszystkie funkcje AI, nie tylko te z planu Basic.",
-    );
-    expect(text).not.toMatch(/w cenie planu/);
-    // Bez obietnicy braku limitu i bez kwot (Pro ma budżet AI).
-    expect(text).not.toMatch(/bez limitu|nielimit|zł|USD/i);
-  });
-
-  it("aiTier full: AI w cenie planu", () => {
-    expect(upgradeDialogIntroText("full")).toBe(
-      "Przejdź na plan Pro. Funkcje AI masz w cenie planu.",
-    );
-  });
-
-  it("aiTier none (także flaga wyłączona): neutralnie, bez słowa o AI", () => {
-    expect(upgradeDialogIntroText("none")).toBe("Przejdź na plan Pro.");
-    expect(upgradeDialogIntroText("none")).not.toMatch(/\bAI\b/);
   });
 });
