@@ -26,15 +26,18 @@ interface PlanNetPriceHeadlineProps {
   price: string | number;
   className?: string;
   "data-testid"?: string;
+  /** Id przypisu (PlanNetPriceFootnote id=...): cena z gwiazdką wskazuje go przez aria-describedby. */
+  footnoteId?: string;
 }
 
 export function PlanNetPriceHeadline({
   price,
   className,
   "data-testid": testId = "plan-price",
+  footnoteId,
 }: PlanNetPriceHeadlineProps) {
   return (
-    <span className={className} data-testid={testId}>
+    <span className={className} data-testid={testId} aria-describedby={footnoteId}>
       {planNetStarText(price)}
       <span className="text-xs font-normal text-muted-foreground" data-testid={`${testId}-period`}>
         {" / miesiąc"}
@@ -44,9 +47,10 @@ export function PlanNetPriceHeadline({
 }
 
 /** Przypis „* Ceny netto. Do ceny doliczamy 23% VAT.” małym drukiem, na dole cennika lub karty planu. */
-export function PlanNetPriceFootnote({ className }: PlanPriceFootnoteProps) {
+export function PlanNetPriceFootnote({ className, id }: PlanPriceFootnoteProps) {
   return (
     <p
+      id={id}
       className={cn("text-xs text-muted-foreground", className)}
       data-testid="plan-price-footnote"
     >
@@ -80,6 +84,8 @@ export function PlanPriceHeadline({
 
 interface PlanPriceFootnoteProps {
   className?: string;
+  /** Unikalny id (useId w miejscu użycia), do którego odsyła aria-describedby ceny z gwiazdką. */
+  id?: string;
 }
 
 /** Przypis „Ceny brutto, zawierają 23% VAT.” małym drukiem, w oknie zakupu z kwotami brutto. */

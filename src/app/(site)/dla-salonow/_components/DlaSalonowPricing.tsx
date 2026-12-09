@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, Crown, Scissors } from "lucide-react";
 import { RegisterLink } from "@/components/auth/register-link";
@@ -47,6 +47,7 @@ interface DlaSalonowPricingProps {
 }
 
 export function DlaSalonowPricing({ aiInPlanOpen = false }: DlaSalonowPricingProps) {
+  const footnoteId = useId();
   const [plans, setPlans] = useState<Plan[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -139,6 +140,7 @@ export function DlaSalonowPricing({ aiInPlanOpen = false }: DlaSalonowPricingPro
                           <PlanNetPriceHeadline
                             price={plan.priceMonthly}
                             className="text-4xl font-bold tracking-tight"
+                            footnoteId={footnoteId}
                           />
                         </div>
                         <ul className="flex-1 space-y-3">
@@ -176,7 +178,7 @@ export function DlaSalonowPricing({ aiInPlanOpen = false }: DlaSalonowPricingPro
               {/* Jeden przypis pod kartami: ceny z gwiazdką są netto, doliczamy VAT.
                   Przy zamkniętym zakupie to samo zdanie co na /pricing i w rejestracji. */}
               <div className="mt-6 space-y-1 text-center">
-                <PlanNetPriceFootnote />
+                <PlanNetPriceFootnote id={footnoteId} />
                 {!isPlanPurchaseOpen() && (
                   <p className="text-xs text-muted-foreground" data-testid="plan-purchase-closed-note">
                     {PURCHASE_CLOSED_NO_CHARGE_TEXT}

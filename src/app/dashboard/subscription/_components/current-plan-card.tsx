@@ -1,5 +1,7 @@
 "use client";
 
+import { useId } from "react";
+
 import {
   Crown,
   Zap,
@@ -95,6 +97,7 @@ export function CurrentPlanCard({
   onCancelDowngrade,
   onRefresh,
 }: CurrentPlanCardProps) {
+  const footnoteId = useId();
   return (
     <Card>
       <CardHeader>
@@ -110,7 +113,7 @@ export function CurrentPlanCard({
             <div>
               <CardTitle className="text-xl">Plan {plan.name}</CardTitle>
               <CardDescription>
-                <PlanNetPriceHeadline price={plan.priceMonthly} />
+                <PlanNetPriceHeadline price={plan.priceMonthly} footnoteId={footnoteId} />
               </CardDescription>
             </div>
           </div>
@@ -155,7 +158,7 @@ export function CurrentPlanCard({
               </p>
               <p className="text-sm text-muted-foreground">
                 {subscription.status === "trialing" ? (
-                  <PlanNetPriceHeadline price={plan.priceMonthly} />
+                  <PlanNetPriceHeadline price={plan.priceMonthly} footnoteId={footnoteId} />
                 ) : (
                   <PlanPriceHeadline price={plan.priceMonthly} />
                 )}
@@ -208,6 +211,7 @@ export function CurrentPlanCard({
           <PendingDowngradeNotice
             subscription={subscription}
             scheduledPlan={scheduledPlan}
+            footnoteId={footnoteId}
             cancelDowngradeLoading={cancelDowngradeLoading}
             onCancelDowngrade={onCancelDowngrade}
           />
@@ -255,7 +259,7 @@ export function CurrentPlanCard({
 
         {/* Przypis do cen netto z gwiazdką w tej karcie (także w zaplanowanym obniżeniu planu).
             Kwota zakupu w TrialNotice jest brutto i mówi to sama. */}
-        <PlanNetPriceFootnote />
+        <PlanNetPriceFootnote id={footnoteId} />
       </CardContent>
     </Card>
   );
@@ -268,6 +272,7 @@ export function CurrentPlanCard({
 interface PendingDowngradeNoticeProps {
   subscription: SubscriptionData;
   scheduledPlan: NonNullable<ScheduledPlanData>;
+  footnoteId: string;
   cancelDowngradeLoading: boolean;
   onCancelDowngrade: () => Promise<void>;
 }
@@ -275,6 +280,7 @@ interface PendingDowngradeNoticeProps {
 function PendingDowngradeNotice({
   subscription,
   scheduledPlan,
+  footnoteId,
   cancelDowngradeLoading,
   onCancelDowngrade,
 }: PendingDowngradeNoticeProps) {
@@ -288,7 +294,7 @@ function PendingDowngradeNotice({
         <p className="text-sm text-amber-600 dark:text-amber-300">
           Twój plan zostanie zmieniony na{" "}
           <span className="font-semibold">{scheduledPlan.name}</span> za{" "}
-          <PlanNetPriceHeadline price={scheduledPlan.priceMonthly} />
+          <PlanNetPriceHeadline price={scheduledPlan.priceMonthly} footnoteId={footnoteId} />
           {subscription.scheduledChangeAt
             ? ` dnia ${formatDate(subscription.scheduledChangeAt)}`
             : " po zakończeniu bieżącego okresu rozliczeniowego"}

@@ -182,7 +182,7 @@ export function PlanActions({
         </p>
       )}
 
-      {/* Canceled, new purchase not refused: purchase in the panel (closed purchase = contact sentence) */}
+      {/* Anulowana, ponowny zakup nie odmówiony: zakup w panelu (zamknięty zakup = zdanie z kontaktem) */}
       {subscription.status === "canceled" && !purchaseBlockedUntil && (
         <PanelPurchase
           id="canceled-accept-terms"

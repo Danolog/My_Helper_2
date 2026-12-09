@@ -44,7 +44,7 @@ export function paymentFailedEmailLines(input: PaymentFailedEmailInput): {
   const inGrace = input.graceEndsAt !== null && input.graceEndsAt.getTime() > input.now.getTime();
   const access = inGrace
     ? `Zgodnie z regulaminem masz ${PAST_DUE_GRACE_DAYS} dni na uregulowanie płatności: pełny dostęp do panelu zostaje do ${DATE_PL.format(input.graceEndsAt as Date)}. Jeśli do tego dnia płatność nie przejdzie, panel przejdzie w tryb tylko do odczytu: dane zostaną, ale dodawanie i zmiany będą wstrzymane.`
-    : "Panel jest teraz w trybie tylko do odczytu: dane są bezpieczne, ale dodawanie i zmiany są wstrzymane do opłacenia planu.";
+    : "Panel jest teraz w trybie tylko do odczytu: dane salonu zostają, ale dodawanie i zmiany są wstrzymane do opłacenia planu.";
   return {
     intro: [
       "Dzień dobry,",

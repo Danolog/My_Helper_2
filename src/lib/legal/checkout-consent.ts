@@ -37,7 +37,7 @@ export const DPA_ACCEPTANCE_REQUIRED_MESSAGE =
  * (karta otwarta przed zmianą wersji umowy): odświeżenie strony daje bieżącą wersję w polu.
  */
 export const DPA_VERSION_MISMATCH_MESSAGE =
-  "Umowa powierzenia zmieniła się od otwarcia strony. Odśwież stronę i zaakceptuj bieżącą wersję.";
+  "Umowa powierzenia zmieniła się od otwarcia strony. Odśwież stronę i zaakceptuj bieżącą wersję. Nic nie zostało pobrane.";
 
 /**
  * Zdanie przy zgodzie na regulamin, gdy salon kupuje plan w okresie próbnym.

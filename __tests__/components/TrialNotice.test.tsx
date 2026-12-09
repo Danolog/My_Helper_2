@@ -326,6 +326,7 @@ describe("TrialNotice — zakup otwarty (atrapa)", () => {
     expect(
       screen.getByRole("button", { name: BUY_BUTTON }),
     ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: BUY_BUTTON })).toBeDisabled();
   });
 
   it('2 dni do końca okresu próbnego na planie "gold" (poza sprzedażą) 149.00, wiersz "basic" na liście 49.00: komunikat „kończy się za 2 dni”, wezwanie do zakupu i tekst ceny', () => {
