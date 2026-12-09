@@ -8,22 +8,25 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import type { AITier } from "@/lib/ai/plan-ai-limits";
 import { PanelPurchase } from "./panel-purchase";
-import type { ChangePlanHandler } from "../_types";
+import type { AllPlansMap, ChangePlanHandler } from "../_types";
 
 interface NoSubscriptionProps {
-  /** Cena netto planu w sprzedaży z listy planów (`allPlans[SOLD_PLAN_SLUG].priceMonthly`). */
-  price: string | undefined;
+  /** Lista planów (nazwy i ceny netto planów do wyboru przy zakupie). */
+  allPlans: AllPlansMap;
+  /** Poziom AI z serwera (aiTier): przy `none` lista funkcji w wyborze planu ma dopisek przy wierszach AI. */
+  aiTier: AITier;
   changePlanLoading: boolean;
   onChangePlan: ChangePlanHandler;
 }
 
 /**
- * Salon bez wiersza subskrypcji kupuje plan tutaj, w panelu (PanelPurchase),
- * bez zdania o dniach próbnych — okresu próbnego nie ma. Bez odnośnika do
+ * Salon bez wiersza subskrypcji kupuje plan tutaj, w panelu (PanelPurchase):
+ * wybiera plan (domyślnie SOLD_PLAN_SLUG), bez zdania o dniach próbnych — okresu próbnego nie ma. Bez odnośnika do
  * /pricing: cennik odsyła zalogowanego salonu z powrotem do panelu.
  */
-export function NoSubscription({ price, changePlanLoading, onChangePlan }: NoSubscriptionProps) {
+export function NoSubscription({ allPlans, aiTier, changePlanLoading, onChangePlan }: NoSubscriptionProps) {
   return (
     <Card>
       <CardHeader className="text-center">
@@ -41,7 +44,8 @@ export function NoSubscription({ price, changePlanLoading, onChangePlan }: NoSub
         <PanelPurchase
           id="no-subscription-accept-terms"
           className="w-full max-w-md text-center"
-          price={price}
+          allPlans={allPlans}
+          aiTier={aiTier}
           changePlanLoading={changePlanLoading}
           onChangePlan={onChangePlan}
           trialActive={false}

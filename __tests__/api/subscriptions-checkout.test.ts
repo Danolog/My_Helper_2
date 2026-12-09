@@ -530,6 +530,25 @@ describe("POST /api/subscriptions/checkout", () => {
       expectNoWrites();
     });
 
+    // Przy zakupie salon wybiera Basic albo Pro (regulamin): nasz trial na jednym
+    // planie kupuje drugi; planId wiersza zmienia dopiero confirm po opłaceniu.
+    it.each([
+      ["trial na Pro kupuje Basic", PLAN_BASIC, PLAN_PRO.id],
+      ["trial na Basic kupuje Pro", PLAN_PRO, PLAN_BASIC.id],
+    ])("nasz trial z rejestracji, %s: sesja Checkout z kupowanym planem (200)", async (_name, bought, trialPlanId) => {
+      mockGetStripe.mockReturnValue(stripeClient());
+      selectQueue.push([bought], [subscriptionRow({ status: "trialing", stripeSubscriptionId: null, planId: trialPlanId })]);
+
+      const res = await POST(checkoutRequest(bought.slug));
+
+      expect(res.status).toBe(200);
+      expect(mockSessionsCreate).toHaveBeenCalledTimes(1);
+      expect(mockSessionsCreate.mock.calls[0]?.[0]?.metadata).toEqual(
+        expect.objectContaining({ planId: bought.id, planSlug: bought.slug }),
+      );
+      expectNoWrites();
+    });
+
     it("zapytanie o istniejące wiersze obejmuje trialing i active (nie tylko active)", async () => {
       mockGetStripe.mockReturnValue(stripeClient());
       selectQueue.push([PLAN_PRO], []);

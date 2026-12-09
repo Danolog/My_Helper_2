@@ -37,8 +37,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { AI_DISABLED_MESSAGE, type AITier } from "@/lib/ai/plan-ai-limits";
-import { PLAN_AI_FEATURE_ROWS } from "@/lib/plan-features";
+import type { AITier } from "@/lib/ai/plan-ai-limits";
 import {
   canceledNoticeText,
   formatDate,
@@ -49,6 +48,7 @@ import {
   statusLabel,
 } from "../_types";
 import { PlanActions } from "./plan-actions";
+import { PlanFeatureAiNote } from "./plan-feature-ai-note";
 import { TrialNotice } from "./trial-notice";
 import type {
   AccessData,
@@ -68,8 +68,8 @@ interface CurrentPlanCardProps {
   /** End of the period in which the purchase route refuses a new purchase (from the server), or null. */
   purchaseBlockedUntil: string | null;
   /**
-   * Poziom AI z serwera (aiTier); steruje opisem AI w dialogach zmiany planu
-   * i zastrzeżeniem przy wierszach AI listy funkcji (`none` = AI nie działa).
+   * Poziom AI z serwera (aiTier); steruje zastrzeżeniem przy wierszach AI
+   * listy funkcji (`none` = AI nie działa).
    */
   aiTier: AITier;
   changePlanLoading: boolean;
@@ -172,8 +172,10 @@ export function CurrentPlanCard({
           subscription={subscription}
           plan={plan}
           allPlans={allPlans}
+          aiTier={aiTier}
           changePlanLoading={changePlanLoading}
           onChangePlan={onChangePlan}
+          footnoteId={footnoteId}
         />
 
         {/* Canceled notice */}
@@ -229,14 +231,7 @@ export function CurrentPlanCard({
                 <span className="text-sm">
                   {feature}
                   {/* Wiersz AI przy poziomie none: lista nie może sugerować, że AI działa. */}
-                  {aiTier === "none" && PLAN_AI_FEATURE_ROWS.includes(feature) && (
-                    <span
-                      className="block text-xs text-muted-foreground"
-                      data-testid="plan-ai-disabled-note"
-                    >
-                      {AI_DISABLED_MESSAGE}
-                    </span>
-                  )}
+                  <PlanFeatureAiNote feature={feature} aiTier={aiTier} />
                 </span>
               </div>
             ))}
@@ -255,10 +250,11 @@ export function CurrentPlanCard({
           onChangePlan={onChangePlan}
           onCancel={onCancel}
           onRefresh={onRefresh}
+          footnoteId={footnoteId}
         />
 
-        {/* Przypis do cen netto z gwiazdką w tej karcie (także w zaplanowanym obniżeniu planu).
-            Kwota zakupu w TrialNotice jest brutto i mówi to sama. */}
+        {/* Przypis do cen netto z gwiazdką w tej karcie (także w zaplanowanym obniżeniu planu
+            i przy wyborze planu w bloku zakupu). Kwota zakupu jest brutto i mówi to sama. */}
         <PlanNetPriceFootnote id={footnoteId} />
       </CardContent>
     </Card>

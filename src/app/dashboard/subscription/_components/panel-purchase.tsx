@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { CreditCard, Loader2 } from "lucide-react";
 import { CheckoutDpaConsentField } from "@/components/subscription/checkout-dpa-consent";
 import { CheckoutTermsConsentField } from "@/components/subscription/checkout-terms-consent";
 import { PlanPriceHeadline } from "@/components/subscription/plan-price-headline";
 import { Button } from "@/components/ui/button";
+import type { AITier } from "@/lib/ai/plan-ai-limits";
 import { isPlanPurchaseOpen } from "@/lib/features";
 import {
   DPA_ACCEPTANCE_REQUIRED_CODE,
@@ -13,11 +14,12 @@ import {
   checkoutDpaConsent,
   checkoutTermsConsent,
 } from "@/lib/legal/checkout-consent";
-import { SOLD_PLAN_SLUG, type PlanOnSale } from "@/lib/plan-catalog";
-import { netGrosze } from "@/lib/plan-price";
+import { planOnSaleOr, type PlanOnSale } from "@/lib/plan-catalog";
+import { hasRealStripeSubscription } from "@/lib/subscription-predicates";
 import { SUPPORT_CONTACT } from "@/lib/support-contact";
 import { cn } from "@/lib/utils";
-import type { ChangePlanHandler } from "../_types";
+import { PlanChoice, hasPlanChoice, validPriceOrNull } from "./plan-choice";
+import type { AllPlansMap, ChangePlanHandler, SubscriptionData } from "../_types";
 
 /** Zdanie w miejscu przycisku zakupu, gdy zakup planu jest zamknięty (`isPlanPurchaseOpen()`). */
 export const PURCHASE_CLOSED_CONTACT_TEXT =
@@ -27,39 +29,56 @@ export const PURCHASE_CLOSED_CONTACT_TEXT =
 export const PRICE_MISSING_CONTACT_TEXT =
   `Nie udało się wczytać ceny planu, więc zakup jest chwilowo niedostępny. Napisz na ${SUPPORT_CONTACT}.`;
 
+/**
+ * Miejsce zakupu planu w okresie próbnym. W każdym stanie karta planu ma
+ * dokładnie jedno miejsce zakupu albo adres do zmiany planu, nigdy zero:
+ * - `"trial-notice"`: blok zakupu w komunikacie okresu próbnego (TrialNotice
+ *   renderuje się tylko z `trialEndsAt`);
+ * - `"plan-actions"`: okres próbny bez daty końca (np. wiersz wstawiony ręcznie),
+ *   TrialNotice nic nie pokazuje, więc blok zakupu stoi w PlanActions;
+ * - `"contact"`: zakup zamknięty flagą albo okres próbny prowadzony przez Stripe
+ *   (trasa zakupu odpowie mu 409) — adres do zgłoszenia zmiany planu;
+ * `trialPurchaseSpot` zwraca `null`, gdy to nie okres próbny.
+ */
+export type TrialPurchaseSpot = "trial-notice" | "plan-actions" | "contact";
+
+/** Okres próbny prowadzony przez Stripe: wiersz z prawdziwą subskrypcją Stripe, nowego zakupu trasa odmówi. */
+export function isStripeTrial(subscription: Pick<SubscriptionData, "status" | "stripeSubscriptionId">): boolean {
+  return subscription.status === "trialing" && hasRealStripeSubscription(subscription.stripeSubscriptionId);
+}
+
+export function trialPurchaseSpot(
+  subscription: Pick<SubscriptionData, "status" | "trialEndsAt" | "stripeSubscriptionId">,
+): TrialPurchaseSpot | null {
+  if (subscription.status !== "trialing") return null;
+  if (!isPlanPurchaseOpen() || isStripeTrial(subscription)) return "contact";
+  return subscription.trialEndsAt ? "trial-notice" : "plan-actions";
+}
+
 /** Pole zgody na regulamin przy zakupie (wersja z rejestru dokumentów). */
 const TERMS_CONSENT = checkoutTermsConsent();
 
 /** Pole akceptacji umowy powierzenia (po 409 DPA_ACCEPTANCE_REQUIRED; wersja z rejestru dokumentów). */
 const DPA_CONSENT = checkoutDpaConsent();
 
-/**
- * Cena z wiersza planu, albo null, gdy jej brak lub ma zły format — wtedy
- * blok pomija cenę zamiast wysypać cały panel.
- */
-function validPriceOrNull(price: string | undefined): string | null {
-  if (price === undefined) {
-    return null;
-  }
-  try {
-    netGrosze(price);
-    return price;
-  } catch {
-    return null;
-  }
-}
-
 interface PanelPurchaseProps {
   /** Identyfikator pola zgody (każde miejsce w panelu ma własny). */
   id: string;
-  /** Cena netto kupowanego planu z listy planów (`allPlans[slug].priceMonthly`); brak lub zły format = bez kwoty. */
-  price: string | undefined;
+  /** Lista planów (`allPlans`): nazwy i ceny netto planów do wyboru; brak wiersza lub zła cena = plan bez kwoty. */
+  allPlans: AllPlansMap;
+  /** Poziom AI z serwera (aiTier): przy `none` lista funkcji w wyborze planu ma dopisek przy wierszach AI. */
+  aiTier: AITier;
   changePlanLoading: boolean;
   onChangePlan: ChangePlanHandler;
   /** Trwający okres próbny (`trialForfeitApplies`): zdanie o przepadających dniach w polu zgody. */
   trialActive: boolean;
-  /** Kupowany plan; domyślnie SOLD_PLAN_SLUG (Pro dochodzi po zakupie przez okno zmiany planu). */
-  planSlug?: PlanOnSale;
+  /**
+   * Plan zaznaczony na starcie: bieżący plan salonu (slug spoza PLANS_ON_SALE
+   * albo brak = SOLD_PLAN_SLUG, `planOnSaleOr`).
+   */
+  defaultPlanSlug?: string;
+  /** Id przypisu o cenach netto w otoczeniu (karta planu); bez niego wybór planu ma własny przypis. */
+  footnoteId?: string | undefined;
   /** data-testid zdania kontaktowego przy zamkniętym zakupie. */
   closedTestId: string;
   className?: string;
@@ -69,8 +88,11 @@ interface PanelPurchaseProps {
 }
 
 /**
- * Zakup planu w panelu (regulamin pkt 12.2): kwota brutto, pole zgody na
- * regulamin i przycisk „Wykup subskrypcję”. Jedna implementacja dla okresu
+ * Zakup planu w panelu (regulamin pkt 12.2): wybór planu (PlanChoice, gdy
+ * w sprzedaży jest więcej niż jeden plan; domyślnie bieżący plan salonu),
+ * kwota brutto wybranego planu, pole zgody na regulamin i przycisk
+ * „Wykup subskrypcję”. Zmiana planu po zaznaczeniu zgody czyści zgodę: zgoda
+ * obejmuje cenę planu, a ta się zmieniła. Jedna implementacja dla okresu
  * próbnego (TrialNotice), salonu bez subskrypcji (NoSubscription) i subskrypcji
  * anulowanej (PlanActions). Bez zaznaczenia zgody przycisk jest nieaktywny;
  * odmowa 409 z powodu zmiany regulaminu odznacza zgodę (dotyczyła poprzedniej
@@ -81,16 +103,20 @@ interface PanelPurchaseProps {
  */
 export function PanelPurchase({
   id,
-  price,
+  allPlans,
+  aiTier,
   changePlanLoading,
   onChangePlan,
   trialActive,
-  planSlug = SOLD_PLAN_SLUG,
+  defaultPlanSlug,
+  footnoteId,
   closedTestId,
   className,
   textClassName = "text-muted-foreground",
   buttonClassName,
 }: PanelPurchaseProps) {
+  const choiceName = useId();
+  const [planSlug, setPlanSlug] = useState<PlanOnSale>(() => planOnSaleOr(defaultPlanSlug));
   const [termsAccepted, setTermsAccepted] = useState(false);
   // Pole DPA tylko po odmowie trasy: salon z DPA w bieżącej wersji go nie widzi.
   const [dpaRequired, setDpaRequired] = useState(false);
@@ -104,7 +130,13 @@ export function PanelPurchase({
     );
   }
 
-  const validPrice = validPriceOrNull(price);
+  const validPrice = validPriceOrNull(allPlans[planSlug]?.priceMonthly);
+  function choosePlan(slug: PlanOnSale) {
+    if (slug === planSlug) return;
+    setPlanSlug(slug);
+    // Zgoda obejmuje cenę planu: po zmianie planu salon zaznacza ją od nowa.
+    setTermsAccepted(false);
+  }
   const dpaReady = !dpaRequired || (DPA_CONSENT !== null && dpaAccepted);
   async function buyPlan(version: string) {
     const refusalCode =
@@ -122,6 +154,17 @@ export function PanelPurchase({
 
   return (
     <div className={cn("flex flex-col gap-2", className)} data-testid="panel-purchase">
+      {hasPlanChoice() && (
+        <PlanChoice
+          name={choiceName}
+          allPlans={allPlans}
+          aiTier={aiTier}
+          value={planSlug}
+          onValueChange={choosePlan}
+          disabled={changePlanLoading}
+          footnoteId={footnoteId}
+        />
+      )}
       {/* Kwota nad polem zgody: brutto, tyle pobierze płatność; dopisek mówi „brutto (… netto + 23% VAT)”.
           Bez prawidłowej ceny zgoda nie obejmowałaby kwoty, więc zamiast niej zdanie z kontaktem, a przycisk jest nieaktywny. */}
       {validPrice ? (

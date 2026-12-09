@@ -2,16 +2,16 @@
 
 import { AlertTriangle, Timer } from "lucide-react";
 import { trialTone } from "@/components/subscription/trial-tone";
+import type { AITier } from "@/lib/ai/plan-ai-limits";
 import { isPlanPurchaseOpen } from "@/lib/features";
 import { trialForfeitApplies } from "@/lib/legal/checkout-consent";
-import { planOnSaleOr } from "@/lib/plan-catalog";
 import {
   READ_ONLY_BANNER_TEXT,
   READ_ONLY_PURCHASE_TEXT,
   TRIAL_ENDED_READ_ONLY_TITLE,
 } from "@/lib/salon-read-only";
 import { formatDate, trialDayCounts } from "../_types";
-import { PanelPurchase, PURCHASE_CLOSED_CONTACT_TEXT } from "./panel-purchase";
+import { PanelPurchase, PURCHASE_CLOSED_CONTACT_TEXT, isStripeTrial } from "./panel-purchase";
 import type { SubscriptionData, PlanData, AllPlansMap, ChangePlanHandler } from "../_types";
 
 // Zdanie kontaktowe przy zamkniętym zakupie mieszka w PanelPurchase; eksport zostaje dla dotychczasowych importów.
@@ -21,16 +21,22 @@ interface TrialNoticeProps {
   subscription: SubscriptionData;
   plan: PlanData;
   allPlans: AllPlansMap;
+  /** Poziom AI z serwera (aiTier): przy `none` lista funkcji w wyborze planu ma dopisek przy wierszach AI. */
+  aiTier: AITier;
   changePlanLoading: boolean;
   onChangePlan: ChangePlanHandler;
+  /** Id przypisu o cenach netto karty planu: wskazuje go wybór planu w bloku zakupu. */
+  footnoteId?: string | undefined;
 }
 
 export function TrialNotice({
   subscription,
   plan,
   allPlans,
+  aiTier,
   changePlanLoading,
   onChangePlan,
+  footnoteId,
 }: TrialNoticeProps) {
   if (subscription.status !== "trialing" || !subscription.trialEndsAt) {
     return null;
@@ -49,7 +55,6 @@ export function TrialNotice({
   const trialEnded = trialEnd.getTime() <= now.getTime();
   const isNearEnd = daysRemaining <= 3;
   const tone = trialTone(isNearEnd);
-  const soldSlug = planOnSaleOr(plan.slug);
   const purchaseOpen = isPlanPurchaseOpen();
   // Zakup zawsze pobiera płatność od razu (regulamin 12.3): kwota bez dopisku „po okresie próbnym”.
   const forfeitApplies = trialForfeitApplies(subscription.status, subscription.trialEndsAt, now);
@@ -115,21 +120,27 @@ export function TrialNotice({
         </div>
       </div>
 
-      {/* Zakup planu (kwota, zgoda, przycisk) — przy zamkniętym zakupie zdanie kontaktowe */}
-      <PanelPurchase
-        id="trial-accept-terms"
-        className="mt-1"
-        price={allPlans[soldSlug]?.priceMonthly}
-        planSlug={soldSlug}
-        changePlanLoading={changePlanLoading}
-        onChangePlan={onChangePlan}
-        trialActive={forfeitApplies}
-        closedTestId="trial-purchase-closed"
-        textClassName={tone.body}
-        buttonClassName={
-          isNearEnd ? "bg-warning hover:bg-warning/90 text-warning-foreground" : undefined
-        }
-      />
+      {/* Zakup planu (wybór planu, kwota, zgoda, przycisk) — przy zamkniętym zakupie zdanie kontaktowe.
+          Okres próbny prowadzony przez Stripe: trasa zakupu odpowie 409, zmianę planu zgłasza się
+          na adres w akcjach karty (PlanActions), więc tu bez bloku zakupu. */}
+      {!isStripeTrial(subscription) && (
+        <PanelPurchase
+          id="trial-accept-terms"
+          className="mt-1"
+          allPlans={allPlans}
+          aiTier={aiTier}
+          defaultPlanSlug={plan.slug}
+          footnoteId={footnoteId}
+          changePlanLoading={changePlanLoading}
+          onChangePlan={onChangePlan}
+          trialActive={forfeitApplies}
+          closedTestId="trial-purchase-closed"
+          textClassName={tone.body}
+          buttonClassName={
+            isNearEnd ? "bg-warning hover:bg-warning/90 text-warning-foreground" : undefined
+          }
+        />
+      )}
     </div>
   );
 }
