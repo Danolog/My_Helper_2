@@ -99,14 +99,17 @@ describe("SalonPlansTable — stan przycisku", () => {
     expect(rowOf("s-basic").getByRole("button", { name: "Ustaw Basic" })).toBeEnabled();
   });
 
-  it("isTrialExpired: tylko trialing z datą przed „teraz”", () => {
+  it("isTrialExpired: tylko trialing, którego okres nie trwa (reguła isTrialRunning)", () => {
     const now = NOW.getTime();
     expect(isTrialExpired(makeRow({ trialEndsAt: "2026-11-01T00:00:00.000Z" }), now)).toBe(true);
-    expect(isTrialExpired(makeRow({ trialEndsAt: NOW.toISOString() }), now)).toBe(false);
+    // „Dokładnie teraz” = okres już nie trwa (termin wyłączny).
+    expect(isTrialExpired(makeRow({ trialEndsAt: NOW.toISOString() }), now)).toBe(true);
     expect(isTrialExpired(makeRow({ trialEndsAt: "2026-12-10T10:00:00.000Z" }), now)).toBe(false);
     expect(isTrialExpired(makeRow({ status: "active", trialEndsAt: "2026-11-01T00:00:00.000Z" }), now)).toBe(false);
-    expect(isTrialExpired(makeRow({ trialEndsAt: null }), now)).toBe(false);
-    expect(isTrialExpired(makeRow({ trialEndsAt: "nie-data" }), now)).toBe(false);
+    // Brak daty albo data nieprawidłowa = okres nie trwa (jak w resolveSalonAccess).
+    expect(isTrialExpired(makeRow({ trialEndsAt: null }), now)).toBe(true);
+    expect(isTrialExpired(makeRow({ trialEndsAt: "nie-data" }), now)).toBe(true);
+    expect(isTrialExpired(makeRow({ status: null, trialEndsAt: null }), now)).toBe(false);
   });
 
   it("pusta lista → komunikat", () => {

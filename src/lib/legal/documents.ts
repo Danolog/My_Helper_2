@@ -21,7 +21,8 @@ export const LEGAL_DOCS_PUBLISHED: boolean = true;
  * subskrypcją. Dopóki `false`, strony i akceptacje używają wersji bez płatności.
  * Na `true` przełącza PR otwierający zakup planu, razem z
  * otwarciem zakupu w `isPlanPurchaseOpen()`. Przed przełączeniem `PAID_DOCS_VERSION` i daty
- * w nagłówkach wersji płatnych ustawia się na dzień wdrożenia.
+ * w nagłówkach wersji płatnych ustawia się na dzień wdrożenia, i pnpm pomoc:pdf (PDF pomocy
+ * ma treść dla bieżącej flagi).
  */
 export const PAID_TERMS_PUBLISHED: boolean = true;
 

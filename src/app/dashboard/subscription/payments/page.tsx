@@ -99,7 +99,7 @@ function formatShortDate(dateStr: string | null): string {
 function statusLabel(status: string): string {
   switch (status) {
     case "succeeded":
-      return "Zaplacono";
+      return "Zapłacono";
     case "pending":
       return "Oczekuje";
     case "failed":
@@ -173,7 +173,7 @@ export default function SubscriptionPaymentHistoryPage() {
 
       if (!res.ok || !data.success) {
         throw new Error(
-          data.error || "Nie udalo sie pobrac historii platnosci",
+          data.error || "Nie udało się pobrać historii płatności",
         );
       }
 
@@ -181,7 +181,7 @@ export default function SubscriptionPaymentHistoryPage() {
       setSummary(data.data.summary);
       setPagination(data.data.pagination);
     } catch {
-      setError("Nie udalo sie zaladowac historii platnosci. Sprobuj ponownie pozniej.");
+      setError("Nie udało się załadować historii płatności. Spróbuj ponownie później.");
     } finally {
       setLoading(false);
     }
@@ -208,9 +208,9 @@ export default function SubscriptionPaymentHistoryPage() {
           </Link>
         </Button>
         <div className="flex-1">
-          <h1 className="text-2xl font-bold">Historia platnosci</h1>
+          <h1 className="text-2xl font-bold">Historia płatności</h1>
           <p className="text-muted-foreground">
-            Przegladaj platnosci za subskrypcje i pobieraj potwierdzenia
+            Przeglądaj płatności za subskrypcję i pobieraj potwierdzenia
           </p>
         </div>
         <Button
@@ -227,7 +227,7 @@ export default function SubscriptionPaymentHistoryPage() {
           ) : (
             <RefreshCw className="h-4 w-4 mr-2" />
           )}
-          Odswiez
+          Odśwież
         </Button>
       </div>
 
@@ -241,7 +241,7 @@ export default function SubscriptionPaymentHistoryPage() {
                   <DollarSign className="h-5 w-5 text-green-600" />
                 </div>
                 <div>
-                  <p className="text-sm text-muted-foreground">Zaplacono</p>
+                  <p className="text-sm text-muted-foreground">Zapłacono</p>
                   <p className="text-lg font-bold">
                     {parseFloat(summary.totalSucceeded).toFixed(2)} PLN
                   </p>
@@ -256,7 +256,7 @@ export default function SubscriptionPaymentHistoryPage() {
                   <TrendingUp className="h-5 w-5 text-blue-600" />
                 </div>
                 <div>
-                  <p className="text-sm text-muted-foreground">Platnosci</p>
+                  <p className="text-sm text-muted-foreground">Płatności</p>
                   <p className="text-lg font-bold">{summary.paymentCount}</p>
                 </div>
               </div>
@@ -269,7 +269,7 @@ export default function SubscriptionPaymentHistoryPage() {
                   <Clock className="h-5 w-5 text-amber-600" />
                 </div>
                 <div>
-                  <p className="text-sm text-muted-foreground">Oczekujace</p>
+                  <p className="text-sm text-muted-foreground">Oczekujące</p>
                   <p className="text-lg font-bold">{summary.pendingCount}</p>
                 </div>
               </div>
@@ -305,8 +305,8 @@ export default function SubscriptionPaymentHistoryPage() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">Wszystkie</SelectItem>
-                  <SelectItem value="succeeded">Zaplacono</SelectItem>
-                  <SelectItem value="pending">Oczekujace</SelectItem>
+                  <SelectItem value="succeeded">Zapłacono</SelectItem>
+                  <SelectItem value="pending">Oczekujące</SelectItem>
                   <SelectItem value="failed">Nieudane</SelectItem>
                 </SelectContent>
               </Select>
@@ -343,7 +343,7 @@ export default function SubscriptionPaymentHistoryPage() {
                     setPage(1);
                   }}
                 >
-                  Wyczysc filtry
+                  Wyczyść filtry
                 </Button>
               </div>
             )}
@@ -358,7 +358,7 @@ export default function SubscriptionPaymentHistoryPage() {
             <XCircle className="h-8 w-8 text-red-500 mx-auto mb-2" />
             <p className="text-red-700 font-medium">{error}</p>
             <Button variant="outline" size="sm" className="mt-3" onClick={fetchPayments}>
-              Sprobuj ponownie
+              Spróbuj ponownie
             </Button>
           </CardContent>
         </Card>
@@ -392,11 +392,11 @@ export default function SubscriptionPaymentHistoryPage() {
                 <Receipt className="h-5 w-5 text-primary" />
               </div>
               <div>
-                <CardTitle className="text-lg">Lista platnosci</CardTitle>
+                <CardTitle className="text-lg">Lista płatności</CardTitle>
                 <CardDescription>
                   {pagination
-                    ? `${pagination.total} ${pagination.total === 1 ? "platnosc" : pagination.total < 5 ? "platnosci" : "platnosci"}`
-                    : "Brak platnosci"}
+                    ? `${pagination.total} ${pagination.total === 1 ? "płatność" : "płatności"}`
+                    : "Brak płatności"}
                 </CardDescription>
               </div>
             </div>
@@ -406,12 +406,12 @@ export default function SubscriptionPaymentHistoryPage() {
               <div className="text-center py-12">
                 <FileText className="h-12 w-12 text-muted-foreground/50 mx-auto mb-4" />
                 <h3 className="font-medium text-lg mb-1">
-                  Brak platnosci
+                  Brak płatności
                 </h3>
                 <p className="text-muted-foreground text-sm">
-                  Nie znaleziono zadnych platnosci za subskrypcje
+                  Nie znaleziono żadnych płatności za subskrypcję
                   {statusFilter !== "all" || dateFrom || dateTo
-                    ? " dla wybranych filtrow"
+                    ? " dla wybranych filtrów"
                     : ""}
                   .
                 </p>
@@ -503,7 +503,7 @@ export default function SubscriptionPaymentHistoryPage() {
                       )
                     }
                   >
-                    Nastepna
+                    Następna
                   </Button>
                 </div>
               </div>
@@ -517,7 +517,7 @@ export default function SubscriptionPaymentHistoryPage() {
         <Button variant="link" asChild>
           <Link href="/dashboard/subscription">
             <ArrowLeft className="h-4 w-4 mr-2" />
-            Powrot do zarzadzania subskrypcja
+            Powrót do zarządzania subskrypcją
           </Link>
         </Button>
       </div>

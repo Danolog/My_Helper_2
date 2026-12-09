@@ -19,6 +19,8 @@ Dlaczego taka kolejność: wdrożenie ustawia pełny zestaw zmiennych z vars.* (
 3. `gcloud run services update-traffic <SERVICE> --region <REGION> --project <PROJECT_ID> --to-tags off-<rrrrmmddhhmm>=100`
 4. Weryfikacja (niżej).
 
+> **Przy otwartej sprzedaży planów (decyzja Ethana z 9 grudnia, obowiązuje do PR, w którym zakup Pro sam odmawia przy `AI_IN_PLAN` innym niż „on”):** zakup Pro nie sprawdza tej zmiennej, a osobnego wyłącznika samego Pro nie ma. Dlatego przy wyłączeniu bez pośpiechu najpierw zamykamy zakup (PR ustawiający `PLAN_PURCHASE_SWITCH` i `PAID_TERMS_PUBLISHED` na false, według `docs/operations/otwarcie-sprzedazy-pr5.md`, krok 7), dopiero potem wyłączamy AI. Przy wyłączeniu pilnym wyłączamy AI od razu, a zakup zamykamy zaraz potem. Każde wyłączenie przy otwartej sprzedaży zgłaszamy Ethanowi tego samego dnia, razem z listą salonów, które mają Pro.
+
 ## Wyłączenie bez pośpiechu — przez wdrożenie
 Najpierw sprawdź, że main = wdrożona rewizja (tag sha-<7> z ruchem ↔ `git rev-parse --short=7 origin/main`). Jeśli nie — ścieżka awaryjna, bo wyłączenie nie może być wydaniem nowego kodu.
 1. `gh variable set AI_IN_PLAN --body off --repo Danolog/My_Helper_2`
@@ -73,7 +75,7 @@ Jak działa limit (stan kodu): `requireProAI()` (`src/lib/ai/gate.ts`) woła `ch
 
 4. **Wiersze AI na publicznych kartach Pro — recenzja CRCO (Ryan).** `/pricing` (`PricingPlans.tsx`) i sekcja cennika strony głównej (`DlaSalonowPricing.tsx`) pokazują pełne listy z `featuresFor()` (`src/lib/plan-features.ts`), z wierszami AI obu planów, niezależnie od `AI_IN_PLAN`; przy zamkniętym AI każda karta z wierszem z `PLAN_AI_FEATURE_ROWS` (dziś Basic i Pro) ma zastrzeżenie o wyłączonym AI. Przywrócenie wierszy AI na stronach publicznych to obietnica marketingowa — PR, który to robi, przechodzi recenzję Ryana.
 
-5. **Zakup Pro nie zależy od `AI_IN_PLAN` — decyzja Ethana.** `POST /api/subscriptions/checkout` przyjmuje każdy plan z `PLANS_ON_SALE`; z flag sprawdza `isPlanPurchaseOpen()` (`src/lib/features.ts`), `AI_IN_PLAN` nie czyta. Po `isPlanPurchaseOpen() = true` salon może kupić Pro także przy `AI_IN_PLAN` innym niż „on”, czyli zapłacić za plan, którego dodatki (AI) są wyłączone. Przed otwarciem zakupu Ethan decyduje: powiązać zakup Pro z flagą albo świadomie zostawić (z tekstem na karcie).
+5. **Zakup Pro nie zależy od `AI_IN_PLAN` — decyzja Ethana.** `POST /api/subscriptions/checkout` przyjmuje każdy plan z `PLANS_ON_SALE`; z flag sprawdza `isPlanPurchaseOpen()` (`src/lib/features.ts`), `AI_IN_PLAN` nie czyta. Po `isPlanPurchaseOpen() = true` salon może kupić Pro także przy `AI_IN_PLAN` innym niż „on”, czyli zapłacić za plan, którego dodatki (AI) są wyłączone. Decyzja Ethana (9 grudnia): na otwarcie sprzedaży zostawiamy bez zmian w kodzie, pod warunkiem `AI_IN_PLAN = on` przed wdrożeniem PR5 (`docs/operations/otwarcie-sprzedazy-pr5.md`, krok 4). Po otwarciu osobny PR: zakup Pro odmawia przy `AI_IN_PLAN` innym niż „on”. Do tego czasu obowiązuje uwaga w części o wyłączeniu.
 
 6. **Dolny przycisk `/pricing` prowadzi do planu Basic — poprawka przed otwarciem zakupu (Ethan).** Przycisk pod sekcją „Gotowy, żeby zacząć?” w `PricingPlans.tsx` woła zakup (zalogowany) albo rejestrację (niezalogowany) zawsze dla `SOLD_PLAN_SLUG` (pierwszy element `PLANS_ON_SALE`, dziś `basic`). Przy zamkniętym zakupie zalogowany go nie widzi; po otwarciu „Wykup subskrypcję” na dole kupi Basic bez wyboru planu. Do poprawy przed `isPlanPurchaseOpen() = true`.
 

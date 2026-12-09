@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { mutationFetch } from "@/lib/api-client";
 import { isDemoSalon } from "@/lib/demo-salon";
+import { isTrialRunning } from "@/lib/subscription-predicates";
 
 /** Wiersz tabeli — pozycja `GET /api/admin/salon-plans` po JSON (data jako napis ISO). */
 export interface SalonPlanRow {
@@ -47,11 +48,12 @@ export function disabledReason(row: SalonPlanRow): string | null {
  * Okres próbny po terminie: wiersz `trialing` jest nadal bieżący (trasa zmieni
  * plan), ale odczyt dostępu daje mu tylko podgląd, więc plan Pro nie otworzy
  * funkcji Pro. Ekran mówi to wprost, zamiast pokazywać zwykły „Okres próbny”.
+ * Reguła jest ta sama co w dostępie salonu (`isTrialRunning`): brak daty,
+ * data nieprawidłowa albo „dokładnie teraz” = okres nie trwa.
  */
 export function isTrialExpired(row: SalonPlanRow, now: number = Date.now()): boolean {
-  if (row.status !== "trialing" || !row.trialEndsAt) return false;
-  const endsAt = new Date(row.trialEndsAt).getTime();
-  return !Number.isNaN(endsAt) && endsAt < now;
+  if (row.status !== "trialing") return false;
+  return !isTrialRunning(row.trialEndsAt, new Date(now));
 }
 
 function formatDate(iso: string | null): string {

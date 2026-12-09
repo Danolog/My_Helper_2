@@ -15,7 +15,17 @@
  * jednego i drugiego widzi tylko właściciel, tak jak trasa bez wpisu w mapie
  * ról. Dzięki temu pomoc nie ma własnej listy uprawnień: nowa trasa dla
  * pracownika w mapie ról od razu odsłania opisujące ją wpisy.
+ *
+ * Wpisy o zakupie planu i płatnościach opisują wersję płatną, więc strona
+ * pokazuje je dopiero po opublikowaniu regulaminu z płatną subskrypcją
+ * (`PAID_TERMS_PUBLISHED` w `@/lib/legal/documents`); do tego czasu w ich
+ * miejscu jest wpis o okresie próbnym w pilotażu. Listy z wybraną wersją dają
+ * `helpManual` i `helpFaq`; `MANUAL` i `FAQ` to te listy dla bieżącej
+ * wartości flagi. Adres e-mail w treści tylko przez `SUPPORT_CONTACT`.
  */
+
+import { PAID_TERMS_PUBLISHED } from "@/lib/legal/documents";
+import { SUPPORT_CONTACT } from "@/lib/support-contact";
 
 /** Wymiary zrzutów ekranu w `public/pomoc`. */
 export const SCREENSHOT_WIDTH = 1366;
@@ -147,7 +157,7 @@ export const START_STEPS: ReadonlyArray<StartStep> = [
     id: "sms",
     title: "Wybierz, jak wysyłasz SMS-y",
     what:
-      "Zdecyduj, czy aplikacja ma przygotowywać przypomnienia SMS dla klientów. W trybie „Z telefonu salonu” MyHelper przygotuje treść, a Ty wyślesz ją jednym dotknięciem ze swojego telefonu. Trzecia opcja, „Automatycznie przez MyHelper”, jest na razie wyszarzona z napisem „Wkrótce — pakiety SMS.”; wybrane salony mogą ją już włączyć.",
+      "Zdecyduj, czy aplikacja ma przygotowywać przypomnienia SMS dla klientów. W trybie „Z telefonu salonu” MyHelper przygotuje treść, a Ty wyślesz ją jednym dotknięciem ze swojego telefonu. Trzecia opcja, „Automatycznie przez MyHelper”, jest wyszarzona z napisem „Wkrótce — pakiety SMS.”.",
     where:
       "Więcej → „Ustawienia” → „Powiadomienia” → „SMS do klientów”: „Wyłączone” albo „Z telefonu salonu”, potem „Zapisz ustawienia”.",
     link: { label: "Otwórz ustawienia powiadomień", href: "/dashboard/settings/notifications" },
@@ -391,7 +401,8 @@ export const FEATURES: ReadonlyArray<HelpFeature> = [
 export const MANUAL_INTRO =
   "Krótkie instrukcje do ekranów, z których korzystasz najczęściej. Przy bardziej złożonych czynnościach znajdziesz zrzut ekranu z salonu demonstracyjnego.";
 
-export const MANUAL: ReadonlyArray<ManualSection> = [
+/** Instrukcja ekranów dostępnych niezależnie od publikacji wersji płatnej. */
+const MANUAL_ALWAYS: ReadonlyArray<ManualSection> = [
   {
     id: "ekran-dzis",
     title: "Ekran „Dziś”",
@@ -540,7 +551,7 @@ export const MANUAL: ReadonlyArray<ManualSection> = [
       "Codziennie na ekranie „Dziś” sprawdź kartę „SMS do wysłania”: przy wizycie kliknij „Otwórz SMS” (albo „Kopiuj treść”), wyślij wiadomość i oznacz „Wysłane”.",
     ],
     tips: [
-      "Trzecia opcja, „Automatycznie przez MyHelper”, jest dostępna dla wybranych salonów.",
+      "Opcja „Automatycznie przez MyHelper” jest na razie niedostępna. Ceny planów nie obejmują SMS-ów — SMS wysłany z telefonu salonu rozlicza Twój operator.",
       "Po 21:00 aplikacja podpowie, że SMS-y najlepiej wysłać po 8:00.",
     ],
     screenshots: [
@@ -811,11 +822,56 @@ export const MANUAL: ReadonlyArray<ManualSection> = [
   },
 ];
 
-export const FAQ: ReadonlyArray<FaqItem> = [
+
+/** Instrukcja zakupu planu: tylko po opublikowaniu regulaminu z płatną subskrypcją. */
+const MANUAL_PAID: ReadonlyArray<ManualSection> = [
+  {
+    id: "zakup-planu",
+    title: "Zakup planu",
+    intro:
+      "Plan kupujesz w panelu, w okresie próbnym albo po nim — także wtedy, gdy panel jest już w trybie tylko do odczytu. Płacisz kartą, z góry za każdy miesiąc liczony od dnia zakupu.",
+    steps: [
+      "Najpierw uzupełnij dane do faktury: Więcej → „Ustawienia” → „Dane salonu”: „Pełna nazwa firmy (jak w CEIDG albo KRS)”, „NIP” i „Adres”, potem „Zapisz dane salonu”. Bez nich zakup się nie rozpocznie, a panel napisze, czego brakuje.",
+      "Przejdź do Więcej → „Subskrypcja” i wybierz plan: Basic albo Pro. Pod wyborem widzisz cenę brutto wybranego planu, a obok cenę netto i VAT.",
+      "Zaznacz pole „Akceptuję regulamin…” i kliknij „Wykup subskrypcję”.",
+      "Otworzy się strona płatności Stripe. Wpisz dane karty i zapłać — po płatności wrócisz do panelu.",
+    ],
+    tips: [
+      "Zaznaczając pole zgody, akceptujesz cenę planu, automatyczne odnowienie co miesiąc i skutki braku płatności. Bez zaznaczenia przycisk zakupu jest nieaktywny, a po zmianie planu zaznaczasz zgodę od nowa.",
+      "Kupując plan w trakcie okresu próbnego, płacisz od razu, a niewykorzystane dni okresu próbnego przepadają.",
+      "Jeśli pod zgodą na regulamin pojawi się pole „Akceptuję umowę powierzenia…”, zaznacz je przed zakupem.",
+      "Nigdy nie prosimy o dane karty. Wpisujesz je tylko na stronie płatności Stripe.",
+      "Po anulowaniu subskrypcji plan kupisz ponownie w tym samym miejscu. Jeśli zamiast zakupu widzisz „Nowy zakup będzie możliwy po …”, plan kupisz po tej dacie.",
+    ],
+    link: { label: "Otwórz subskrypcję", href: "/dashboard/subscription" },
+  },
+];
+
+/**
+ * Instrukcja obsługi w wersji przed publikacją wersji płatnej albo po niej.
+ * Domyślnie według `PAID_TERMS_PUBLISHED`; parametr służy testom obu wersji.
+ */
+export function helpManual(
+  paidTermsPublished: boolean = PAID_TERMS_PUBLISHED
+): ReadonlyArray<ManualSection> {
+  return paidTermsPublished ? [...MANUAL_ALWAYS, ...MANUAL_PAID] : MANUAL_ALWAYS;
+}
+
+/** Instrukcja obsługi dla bieżącej wartości `PAID_TERMS_PUBLISHED`. */
+export const MANUAL: ReadonlyArray<ManualSection> = helpManual();
+
+/** Pytania aktualne niezależnie od publikacji wersji płatnej. */
+const FAQ_ALWAYS: ReadonlyArray<FaqItem> = [
   {
     question: "Dlaczego klienci nie widzą wolnych terminów w rezerwacji online?",
     answer:
       "Najczęściej brakuje jednego z trzech ustawień: grafiku pracownika („Harmonogram”), przypisania osoby do usługi („Przypisani pracownicy” w szczegółach usługi) albo danych salonu (adres i telefon). Sprawdź też, czy ten czas nie jest zablokowany w kalendarzu.",
+  },
+  {
+    question: "Klient mówi, że nie może zarezerwować wizyty online, choć są wolne terminy. Dlaczego?",
+    answer:
+      "Sprawdź jego kartę w „Klienci”. Jeśli widzisz baner blokady, rezerwacja online jest dla niego wyłączona — ręcznie albo automatycznie, po liczbie nieobecności ustawionej w „Dane salonu” → „Automatyczna blokada rezerwacji online”. Taki klient widzi prośbę o telefon do salonu. Blokadę zdejmuje właściciel salonu w karcie klienta przyciskiem „Odblokuj”.",
+    link: { label: "Otwórz klientów", href: "/dashboard/clients" },
   },
   {
     question: "Czy klient musi zakładać konto, żeby zarezerwować wizytę?",
@@ -834,14 +890,15 @@ export const FAQ: ReadonlyArray<FaqItem> = [
     screen: "/dashboard/calendar",
   },
   {
-    question: "Dlaczego SMS-y wysyłane automatycznie przez MyHelper są bez polskich liter?",
+    question: "Czy mogę pobierać zadatki za wizyty?",
     answer:
-      "Jedna polska litera skraca SMS ze 160 do 70 znaków, więc ta sama wiadomość byłaby 2–3 razy droższa. SMS-y wysyłane z telefonu salonu mają polskie litery, bo rozlicza je Twój operator.",
+      "Na razie nie. Zadatki są obecnie niedostępne: rezerwacja przez MyHelper nie wymaga wpłaty i nie pokazuje klientowi danych do przelewu. Zadatki włączymy dopiero zmianą regulaminu, o której dowiesz się e-mailem.",
   },
   {
     question: "Czy SMS-y mogą wychodzić automatycznie, bez mojego klikania?",
     answer:
-      "Opcja „Automatycznie przez MyHelper” jest dostępna dla wybranych salonów. Pozostałe salony mogą wysyłać przygotowane przypomnienia z telefonu salonu.",
+      "Na razie nie. Automatyczną wysyłkę uruchomimy dopiero zmianą regulaminu, która poda jej koszt — dowiesz się o niej e-mailem z wyprzedzeniem. Dziś przypomnienia wysyłasz z telefonu salonu: aplikacja przygotowuje treść na ekranie „Dziś”, a SMS rozlicza Twój operator.",
+    link: { label: "Otwórz ustawienia powiadomień", href: "/dashboard/settings/notifications" },
   },
   {
     question: "Nie widzę w menu magazynu, promocji ani listy oczekujących. Co zrobić?",
@@ -864,9 +921,91 @@ export const FAQ: ReadonlyArray<FaqItem> = [
       "Otwórz „Ustawienia” → „Bony podarunkowe” i sprawdź kartę „Co jest potrzebne do sprzedaży online”. Brakujący warunek jest oznaczony, a link obok prowadzi tam, gdzie go uzupełnisz: numer BLIK, adres klauzuli RODO salonu, dane sprzedawcy albo bon „W ofercie”. Pojedynczy bon jest w sprzedaży tylko wtedy, gdy ma włączony przełącznik „W ofercie”. Gdy karta pokazuje „Sprzedaż bonów online nie jest jeszcze dostępna w MyHelper.”, MyHelper jeszcze jej nie uruchomił — bony sprzedasz na miejscu w salonie.",
   },
   {
+    question: "Czy mogę prowadzić salon z telefonu?",
+    answer:
+      "Tak. Panel działa w przeglądarce telefonu, a możesz też dodać go do ekranu telefonu jak aplikację, bez sklepu z aplikacjami. Android (Chrome): dymek „Zainstaluj MyHelper” albo w menu przeglądarki „Zainstaluj aplikację”. iPhone (Safari): „Udostępnij”, potem „Do ekranu początkowego”.",
+    screen: "/dashboard",
+  },
+  {
+    question: "Gdzie dodać zdjęcia moich prac?",
+    answer:
+      "W Więcej → „Galeria” przyciskiem „Dodaj zdjęcie”. Zdjęcie połączysz z usługą i pracownikiem, a klienci zobaczą je na stronie Twojego salonu. Zdjęcie, na którym widać klienta, publikuj tylko za jego zgodą.",
+    link: { label: "Otwórz galerię", href: "/dashboard/gallery" },
+  },
+  {
     question: "Co widzi pracownik, który loguje się do panelu?",
     answer:
       "Pracownik: „Dziś”, kalendarz i galeria. Recepcja: „Dziś”, kalendarz, klienci, ręczna rezerwacja i realizacja bonu. Każdy widzi też „Pomoc” z instrukcjami do swoich ekranów. Ustawienia salonu i wyniki są tylko dla właściciela.",
     screen: "/dashboard",
   },
 ];
+
+/**
+ * Okres próbny w pilotażu: dopóki nie ma wersji płatnej, nie pobieramy opłat,
+ * a dalszy dostęp ustala się przez kontakt. Po publikacji zastępuje go wpis
+ * z `FAQ_PAID`.
+ */
+const FAQ_PILOT: ReadonlyArray<FaqItem> = [
+  {
+    question: "Ile trwa okres próbny i co będzie po nim?",
+    answer: `Okres próbny trwa 14 dni i jest bezpłatny. Po jego końcu panel przechodzi w tryb tylko do odczytu: dane salonu zostają i możesz je przeglądać, ale dodawanie i zmiany są wstrzymane. W czasie pilotażu nie pobieramy opłat. Jeśli chcesz dalej korzystać z MyHelper, napisz na ${SUPPORT_CONTACT}.`,
+  },
+];
+
+/** Pytania o cenę, zakup, fakturę i płatności: tylko po opublikowaniu regulaminu z płatną subskrypcją. */
+const FAQ_PAID: ReadonlyArray<FaqItem> = [
+  {
+    question: "Ile kosztuje MyHelper?",
+    answer:
+      "Plan Basic kosztuje 49 zł netto miesięcznie, a plan Pro 79 zł netto miesięcznie. Kwotę brutto z VAT zobaczysz w Więcej → „Subskrypcja” i w cenniku. Pro ma wszystko z planu Basic oraz asystenta AI, analizę trendów, rekomendacje i podsumowanie wizyty. Ceny planów nie obejmują SMS-ów.",
+    link: { label: "Otwórz subskrypcję", href: "/dashboard/subscription" },
+  },
+  {
+    question: "Ile trwa okres próbny i co będzie po nim?",
+    answer:
+      "Okres próbny trwa 14 dni i jest bezpłatny — nic nie płacisz, dopóki sam nie kupisz planu. Jeśli go nie kupisz, po 14 dniach panel przejdzie w tryb tylko do odczytu: dane salonu zostają i możesz je przeglądać, ale dodawanie i zmiany są wstrzymane, a klienci nie zarezerwują wizyty online. Plan kupisz także wtedy, w Więcej → „Subskrypcja”.",
+    link: { label: "Otwórz subskrypcję", href: "/dashboard/subscription" },
+  },
+  {
+    question: "Jak zrezygnować z subskrypcji?",
+    answer: `W Więcej → „Subskrypcja” kliknij „Anuluj subskrypcję”, a w oknie „Tak, anuluj subskrypcję”. Subskrypcja skończy się z końcem opłaconego miesiąca i kolejnych opłat nie pobierzemy. Do tego dnia masz pełny dostęp, potem panel przejdzie w tryb tylko do odczytu, a dane salonu zostaną. Rezygnacja nie zamyka konta salonu — jeśli chcesz rozwiązać umowę, napisz na ${SUPPORT_CONTACT}.`,
+    link: { label: "Otwórz subskrypcję", href: "/dashboard/subscription" },
+  },
+  {
+    question: "Gdzie znajdę fakturę za plan?",
+    answer:
+      "Za każdą opłatę wystawiamy fakturę VAT na dane z „Dane salonu” i wysyłamy ją e-mailem na adres konta właściciela. W Więcej → „Subskrypcja” → „Zobacz historię” widzisz płatności i pobierzesz potwierdzenie, ale potwierdzenie płatności nie jest fakturą.",
+    link: { label: "Otwórz subskrypcję", href: "/dashboard/subscription" },
+  },
+  {
+    question: "Płatność za plan się nie udała. Co teraz?",
+    answer: `Przy planie zobaczysz status „Zaległa płatność”, a na adres konta właściciela przyjdzie e-mail z przyciskiem „Opłać fakturę”: zaległą fakturę opłacisz w nim inną kartą na stronie płatności Stripe. Masz 7 dni na zapłatę i przez ten czas działa pełny dostęp. Potem panel przejdzie w tryb tylko do odczytu, a dane salonu zostaną. Pełny dostęp wraca po opłaceniu planu. Karty do kolejnych płatności nie zmienisz w panelu — napisz na ${SUPPORT_CONTACT}, a pomożemy.`,
+    link: { label: "Otwórz subskrypcję", href: "/dashboard/subscription" },
+  },
+  {
+    question: "Jak zmienić plan z Basic na Pro albo z Pro na Basic?",
+    answer: `Przed zakupem wybierasz plan sam: w Więcej → „Subskrypcja” zaznacz Basic albo Pro i dopiero potem kliknij „Wykup subskrypcję”. Po zakupie napisz na ${SUPPORT_CONTACT}. Przed zmianą wyślemy Ci e-mail z nową ceną i datą — plan zmienimy dopiero po Twojej zgodzie, od kolejnego okresu rozliczeniowego, bez dopłat i bez zwrotu za bieżący miesiąc.`,
+    link: { label: "Otwórz subskrypcję", href: "/dashboard/subscription" },
+  },
+];
+
+/**
+ * Najczęstsze pytania w wersji przed publikacją wersji płatnej albo po niej.
+ * Domyślnie według `PAID_TERMS_PUBLISHED`; parametr służy testom obu wersji.
+ */
+export function helpFaq(paidTermsPublished: boolean = PAID_TERMS_PUBLISHED): ReadonlyArray<FaqItem> {
+  return [...FAQ_ALWAYS, ...(paidTermsPublished ? FAQ_PAID : FAQ_PILOT)];
+}
+
+/** Najczęstsze pytania dla bieżącej wartości `PAID_TERMS_PUBLISHED`. */
+export const FAQ: ReadonlyArray<FaqItem> = helpFaq();
+
+/**
+ * Znacznik wersji treści zapisywany w polu „Keywords” metadanych PDF instrukcji
+ * (`scripts/pomoc-pdf.ts`). PDF jest plikiem statycznym, więc test porównuje
+ * ten znacznik z bieżącym `PAID_TERMS_PUBLISHED`: zmiana flagi bez
+ * `pnpm pomoc:pdf` nie przejdzie testów.
+ */
+export function helpPdfVersionKeyword(paidTermsPublished: boolean = PAID_TERMS_PUBLISHED): string {
+  return `myhelper-paid-terms-${paidTermsPublished ? "true" : "false"}`;
+}

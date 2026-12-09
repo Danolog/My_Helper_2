@@ -6,7 +6,8 @@
  * `/dashboard/pomoc`. Linki do panelu nie trafiają do PDF jako klikalne
  * odnośniki: każdy wpis ma już pole „Gdzie” z opisem ścieżki w menu.
  *
- * Użycie: pnpm pomoc:pdf (po zmianie content.ts albo zrzutów w public/pomoc).
+ * Użycie: pnpm pomoc:pdf (po zmianie content.ts, zrzutów w public/pomoc albo
+ * flagi PAID_TERMS_PUBLISHED — w metadanych PDF zapisuje się znacznik wersji treści).
  * Wymaga przeglądarki Chromium dla Playwright: pnpm exec playwright install chromium.
  */
 import fs from "node:fs";
@@ -24,6 +25,7 @@ import {
   MODULE_BADGE,
   START_INTRO,
   START_STEPS,
+  helpPdfVersionKeyword,
   type HelpScreenshot,
 } from "../src/app/dashboard/pomoc/content";
 
@@ -262,6 +264,43 @@ const FOOTER_TEMPLATE = `<div style="width: 100%; font-size: 8pt; color: #6b7280
   ${escapeHtml(FOOTER_LABEL)} · strona <span class="pageNumber"></span> z <span class="totalPages"></span>
 </div>`;
 
+/** Długość wpisu tabeli xref w PDF: zawsze 20 bajtów („nnnnnnnnnn ggggg n“ + spacja + LF). */
+const XREF_OFFSET_DIGITS = 10;
+
+/**
+ * Dopisuje do PDF pole „Keywords” z wersją treści przez przyrostową aktualizację
+ * (PDF 1.7, 7.5.6): nowy słownik Info, sekcja xref z jednym wpisem i trailer
+ * z /Prev. Chromium nie pozwala ustawić Keywords przy page.pdf(), a dopisanie
+ * na końcu pliku nie przesuwa istniejących obiektów, więc nie trzeba
+ * przeliczać starej tabeli xref ani dodawać biblioteki do edycji PDF.
+ */
+function addVersionKeyword(pdfPath: string, keyword: string): void {
+  const original = fs.readFileSync(pdfPath);
+  const text = original.toString("latin1");
+  const trailer = /trailer\s*<<([\s\S]*?)>>\s*startxref\s*(\d+)\s*%%EOF\s*$/.exec(text);
+  const trailerDict = trailer?.[1] ?? "";
+  const size = /\/Size (\d+)/.exec(trailerDict);
+  const root = /\/Root (\d+ \d+ R)/.exec(trailerDict);
+  const infoRef = /\/Info (\d+) (\d+) R/.exec(trailerDict);
+  if (!trailer || !size || !root || !infoRef) {
+    throw new Error("Nieoczekiwany trailer PDF z Chromium (oczekiwana tabela xref z /Size, /Root, /Info)");
+  }
+  const infoBody = new RegExp(`(?:^|\\n)${infoRef[1]} ${infoRef[2]} obj\\s*<<([\\s\\S]*?)>>\\s*endobj`).exec(text);
+  if (!infoBody) throw new Error("Brak słownika Info w PDF z Chromium");
+
+  const objectNumber = Number(size[1]);
+  const separator = text.endsWith("\n") ? "" : "\n";
+  const infoObject = `${separator}${objectNumber} 0 obj\n<<${infoBody[1]}\n/Keywords (${keyword})>>\nendobj\n`;
+  const objectOffset = original.length + Buffer.byteLength(separator, "latin1");
+  const xrefOffset = original.length + Buffer.byteLength(infoObject, "latin1");
+  const update =
+    infoObject +
+    `xref\n${objectNumber} 1\n${String(objectOffset).padStart(XREF_OFFSET_DIGITS, "0")} 00000 n \n` +
+    `trailer\n<</Size ${objectNumber + 1}\n/Root ${root[1]}\n/Info ${objectNumber} 0 R\n/Prev ${trailer[2]}>>\n` +
+    `startxref\n${xrefOffset}\n%%EOF\n`;
+  fs.writeFileSync(pdfPath, Buffer.concat([original, Buffer.from(update, "latin1")]));
+}
+
 async function generate(): Promise<void> {
   const browser = await chromium.launch({ headless: true });
   try {
@@ -279,6 +318,7 @@ async function generate(): Promise<void> {
   } finally {
     await browser.close();
   }
+  addVersionKeyword(OUTPUT_PATH, helpPdfVersionKeyword());
   const sizeKb = Math.round(fs.statSync(OUTPUT_PATH).size / 1024);
   console.log(`Zapisano ${path.relative(process.cwd(), OUTPUT_PATH)} (${sizeKb} KB)`);
 }

@@ -27,6 +27,7 @@ import {
   MANUAL,
   MODULE_BADGE,
   START_STEPS,
+  helpPdfVersionKeyword,
 } from "@/app/dashboard/pomoc/content";
 import HelpPage, { HELP_PDF_HREF, HELP_PDF_LABEL, metadata } from "@/app/dashboard/pomoc/page";
 import { RoleProvider } from "@/components/dashboard/role-provider";
@@ -192,6 +193,20 @@ describe("instrukcja w PDF", () => {
     }
     expect(header.toString("latin1")).toBe("%PDF");
   });
+
+  // PDF jest statyczny, a treść pomocy zależy od PAID_TERMS_PUBLISHED: po zmianie
+  // flagi bez `pnpm pomoc:pdf` salon pobrałby instrukcję sprzeczną z regulaminem.
+  it("ma treść dla bieżącej flagi PAID_TERMS_PUBLISHED (pole Keywords z pnpm pomoc:pdf)", () => {
+    const pdf = fs.readFileSync(pdfPath).toString("latin1");
+    // Ostatnia przyrostowa aktualizacja PDF wygrywa, więc liczy się ostatni wpis.
+    const keywords = [...pdf.matchAll(/\/Keywords \(([^)]*)\)/g)].map((match) => match[1]);
+
+    expect(keywords.at(-1)).toBe(helpPdfVersionKeyword());
+  });
+
+  it("znacznik wersji rozróżnia obie wartości flagi", () => {
+    expect(helpPdfVersionKeyword(false)).not.toBe(helpPdfVersionKeyword(true));
+  });
 });
 
 describe("linki z content.ts", () => {
@@ -331,6 +346,16 @@ describe("strona pomocy: pracownik i recepcja", () => {
     for (const id of ["moduly", "raporty", "bony-sprzedaz", "bony-sprzedaz-salon", "grafik-pracownika", "usluga-szczegoly"]) {
       expect(document.getElementById(`instrukcja-${id}`), id).toBeNull();
     }
+  });
+
+  it("recepcja widzi pytanie o zablokowanego klienta, a odblokowanie przypisane właścicielowi", async () => {
+    await renderHelpAs("receptionist");
+
+    const question = "Klient mówi, że nie może zarezerwować wizyty online, choć są wolne terminy. Dlaczego?";
+    expect(screen.getByText(question)).toBeInTheDocument();
+    // „Odblokuj” widzi tylko właściciel (CLIENT_BLOCK_ROLES), więc pomoc nie mówi recepcji „zdejmiesz”.
+    expect(document.body).toHaveTextContent(/Blokadę zdejmuje właściciel salonu w karcie klienta/);
+    expect(document.body).not.toHaveTextContent(/zdejmiesz/i);
   });
 
   it("wpisy bez ekranu są tylko dla właściciela", () => {

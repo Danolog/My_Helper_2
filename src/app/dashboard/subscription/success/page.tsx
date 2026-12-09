@@ -53,7 +53,7 @@ function SuccessContent() {
 
         if (!res.ok || !data.success) {
           setErrorMessage(
-            data.error || "Nie udalo sie potwierdzic subskrypcji",
+            data.error || "Nie udało się potwierdzić subskrypcji",
           );
           setStatus("error");
           return;
@@ -65,7 +65,7 @@ function SuccessContent() {
         });
         setStatus("success");
       } catch {
-        setErrorMessage("Wystapil blad podczas potwierdzania subskrypcji");
+        setErrorMessage("Wystąpił błąd podczas potwierdzania subskrypcji");
         setStatus("error");
       }
     }
@@ -77,9 +77,9 @@ function SuccessContent() {
     return (
       <Card className="w-full max-w-md">
         <CardHeader className="text-center">
-          <CardTitle>Potwierdzanie platnosci...</CardTitle>
+          <CardTitle>Potwierdzanie płatności...</CardTitle>
           <CardDescription>
-            Weryfikujemy Twoja platnosc, to moze chwile potrwac.
+            Weryfikujemy Twoją płatność, to może chwilę potrwać.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col items-center py-8">
@@ -93,15 +93,15 @@ function SuccessContent() {
     return (
       <Card className="w-full max-w-md">
         <CardHeader className="text-center">
-          <CardTitle>Blad potwierdzenia</CardTitle>
+          <CardTitle>Błąd potwierdzenia</CardTitle>
           <CardDescription>{errorMessage}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col items-center space-y-4">
           <XCircle className="h-12 w-12 text-destructive" />
           <p className="text-sm text-muted-foreground text-center">
-            Jesli platnosc zostala pobrana, subskrypcja zostanie aktywowana
-            automatycznie. Sprobuj odswiezyc strone lub skontaktuj sie z
-            obsluga.
+            Jeśli płatność została pobrana, subskrypcja zostanie aktywowana
+            automatycznie. Spróbuj odświeżyć stronę lub skontaktuj się z
+            obsługą.
           </p>
           <div className="flex gap-2 w-full">
             <Button
@@ -109,7 +109,7 @@ function SuccessContent() {
               className="flex-1"
               onClick={() => window.location.reload()}
             >
-              Odswiez
+              Odśwież
             </Button>
             <Button asChild className="flex-1">
               <Link href="/dashboard">Dashboard</Link>
@@ -125,26 +125,26 @@ function SuccessContent() {
       <CardHeader className="text-center">
         <CardTitle>Subskrypcja aktywowana!</CardTitle>
         <CardDescription>
-          Dziekujemy za wybor planu{" "}
+          Dziękujemy za wybór planu{" "}
           <span className="font-semibold">{result?.planName}</span>. Twoja
-          subskrypcja jest juz aktywna.
+          subskrypcja jest już aktywna.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col items-center space-y-6">
         <CheckCircle2 className="h-16 w-16 text-green-500" />
         <p className="text-sm text-muted-foreground text-center">
-          Mozesz teraz korzystac ze wszystkich funkcji swojego planu. Informacje
-          o subskrypcji znajdziesz w panelu zarzadzania.
+          Możesz teraz korzystać ze wszystkich funkcji swojego planu. Informacje
+          o subskrypcji znajdziesz w panelu zarządzania.
         </p>
         <div className="flex flex-col gap-2 w-full">
           <Button asChild className="w-full">
             <Link href="/dashboard/subscription">
-              Zarzadzaj subskrypcja
+              Zarządzaj subskrypcją
               <ArrowRight className="h-4 w-4 ml-2" />
             </Link>
           </Button>
           <Button asChild variant="outline" className="w-full">
-            <Link href="/dashboard">Przejdz do dashboardu</Link>
+            <Link href="/dashboard">Przejdź do dashboardu</Link>
           </Button>
         </div>
       </CardContent>
