@@ -127,6 +127,44 @@ describe("ImportDpaAcceptance — właścicielka", () => {
     expect(acceptButton()).toBeEnabled();
   });
 
+  it("403 SALON_READ_ONLY: odświeżenie stanu bramek, bez komunikatu o błędzie", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => json({ success: false, code: "SALON_READ_ONLY", error: "x" }, 403))
+    );
+    const { onAccepted } = renderAs("owner");
+    fireEvent.click(screen.getByRole("checkbox", { name: dpaCheckboxLabel(CURRENT) }));
+    fireEvent.click(acceptButton());
+
+    await waitFor(() => expect(onAccepted).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText(DPA_VERSION_CHANGED_TEXT)).not.toBeInTheDocument();
+  });
+
+  it("409 DPA_NOT_PUBLISHED: odświeżenie stanu bramek, bez komunikatu o błędzie", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => json({ success: false, code: "DPA_NOT_PUBLISHED", error: "x" }, 409))
+    );
+    const { onAccepted } = renderAs("owner");
+    fireEvent.click(screen.getByRole("checkbox", { name: dpaCheckboxLabel(CURRENT) }));
+    fireEvent.click(acceptButton());
+
+    await waitFor(() => expect(onAccepted).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("503 (blokada): komunikat o błędzie, bez odświeżenia, można ponowić", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ success: false, code: "LOCK_BUSY", error: "x" }, 503)));
+    const { onAccepted } = renderAs("owner");
+    fireEvent.click(screen.getByRole("checkbox", { name: dpaCheckboxLabel(CURRENT) }));
+    fireEvent.click(acceptButton());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(DPA_ACCEPT_ERROR_TEXT);
+    expect(onAccepted).not.toHaveBeenCalled();
+    expect(acceptButton()).toBeEnabled();
+  });
+
   it("błąd sieci: komunikat o błędzie", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new Error("offline"))));
     renderAs("owner");

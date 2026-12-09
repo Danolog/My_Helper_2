@@ -15,11 +15,12 @@ import { SALON_A, SALON_B } from "./salon-staff-harness";
 
 const h = await vi.hoisted(async () => {
   const m = (await import("./salon-staff-harness")).createSalonStaffMocks();
-  const state = { failDb: false, published: true };
+  const state = { failDb: false, published: true, dpaMissing: false, txError: null as unknown };
   type Tx = Parameters<Parameters<typeof m.db.transaction>[0]>[0];
   const db = {
     transaction: (fn: (tx: Tx) => unknown) => {
       if (state.failDb) return Promise.reject(new Error("connection refused"));
+      if (state.txError) return Promise.reject(state.txError);
       return m.db.transaction(fn);
     },
   };
@@ -41,6 +42,9 @@ vi.mock("@/lib/legal/documents", async (importOriginal) => {
     ...real,
     get LEGAL_DOCS_PUBLISHED() {
       return h.state.published;
+    },
+    get LEGAL_DOCUMENTS() {
+      return h.state.dpaMissing ? { ...real.LEGAL_DOCUMENTS, dpa: { ...real.LEGAL_DOCUMENTS.dpa, version: null } } : real.LEGAL_DOCUMENTS;
     },
   };
 });
@@ -72,6 +76,8 @@ beforeEach(() => {
   m.reset();
   h.state.failDb = false;
   h.state.published = true;
+  h.state.dpaMissing = false;
+  h.state.txError = null;
   vi.clearAllMocks();
   m.hasTemporaryAccess.mockResolvedValue(false);
   h.requireWritableSalon.mockResolvedValue(null);
@@ -202,6 +208,39 @@ describe("POST /api/legal/dpa-acceptance — zapis", () => {
       error: "Nie udało się zapisać akceptacji umowy powierzenia",
     });
     expect(h.logger.error).toHaveBeenCalled();
+  });
+
+  it("503 + Retry-After: lock_timeout (55P03), także w cause; log bez danych osobowych", async () => {
+    m.asOwnerOf(SALON_A);
+    h.state.txError = Object.assign(new Error("Failed query"), { cause: { code: "55P03" } });
+    const res = await accept();
+    expect(res.status).toBe(503);
+    expect(res.headers.get("Retry-After")).toBe("5");
+    expect(await res.json()).toEqual({ success: false, code: "LOCK_BUSY", error: "Spróbuj ponownie za chwilę." });
+    expect(h.logger.error).not.toHaveBeenCalled();
+    const logged = JSON.stringify(h.logger.warn.mock.calls);
+    expect(logged).not.toContain("owner-a");
+    expect(logged).not.toContain("@");
+    expectNoWrites();
+  });
+
+  it("transakcja ustawia lock_timeout 5 s przed blokadą wiersza salonu", async () => {
+    m.asOwnerOf(SALON_A);
+    m.txRows.push([{ id: SALON_A }], [{ acceptedAt: ACCEPTED_AT }]);
+    expect((await accept()).status).toBe(200);
+    const texts = m.txExecute.mock.calls.map(([q]) =>
+      ((q as { queryChunks?: { value?: string[] }[] }).queryChunks ?? []).flatMap((c) => c.value ?? []).join("")
+    );
+    expect(texts).toContain("set local lock_timeout = '5s'");
+  });
+
+  it("500: dokumenty opublikowane, a umowa bez wersji (błąd konfiguracji)", async () => {
+    h.state.dpaMissing = true;
+    m.asOwnerOf(SALON_A);
+    const res = await post({ version: CURRENT });
+    expect(res.status).toBe(500);
+    expect(h.logger.error).toHaveBeenCalled();
+    expectNoWrites();
   });
 
   it("log bez danych osobowych: bez id konta i bez e-maila", async () => {
