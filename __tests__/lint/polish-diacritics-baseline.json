@@ -156,35 +156,6 @@
     "zaplacone": 1,
     "zaplacono": 1
   },
-  "src/app/dashboard/subscription/payments/page.tsx": {
-    "nastepna": 1,
-    "platnosc": 1,
-    "platnosci": 11,
-    "przegladaj": 1,
-    "sie": 2,
-    "sprobuj": 2,
-    "udalo": 2,
-    "zaladowac": 1,
-    "zaplacono": 3,
-    "zarzadzania": 1
-  },
-  "src/app/dashboard/subscription/success/page.tsx": {
-    "blad": 2,
-    "jesli": 1,
-    "juz": 1,
-    "moze": 1,
-    "obsluga": 1,
-    "platnosc": 2,
-    "platnosci": 1,
-    "potwierdzic": 1,
-    "sie": 2,
-    "sprobuj": 1,
-    "udalo": 1,
-    "wystapil": 1,
-    "zarzadzaj": 1,
-    "zarzadzania": 1,
-    "zostala": 1
-  },
   "src/app/global-error.tsx": {
     "blad": 2,
     "niedogodnosc": 1,
