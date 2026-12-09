@@ -2113,7 +2113,7 @@ describe("POST /api/subscriptions/checkout", () => {
         expect(body.dpaVersion).toBe(DPA_VERSION);
         expect(body.dpaHref).toBe(LEGAL_DOCUMENTS.dpa.href);
         expect(body.error).toBe(DPA_VERSION_MISMATCH_MESSAGE);
-        expect(body.error).toBe("Umowa powierzenia zmieniła się od otwarcia strony. Odśwież stronę i zaakceptuj bieżącą wersję.");
+        expect(body.error).toBe("Umowa powierzenia zmieniła się od otwarcia strony. Odśwież stronę i zaakceptuj bieżącą wersję. Nic nie zostało pobrane.");
         expect(consent.events).toEqual(["dpa-read"]);
         expectNoConsentNoStripe();
       },

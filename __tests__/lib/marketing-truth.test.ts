@@ -630,6 +630,7 @@ describe("cena planu: cennik netto z gwiazdką i przypisem VAT, zakup brutto", (
   it("strażnik kwot łapie „49 zł/miesiąc” i przepuszcza „49 zł netto”", () => {
     const pattern = /\b(?:49|79) zł(?! netto)/;
     expect(pattern.test(stripComments('<p>49 zł/miesiąc</p>'))).toBe(true);
+    expect(pattern.test(stripComments('<p>79 zł</p>'))).toBe(true);
     expect(pattern.test(stripComments('<p>79 zł*</p>'))).toBe(true);
     expect(pattern.test(stripComments('<p>49 zł netto + 23% VAT</p>'))).toBe(false);
     expect(pattern.test(stripComments('<p>149 zł</p>'))).toBe(false);

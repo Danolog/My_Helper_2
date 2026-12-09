@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useId } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -78,6 +78,7 @@ interface PricingPlansProps {
  * (src/lib/plan-features.ts), cokolwiek zwróci API.
  */
 export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
+  const footnoteId = useId();
   const [plans, setPlans] = useState<Plan[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -214,7 +215,7 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
                 </CardHeader>
                 <CardContent className="flex-1 flex flex-col">
                   <div className="mb-6">
-                    <PlanNetPriceHeadline price={plan.priceMonthly} className="text-3xl font-bold" />
+                    <PlanNetPriceHeadline price={plan.priceMonthly} className="text-3xl font-bold" footnoteId={footnoteId} />
                   </div>
 
                   <div className="space-y-3 flex-1">
@@ -256,7 +257,7 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
 
         {/* Jeden przypis pod kartami: ceny z gwiazdką są netto, doliczamy VAT. */}
         <div className="max-w-3xl mx-auto mt-6 mb-16 space-y-2 text-center">
-          <PlanNetPriceFootnote />
+          <PlanNetPriceFootnote id={footnoteId} />
           <p className="text-sm text-muted-foreground" data-testid="plan-billing-note">
             {purchaseOpen ? "Płatność kartą co miesiąc." : PURCHASE_CLOSED_NO_CHARGE_TEXT}
           </p>
