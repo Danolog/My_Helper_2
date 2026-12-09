@@ -17,8 +17,14 @@ import { describe, expect, it } from "vitest";
 
 const DASHBOARD_DIR = "src/app/dashboard";
 
-/** Napis zaczynający się od /pricing w cudzysłowie, apostrofie albo backticku. */
-const PRICING_PATH = /["'`]\/pricing(?:[/?#"'`]|$)/m;
+/**
+ * Ścieżka /pricing w napisie: zaraz po cudzysłowie, apostrofie, backticku,
+ * po interpolacji (`${origin}/pricing`) albo po pełnym adresie
+ * ("https://host/pricing"); plus konkatenacja "/" + "pricing". Komentarze
+ * (spacja przed ukośnikiem) i nazwy typu /pricing-old nie pasują.
+ */
+const PRICING_PATH =
+  /(?:["'`}]|https?:\/\/[^\s"'`]+)\/pricing(?![\w-])|["'`]\/\s*["'`]\s*\+\s*["'`]pricing(?![\w-])/m;
 
 function dashboardFiles(): string[] {
   return readdirSync(join(process.cwd(), DASHBOARD_DIR), { recursive: true, encoding: "utf8" })
@@ -43,6 +49,27 @@ describe("panel bez odnośników do /pricing", () => {
     expect(PRICING_PATH.test('redirect("/pricing#plany")')).toBe(true);
     expect(PRICING_PATH.test('href="/dashboard/subscription"')).toBe(false);
     expect(PRICING_PATH.test('href="/pricing-old"')).toBe(false);
+  });
+
+  it("wzorzec łapie warianty z interpolacją, pełnym adresem i konkatenacją", () => {
+    expect(PRICING_PATH.test("href={`${origin}/pricing`}")).toBe(true);
+    expect(PRICING_PATH.test("href={`${origin}/pricing?plan=basic`}")).toBe(true);
+    expect(PRICING_PATH.test("const u = `${process.env.NEXT_PUBLIC_APP_URL}/pricing#plany`;")).toBe(true);
+    expect(PRICING_PATH.test('const u = NEXT_PUBLIC_APP_URL + "/pricing";')).toBe(true);
+    expect(PRICING_PATH.test('const u = base + "/pricing/";')).toBe(true);
+    expect(PRICING_PATH.test('const u = "https://example.test/pricing";')).toBe(true);
+    expect(PRICING_PATH.test('const u = new URL("/pricing", origin);')).toBe(true);
+    expect(PRICING_PATH.test('const u = "/" + "pricing";')).toBe(true);
+  });
+
+  it("wzorzec przepuszcza komentarze, inne ścieżki i nazwy zawierające pricing", () => {
+    expect(PRICING_PATH.test(" * /pricing: cennik odsyła salon z powrotem do panelu.")).toBe(false);
+    expect(PRICING_PATH.test("// strona /pricing nie jest linkowana")).toBe(false);
+    expect(PRICING_PATH.test("href={`${origin}/dashboard/subscription`}")).toBe(false);
+    expect(PRICING_PATH.test("href={`${origin}/pricing-old`}")).toBe(false);
+    expect(PRICING_PATH.test('const u = "https://example.test/pricing-old";')).toBe(false);
+    expect(PRICING_PATH.test('import { EmployeePricingCard } from "./_components/employee-pricing-card";')).toBe(false);
+    expect(PRICING_PATH.test('data-testid="employee-pricing-section"')).toBe(false);
   });
 
   it("żaden plik w src/app/dashboard nie ma ścieżki /pricing", () => {
