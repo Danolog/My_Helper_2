@@ -952,6 +952,27 @@ describe("webhook invoice.paid — plan z ceny opłaconej pozycji faktury", () =
     expect(logger.error).not.toHaveBeenCalled();
   });
 
+  it("lista linii obcięta (has_more) z ceną innego planu → plan bez zmian, płatność zapisana, warn z samymi id", async () => {
+    f.selects.push([ROW]);
+
+    const inv = { ...invoice([periodLine({ price: { id: PRICE_BASIC } })]), lines: { data: [periodLine({ price: { id: PRICE_BASIC } })], has_more: true } };
+    expect((await deliver(inv, "invoice.paid")).status).toBe(200);
+
+    expect(subWrites()).toHaveLength(1);
+    expect(subWrites()[0]?.values).toEqual(expect.objectContaining({ status: "active", planId: PLAN_PRO.id }));
+    expect(subWrites()[0]?.values).not.toHaveProperty("scheduledPlanId");
+    expect(payments()).toEqual([
+      expect.objectContaining({ values: expect.objectContaining({ amount: "60.27", stripePaymentIntentId: "pi_plan" }) }),
+    ]);
+    expect(planSelects()).toEqual([]);
+    expect(logger.warn).toHaveBeenCalledWith("Paid invoice line list incomplete in the event — plan unchanged", {
+      eventId: "evt_1",
+      invoiceId: "in_plan",
+      subscriptionId: "sub-local",
+    });
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
   it("faktura bez zapisanego końca okresu → plan z ceny", async () => {
     f.selects.push([{ ...ROW, currentPeriodEnd: null }], [PLAN_BASIC_ROW]);
 
@@ -1037,6 +1058,23 @@ describe("webhook invoice.paid — plan z ceny opłaconej pozycji faktury", () =
     );
 
     expect(subWrites()[0]?.values).toEqual(expect.objectContaining({ planId: PLAN_PRO.id }));
+    expect(logger.error).toHaveBeenCalledWith(UNKNOWN_MSG, CONTEXT);
+  });
+
+  it("dwie linie okresu: cena planu i cena spoza STRIPE_PRICE_* → wybór niejednoznaczny, plan bez zmian, logger.error z samymi id", async () => {
+    f.selects.push([ROW]);
+
+    expect(
+      (
+        await deliver(
+          invoice([periodLine({ price: { id: PRICE_BASIC } }), periodLine({ price: { id: "price_unknown" } })]),
+          "invoice.paid"
+        )
+      ).status
+    ).toBe(200);
+
+    expect(subWrites()[0]?.values).toEqual(expect.objectContaining({ planId: PLAN_PRO.id }));
+    expect(planSelects()).toEqual([]);
     expect(logger.error).toHaveBeenCalledWith(UNKNOWN_MSG, CONTEXT);
   });
 
