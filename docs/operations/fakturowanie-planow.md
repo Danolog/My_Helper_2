@@ -75,6 +75,8 @@ Każde oświadczenie o odstąpieniu złożone w terminie, czyli w ciągu czterna
 
 Subskrypcji nie anulujemy ręcznie. Pełny zwrot płatności za plan w Stripe sam kończy subskrypcję: aplikacja dostaje od Stripe wiadomość o zwrocie, anuluje subskrypcję ze skutkiem natychmiastowym, bez dodatkowych rozliczeń, i od razu odbiera salonowi plan. Dzięki temu Stripe nie pobierze kolejnej opłaty, a salon nie korzysta z planu po odstąpieniu. W logach aplikacji pojawia się wtedy ostrzeżenie zaczynające się od `PLAN_REFUND_SUBSCRIPTION_CANCELED`, z samymi identyfikatorami.
 
+Pełny zwrot dowolnej płatności za plan, także odnowienia (np. zwrot z dobrej woli albo za podwójnie pobraną opłatę miesięczną), kończy plan od razu; zwrot bez końca planu robimy jako zwrot częściowy.
+
 Zwrot części płatności subskrypcji nie kończy. Takie zwroty robimy przy rozwiązaniu albo wypowiedzeniu umowy (części niżej), a w logach pojawia się wtedy ostrzeżenie `PLAN_PAYMENT_PARTIAL_REFUND`.
 
 Ręczne anulowanie w Stripe („Cancel subscription”, opcja natychmiast) robimy tylko wtedy, gdy automat nie zadziałał: w logach jest błąd `PLAN_REFUND_CANCEL_FAILED` powtarzający się dłużej niż godzinę albo po zwrocie subskrypcja w Stripe nadal ma stan aktywny. Pierwszy przypadek oznacza, że Stripe nie mógł przyjąć anulowania i sam ponawia próbę. Drugi zwykle oznacza, że w ustawieniach webhooka brakuje zdarzenia `charge.refunded` (docs/operations/otwarcie-sprzedazy-pr5.md, krok 1f).

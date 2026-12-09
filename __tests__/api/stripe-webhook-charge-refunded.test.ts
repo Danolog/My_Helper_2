@@ -195,6 +195,10 @@ describe("webhook charge.refunded — bez anulowania, 200", () => {
 
     expect((await deliver(charge())).status).toBe(200);
 
+    expect(listInvoicePayments).toHaveBeenCalledWith({
+      payment: { type: "payment_intent", payment_intent: "pi_1" },
+      limit: 1,
+    });
     expect(retrieveInvoice).not.toHaveBeenCalled();
     expect(cancelSubscription).not.toHaveBeenCalled();
     expect(f.committed).toEqual([]);
@@ -210,6 +214,8 @@ describe("webhook charge.refunded — bez anulowania, 200", () => {
   it("faktura bez subskrypcji (jednorazowa) → pominięta", async () => {
     retrieveInvoice.mockResolvedValue({ id: "in_1", parent: null });
     expect((await deliver(charge())).status).toBe(200);
+    expect(retrieveInvoice).toHaveBeenCalledWith("in_1");
+    expect(retrieveSubscription).not.toHaveBeenCalled();
     expect(cancelSubscription).not.toHaveBeenCalled();
   });
 
@@ -219,6 +225,7 @@ describe("webhook charge.refunded — bez anulowania, 200", () => {
 
     expect((await deliver(charge())).status).toBe(200);
 
+    expect(retrieveSubscription).toHaveBeenCalledWith("sub_1");
     expect(cancelSubscription).not.toHaveBeenCalled();
     expect(subWrites()).toEqual([]);
     expect(logger.error).not.toHaveBeenCalled();
