@@ -49,8 +49,19 @@ function row(o: {
   trialEndsAt: string | null;
   stripeSubscriptionId: string | null;
   scheduledPlanId: string | null;
+  scheduledChangeAt?: string | null;
 }): unknown[] {
-  return [o.id, o.name, o.slug, o.planSlug, o.status, o.trialEndsAt, o.stripeSubscriptionId, o.scheduledPlanId];
+  return [
+    o.id,
+    o.name,
+    o.slug,
+    o.planSlug,
+    o.status,
+    o.trialEndsAt,
+    o.stripeSubscriptionId,
+    o.scheduledPlanId,
+    o.scheduledChangeAt ?? null,
+  ];
 }
 
 beforeEach(() => {
@@ -148,6 +159,22 @@ describe("system/admin-plans.ts: listSalonPlansForAdmin()", () => {
     const [entry] = await listSalonPlansForAdmin();
     expect(entry).toEqual(expect.objectContaining({ hasStripe: false, hasScheduledChange: true }));
     expect(JSON.stringify(entry)).not.toContain("sim_123");
+  });
+
+  it("hasScheduledChange: sama data → true, sam plan → true, żadne z dwóch → false", async () => {
+    const base = { name: "N", slug: "n", planSlug: "pro", status: "active", trialEndsAt: null, stripeSubscriptionId: null };
+    sys.rows = [
+      row({ ...base, id: "a", scheduledPlanId: null, scheduledChangeAt: "2026-12-20 10:00:00" }),
+      row({ ...base, id: "b", scheduledPlanId: "plan-basic", scheduledChangeAt: null }),
+      row({ ...base, id: "c", scheduledPlanId: null, scheduledChangeAt: null }),
+    ];
+    const result = await listSalonPlansForAdmin();
+    expect(result.map((e) => [e.id, e.hasScheduledChange])).toEqual([
+      ["a", true],
+      ["b", true],
+      ["c", false],
+    ]);
+    expect(JSON.stringify(result)).not.toContain("2026-12-20");
   });
 
   it("nieznany slug planu → plan null", async () => {

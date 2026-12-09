@@ -314,7 +314,7 @@ async function planIdFromPaidInvoice(
  * from the current Stripe period, not from `invoice.period_*`) and never moves
  * back; a canceled final row is only extended to the end of the paid period.
  * Lines without a full period → stored period unchanged + warn; a truncated
- * line list (`has_more`) → warn. The payment is recorded (idempotent) with the
+ * line list (`has_more`) → warn and the plan stays unchanged. The payment is recorded (idempotent) with the
  * invoice `amount_paid` and `currency`; when they cannot be converted, the row is
  * still written as above, no payment is recorded and an error is logged.
  * On a live row paid in Stripe the plan follows the price of the paid line
@@ -381,6 +381,13 @@ async function handleInvoicePaid(event: Stripe.Event, stripe: Stripe) {
           subscriptionId: sub.id,
         });
       }
+    } else if (state && hasRealStripeSubscription(sub.stripeSubscriptionId) && linesHasMore) {
+      // The line list is truncated in the event: the price of the period line may be missing — plan unchanged.
+      logger.warn("Paid invoice line list incomplete in the event — plan unchanged", {
+        eventId: event.id,
+        invoiceId: invoice.id,
+        subscriptionId: sub.id,
+      });
     } else if (state && hasRealStripeSubscription(sub.stripeSubscriptionId)) {
       // Plan from the price Stripe has just charged (the only source of the plan of a paid subscription).
       const paidPlanId = await planIdFromPaidInvoice(tx, invoice, {
