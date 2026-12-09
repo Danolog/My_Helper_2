@@ -14,7 +14,13 @@ import { PLANS_ON_SALE } from '../../src/lib/plan-catalog';
 //
 // Stan „tylko do odczytu” podstawiony w odpowiedzi /api/subscriptions/current
 // (access.mode = read_only, okres próbny po terminie): baner panelu prowadzi do
-// /dashboard/subscription. Na /pricing zalogowany salon widzi tylko „Kup w panelu” (bez zakupu
+// /dashboard/subscription. Baner czyta tylko `access`, ale strona subskrypcji
+// rysuje blok zakupu z wiersza subskrypcji: salon seeda ma wiersz `active`, przy
+// którym bloku zakupu nie ma. Test zakupu podstawia więc spójny wiersz okresu
+// próbnego po terminie (trialing, `trialEndsAt` w przeszłości, bez Stripe) — tak
+// wygląda salon w stanie `expired` (resolveSalonAccess); blok zakupu stoi wtedy
+// w komunikacie okresu próbnego (TrialNotice, data-testid trial-notice).
+// Na /pricing zalogowany salon widzi tylko „Kup w panelu” (bez zakupu
 // i bez żądania checkout); w panelu zgoda na regulamin odblokowuje przycisk
 // zakupu, a przycisk wysyła żądanie checkout z wersją regulaminu. Trasa checkout
 // jest atrapą (route intercept): bez Stripe i bez zapisu w bazie. To, że trasa
@@ -34,8 +40,27 @@ const CHECKOUT_REDIRECT = '/dashboard/subscription?checkout=atrapa';
 
 type ReadOnlyState = 'expired' | 'canceled' | 'past_due';
 
-/** Odpowiedź bieżącej subskrypcji z dostępem tylko do odczytu w danym stanie (domyślnie okres próbny po terminie). */
-async function stubReadOnlyAccess(page: Page, state: ReadOnlyState = 'expired') {
+/**
+ * Wiersz subskrypcji okresu próbnego po terminie (stan `expired`): trialing z datą
+ * końca w przeszłości, bez subskrypcji Stripe. Daty stałe, 14 dni okresu próbnego.
+ */
+const TRIAL_ENDED_SUBSCRIPTION = {
+  status: 'trialing',
+  createdAt: '2025-12-18T00:00:00.000Z',
+  trialEndsAt: '2026-01-01T00:00:00.000Z',
+  stripeSubscriptionId: null,
+} as const;
+
+/**
+ * Odpowiedź bieżącej subskrypcji z dostępem tylko do odczytu w danym stanie
+ * (domyślnie okres próbny po terminie). `subscription` nadpisuje pola wiersza
+ * subskrypcji salonu seeda (bez niego wiersz zostaje z seeda).
+ */
+async function stubReadOnlyAccess(
+  page: Page,
+  state: ReadOnlyState = 'expired',
+  subscription?: typeof TRIAL_ENDED_SUBSCRIPTION,
+) {
   await page.route('**/api/subscriptions/current', async (route) => {
     const response = await route.fetch();
     const json = await response.json();
@@ -43,6 +68,9 @@ async function stubReadOnlyAccess(page: Page, state: ReadOnlyState = 'expired') 
       response,
       json: {
         ...json,
+        ...(subscription
+          ? { subscription: { ...json.subscription, ...subscription }, purchaseBlockedUntil: null }
+          : {}),
         access: { state, mode: 'read_only', planSlug: null, until: null },
       },
     });
@@ -75,7 +103,7 @@ test.describe('Baner trybu tylko do odczytu przy otwartym zakupie', () => {
 
 test.describe('Zakup planu z trybu tylko do odczytu', () => {
   test('baner tylko do odczytu → panel; /pricing tylko „Kup w panelu” bez checkout; zgoda i zakup w panelu (atrapa)', { tag: '@full' }, async ({ page }) => {
-    await stubReadOnlyAccess(page);
+    await stubReadOnlyAccess(page, 'expired', TRIAL_ENDED_SUBSCRIPTION);
     const checkoutBodies: unknown[] = [];
     await page.route('**/api/subscriptions/checkout', async (route) => {
       checkoutBodies.push(route.request().postDataJSON());
@@ -115,9 +143,21 @@ test.describe('Zakup planu z trybu tylko do odczytu', () => {
       await panelLinks.first().click({ timeout: 2000 });
       await expect(page).toHaveURL(/\/dashboard\/subscription$/, { timeout: 2000 });
     }).toPass({ timeout: 15000 });
-    const buyButton = page.getByTestId('trial-notice').getByRole('button', { name: /Wykup subskrypcję/ });
-    await expect(buyButton).toBeDisabled({ timeout: 15000 });
-    const consent = page.getByRole('checkbox', { name: CONSENT });
+    // Komunikat okresu próbnego po terminie: tytuł i zdanie o zakupie ze stałych, jedno miejsce zakupu w nim.
+    const trialNotice = page.getByTestId('trial-notice');
+    await expect(trialNotice).toBeVisible({ timeout: 15000 });
+    await expect(trialNotice).toHaveAttribute('data-trial-ended', 'true');
+    await expect(trialNotice).toContainText(TRIAL_ENDED_READ_ONLY_TITLE);
+    await expect(trialNotice).toContainText(`${READ_ONLY_BANNER_TEXT} ${READ_ONLY_PURCHASE_TEXT}`);
+    const purchase = trialNotice.getByTestId('panel-purchase');
+    await expect(purchase).toBeVisible();
+    await expect(page.getByTestId('panel-purchase')).toHaveCount(1);
+    await expect(page.getByTestId('trial-purchase-closed')).toHaveCount(0);
+    // Okres próbny już minął: bez zdania o przepadających dniach.
+    await expect(purchase.getByTestId('checkout-trial-forfeit')).toHaveCount(0);
+    const buyButton = purchase.getByRole('button', { name: /Wykup subskrypcję/ });
+    await expect(buyButton).toBeDisabled();
+    const consent = purchase.getByRole('checkbox', { name: CONSENT });
     // Klik ponawiany do zaznaczenia: przed hydratacją pole nie ma obsługi.
     await expect(async () => {
       if (!(await consent.isChecked())) await consent.click({ timeout: 2000 });
