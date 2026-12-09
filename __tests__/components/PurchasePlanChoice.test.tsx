@@ -324,6 +324,25 @@ describe("wybór planu — anulowana z odmową nowego zakupu do terminu (purchas
   });
 });
 
+describe("wybór planu — funkcje planu przy opcji", () => {
+  it("przy każdym planie lista jego funkcji z allPlans (salon widzi, co daje Pro)", () => {
+    renderNoSubscription();
+
+    for (const plan of [basic, pro]) {
+      const list = screen.getByTestId(`plan-choice-features-${plan.slug}`);
+      const items = within(list).getAllByRole("listitem").map((item) => item.textContent);
+      expect(items).toEqual(plan.features);
+    }
+  });
+
+  it("plan bez wiersza na liście: opcja bez listy funkcji, render bez wyjątku", () => {
+    renderNoSubscription({ basic });
+
+    expect(screen.getByTestId("plan-choice-features-basic")).toBeInTheDocument();
+    expect(screen.queryByTestId("plan-choice-features-pro")).toBeNull();
+  });
+});
+
 describe("wybór planu — brak ceny planu na liście", () => {
   it("brak wiersza Pro: opcja Pro bez kwoty, po jej wyborze zakup nieaktywny", () => {
     const onChangePlan = renderNoSubscription({ basic });
@@ -348,10 +367,10 @@ describe("wybór planu — brak ceny planu na liście", () => {
 });
 
 describe("wybór planu w karcie planu (okres próbny)", () => {
-  function renderCard(plan: PlanData) {
+  function renderCard(plan: PlanData, sub = subscription(plan)) {
     render(
       <CurrentPlanCard
-        subscription={subscription(plan)}
+        subscription={sub}
         plan={plan}
         allPlans={ALL_PLANS}
         scheduledPlan={null}
@@ -385,5 +404,29 @@ describe("wybór planu w karcie planu (okres próbny)", () => {
     expect(screen.queryByTestId("plan-change-contact")).toBeNull();
     expect(screen.queryByTestId("plan-downgrade-contact")).toBeNull();
     expect(screen.getAllByRole("button", { name: BUY_BUTTON })).toHaveLength(1);
+  });
+
+  // Okres próbny bez daty końca: TrialNotice nic nie pokazuje, blok zakupu jest w akcjach karty.
+  it.each([basic, pro])("plan $name, okres próbny bez daty końca: dokładnie jedno miejsce zakupu", (plan) => {
+    renderCard(plan, subscription(plan, { trialEndsAt: null }));
+
+    expect(screen.getAllByRole("button", { name: BUY_BUTTON })).toHaveLength(1);
+    expect(screen.getAllByRole("radiogroup", { name: "Wybierz plan" })).toHaveLength(1);
+    expect(screen.queryByTestId("plan-change-contact")).toBeNull();
+    expect(screen.queryByTestId("plan-downgrade-contact")).toBeNull();
+  });
+
+  // Okres próbny prowadzony przez Stripe: trasa zakupu odpowie 409, więc bez wyboru
+  // i zakupu; zmianę planu zgłasza się na adres.
+  it.each([
+    ["Basic", basic, "plan-change-contact"],
+    ["Pro", pro, "plan-downgrade-contact"],
+  ] as const)("okres próbny w Stripe, plan %s: bez wyboru i zakupu, jest adres", (_name, plan, contactTestId) => {
+    renderCard(plan, subscription(plan, { stripeSubscriptionId: "sub_trial_1" }));
+
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+    expect(screen.queryByRole("button", { name: BUY_BUTTON })).toBeNull();
+    expect(screen.queryByTestId("panel-purchase")).toBeNull();
+    expect(screen.getByTestId(contactTestId)).toBeInTheDocument();
   });
 });

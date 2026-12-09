@@ -56,7 +56,8 @@ interface PlanChoiceProps {
 /**
  * Wybór planu przy zakupie w panelu (regulamin: „Przy zakupie salon wybiera
  * plan Basic albo Pro”): po jednej opcji na plan z PLANS_ON_SALE, z nazwą
- * i ceną netto z gwiazdką. Grupa wskazuje przypis „netto + 23% VAT” przez
+ * i ceną netto z gwiazdką oraz listą funkcji planu (`allPlans[slug].features`,
+ * opis pola radio). Grupa wskazuje przypis „netto + 23% VAT” przez
  * aria-describedby. Kwotę brutto wybranego planu pokazuje blok zakupu.
  * Zwykłe pola radio: strzałki zmieniają wybór, etykieta obejmuje nazwę i cenę.
  */
@@ -71,6 +72,8 @@ export function PlanChoice({
 }: PlanChoiceProps) {
   const labelId = useId();
   const ownFootnoteId = useId();
+  // Podstawa id nazwy i listy funkcji każdej opcji (sufiks = slug planu).
+  const optionIdBase = useId();
   const describedBy = footnoteId ?? ownFootnoteId;
 
   return (
@@ -89,7 +92,10 @@ export function PlanChoice({
           {PLANS_ON_SALE.map((slug) => {
             const price = validPriceOrNull(allPlans[slug]?.priceMonthly);
             const planName = allPlans[slug]?.name ?? PLANS[slug].name;
+            const features = allPlans[slug]?.features ?? [];
             const checked = slug === value;
+            const nameId = `${optionIdBase}-${slug}-name`;
+            const featuresId = `${optionIdBase}-${slug}-features`;
             return (
               <label
                 key={slug}
@@ -106,23 +112,40 @@ export function PlanChoice({
                   checked={checked}
                   disabled={disabled}
                   onChange={() => onValueChange(slug)}
+                  // Nazwa opcji = plan i cena; lista funkcji jako opis, nie część nazwy.
+                  aria-labelledby={nameId}
+                  aria-describedby={features.length > 0 ? featuresId : undefined}
                   className="mt-0.5 h-4 w-4 accent-primary"
                 />
-                <span className="flex flex-col">
-                  <span className="font-semibold">{planName}</span>
-                  {price !== null ? (
-                    <PlanNetPriceHeadline
-                      price={price}
-                      footnoteId={describedBy}
-                      data-testid={`plan-choice-price-${slug}`}
-                    />
-                  ) : (
-                    <span
-                      className="text-xs text-muted-foreground"
-                      data-testid={`plan-choice-price-missing-${slug}`}
+                <span className="flex flex-col gap-1">
+                  <span id={nameId} className="flex flex-col">
+                    <span className="font-semibold">{planName}</span>
+                    {price !== null ? (
+                      <PlanNetPriceHeadline
+                        price={price}
+                        footnoteId={describedBy}
+                        data-testid={`plan-choice-price-${slug}`}
+                      />
+                    ) : (
+                      <span
+                        className="text-xs text-muted-foreground"
+                        data-testid={`plan-choice-price-missing-${slug}`}
+                      >
+                        {PLAN_CHOICE_PRICE_MISSING_TEXT}
+                      </span>
+                    )}
+                  </span>
+                  {/* Funkcje planu z listy planów (te same dane co karta planu): salon widzi, co daje każdy plan. */}
+                  {features.length > 0 && (
+                    <ul
+                      id={featuresId}
+                      className="list-disc space-y-0.5 pl-4 text-xs text-muted-foreground"
+                      data-testid={`plan-choice-features-${slug}`}
                     >
-                      {PLAN_CHOICE_PRICE_MISSING_TEXT}
-                    </span>
+                      {features.map((feature) => (
+                        <li key={feature}>{feature}</li>
+                      ))}
+                    </ul>
                   )}
                 </span>
               </label>

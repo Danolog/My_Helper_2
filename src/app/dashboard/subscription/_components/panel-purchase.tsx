@@ -14,10 +14,11 @@ import {
   checkoutTermsConsent,
 } from "@/lib/legal/checkout-consent";
 import { planOnSaleOr, type PlanOnSale } from "@/lib/plan-catalog";
+import { hasRealStripeSubscription } from "@/lib/subscription-predicates";
 import { SUPPORT_CONTACT } from "@/lib/support-contact";
 import { cn } from "@/lib/utils";
 import { PlanChoice, hasPlanChoice, validPriceOrNull } from "./plan-choice";
-import type { AllPlansMap, ChangePlanHandler } from "../_types";
+import type { AllPlansMap, ChangePlanHandler, SubscriptionData } from "../_types";
 
 /** Zdanie w miejscu przycisku zakupu, gdy zakup planu jest zamknięty (`isPlanPurchaseOpen()`). */
 export const PURCHASE_CLOSED_CONTACT_TEXT =
@@ -26,6 +27,32 @@ export const PURCHASE_CLOSED_CONTACT_TEXT =
 /** Zdanie w miejscu kwoty, gdy brak prawidłowej ceny planu: zakup jest wtedy zablokowany. */
 export const PRICE_MISSING_CONTACT_TEXT =
   `Nie udało się wczytać ceny planu, więc zakup jest chwilowo niedostępny. Napisz na ${SUPPORT_CONTACT}.`;
+
+/**
+ * Miejsce zakupu planu w okresie próbnym. W każdym stanie karta planu ma
+ * dokładnie jedno miejsce zakupu albo adres do zmiany planu, nigdy zero:
+ * - `"trial-notice"`: blok zakupu w komunikacie okresu próbnego (TrialNotice
+ *   renderuje się tylko z `trialEndsAt`);
+ * - `"plan-actions"`: okres próbny bez daty końca (np. wiersz wstawiony ręcznie),
+ *   TrialNotice nic nie pokazuje, więc blok zakupu stoi w PlanActions;
+ * - `"contact"`: zakup zamknięty flagą albo okres próbny prowadzony przez Stripe
+ *   (trasa zakupu odpowie mu 409) — adres do zgłoszenia zmiany planu;
+ * `trialPurchaseSpot` zwraca `null`, gdy to nie okres próbny.
+ */
+export type TrialPurchaseSpot = "trial-notice" | "plan-actions" | "contact";
+
+/** Okres próbny prowadzony przez Stripe: wiersz z prawdziwą subskrypcją Stripe, nowego zakupu trasa odmówi. */
+export function isStripeTrial(subscription: Pick<SubscriptionData, "status" | "stripeSubscriptionId">): boolean {
+  return subscription.status === "trialing" && hasRealStripeSubscription(subscription.stripeSubscriptionId);
+}
+
+export function trialPurchaseSpot(
+  subscription: Pick<SubscriptionData, "status" | "trialEndsAt" | "stripeSubscriptionId">,
+): TrialPurchaseSpot | null {
+  if (subscription.status !== "trialing") return null;
+  if (!isPlanPurchaseOpen() || isStripeTrial(subscription)) return "contact";
+  return subscription.trialEndsAt ? "trial-notice" : "plan-actions";
+}
 
 /** Pole zgody na regulamin przy zakupie (wersja z rejestru dokumentów). */
 const TERMS_CONSENT = checkoutTermsConsent();

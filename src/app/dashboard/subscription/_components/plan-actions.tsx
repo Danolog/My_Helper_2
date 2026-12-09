@@ -13,7 +13,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { isPlanPurchaseOpen } from "@/lib/features";
+import { trialForfeitApplies } from "@/lib/legal/checkout-consent";
 import { isPlanOnSale } from "@/lib/plan-catalog";
 import { PLAN_CHANGE_CONTACT_TEXT, PLAN_DOWNGRADE_CONTACT_TEXT } from "@/lib/support-contact";
 import {
@@ -21,7 +21,7 @@ import {
   cancelDialogRepurchaseText,
   purchaseBlockedText,
 } from "../_types";
-import { PanelPurchase } from "./panel-purchase";
+import { PanelPurchase, trialPurchaseSpot } from "./panel-purchase";
 import type {
   SubscriptionData,
   PlanData,
@@ -60,14 +60,16 @@ export function PlanActions({
   const isActiveOrTrialing =
     subscription.status === "active" || subscription.status === "trialing";
   // W okresie próbnym przy otwartym zakupie salon wybiera Basic albo Pro w bloku
-  // zakupu komunikatu okresu próbnego (TrialNotice), więc tu nie ma ani drugiego
-  // przycisku zakupu, ani adresu do zgłoszenia zmiany planu.
-  const trialPurchaseInPanel =
-    subscription.status === "trialing" && isPlanPurchaseOpen();
+  // zakupu: w komunikacie okresu próbnego (TrialNotice), a bez daty końca — gdy
+  // TrialNotice nic nie pokazuje — tutaj. Wtedy nie ma adresu do zgłoszenia
+  // zmiany planu (jedno miejsce zakupu).
+  const trialSpot = trialPurchaseSpot(subscription);
+  const trialPurchaseInPanel = trialSpot === "trial-notice" || trialSpot === "plan-actions";
   // Zmianę planu opłaconej subskrypcji trasa zakupu odrzuca (409
   // PLAN_CHANGE_UNSUPPORTED), a trasa obniżenia odpowiada 409 każdej aktywnej
   // subskrypcji: zmianę robi obsługa, więc zamiast przycisku jest adres. Tak
-  // samo w okresie próbnym przy zamkniętym zakupie (nie ma czym kupić).
+  // samo w okresie próbnym przy zamkniętym zakupie (nie ma czym kupić) i w
+  // okresie próbnym prowadzonym przez Stripe (trasa zakupu odpowie 409).
   const offerProByContact =
     isActiveOrTrialing && !trialPurchaseInPanel && plan.slug === "basic" && isPlanOnSale("pro");
   const downgradeByContact =
@@ -104,6 +106,21 @@ export function PlanActions({
         <p className="self-center text-sm text-muted-foreground">
           {purchaseBlockedText(purchaseBlockedUntil)}
         </p>
+      )}
+
+      {/* Okres próbny bez daty końca: TrialNotice nic nie pokazuje, zakup z wyborem planu tutaj */}
+      {trialSpot === "plan-actions" && (
+        <PanelPurchase
+          id="trial-no-end-accept-terms"
+          className="basis-full"
+          allPlans={allPlans}
+          defaultPlanSlug={plan.slug}
+          footnoteId={footnoteId}
+          changePlanLoading={changePlanLoading}
+          onChangePlan={onChangePlan}
+          trialActive={trialForfeitApplies(subscription.status, subscription.trialEndsAt, new Date())}
+          closedTestId="trial-purchase-closed"
+        />
       )}
 
       {/* Anulowana, ponowny zakup nie odmówiony: zakup w panelu z wyborem planu (zamknięty zakup = zdanie z kontaktem) */}

@@ -10,7 +10,7 @@ import {
   TRIAL_ENDED_READ_ONLY_TITLE,
 } from "@/lib/salon-read-only";
 import { formatDate, trialDayCounts } from "../_types";
-import { PanelPurchase, PURCHASE_CLOSED_CONTACT_TEXT } from "./panel-purchase";
+import { PanelPurchase, PURCHASE_CLOSED_CONTACT_TEXT, isStripeTrial } from "./panel-purchase";
 import type { SubscriptionData, PlanData, AllPlansMap, ChangePlanHandler } from "../_types";
 
 // Zdanie kontaktowe przy zamkniętym zakupie mieszka w PanelPurchase; eksport zostaje dla dotychczasowych importów.
@@ -116,22 +116,26 @@ export function TrialNotice({
         </div>
       </div>
 
-      {/* Zakup planu (wybór planu, kwota, zgoda, przycisk) — przy zamkniętym zakupie zdanie kontaktowe */}
-      <PanelPurchase
-        id="trial-accept-terms"
-        className="mt-1"
-        allPlans={allPlans}
-        defaultPlanSlug={plan.slug}
-        footnoteId={footnoteId}
-        changePlanLoading={changePlanLoading}
-        onChangePlan={onChangePlan}
-        trialActive={forfeitApplies}
-        closedTestId="trial-purchase-closed"
-        textClassName={tone.body}
-        buttonClassName={
-          isNearEnd ? "bg-warning hover:bg-warning/90 text-warning-foreground" : undefined
-        }
-      />
+      {/* Zakup planu (wybór planu, kwota, zgoda, przycisk) — przy zamkniętym zakupie zdanie kontaktowe.
+          Okres próbny prowadzony przez Stripe: trasa zakupu odpowie 409, zmianę planu zgłasza się
+          na adres w akcjach karty (PlanActions), więc tu bez bloku zakupu. */}
+      {!isStripeTrial(subscription) && (
+        <PanelPurchase
+          id="trial-accept-terms"
+          className="mt-1"
+          allPlans={allPlans}
+          defaultPlanSlug={plan.slug}
+          footnoteId={footnoteId}
+          changePlanLoading={changePlanLoading}
+          onChangePlan={onChangePlan}
+          trialActive={forfeitApplies}
+          closedTestId="trial-purchase-closed"
+          textClassName={tone.body}
+          buttonClassName={
+            isNearEnd ? "bg-warning hover:bg-warning/90 text-warning-foreground" : undefined
+          }
+        />
+      )}
     </div>
   );
 }

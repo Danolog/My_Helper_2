@@ -14,8 +14,9 @@
  * `isPlanOnSale`. Atrapą jest też `next/link`.
  *
  * Otwarty zakup (`purchase.open`, atrapa `isPlanPurchaseOpen`): w okresie
- * próbnym plan wybiera się w komunikacie okresu próbnego, więc tu nie ma
- * adresów; przy zamkniętym zakupie zostaje adres.
+ * próbnym z datą końca plan wybiera się w komunikacie okresu próbnego, więc tu
+ * nie ma adresów; bez daty końca blok zakupu stoi tutaj; okres próbny w Stripe
+ * i zamknięty zakup = adres.
  */
 import { render, screen } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -119,6 +120,9 @@ function renderActions(
   return onChangePlan;
 }
 
+/** Data końca okresu próbnego w przyszłości: z nią zakup stoi w TrialNotice. */
+const TRIAL_ENDS_AT = "2099-01-01T00:00:00.000Z";
+
 const upgradeButton = () =>
   screen.queryByRole("button", { name: "Zmień na Pro" });
 const downgradeButton = () =>
@@ -207,17 +211,48 @@ describe("PlanActions — przycisk „Zmień na Pro” a lista PLANS_ON_SALE", (
       purchase.open = true;
     });
 
-    // W okresie próbnym plan (Basic albo Pro) salon wybiera w bloku zakupu
-    // komunikatu okresu próbnego (TrialNotice, PurchasePlanChoice.test.tsx):
+    // W okresie próbnym z datą końca plan (Basic albo Pro) salon wybiera w bloku
+    // zakupu komunikatu okresu próbnego (TrialNotice, PurchasePlanChoice.test.tsx):
     // tu ani drugiego przycisku zakupu, ani adresu do zgłoszenia zmiany planu.
-    it.each([basic, pro])("plan $name w okresie próbnym: brak przycisków zmiany planu i adresów", (plan) => {
-      renderActions(plan, "trialing");
+    it.each([basic, pro])("plan $name w okresie próbnym z datą końca: brak przycisków zmiany planu, adresów i bloku zakupu", (plan) => {
+      renderActions(plan, "trialing", null, { trialEndsAt: TRIAL_ENDS_AT });
 
       expect(upgradeButton()).toBeNull();
       expect(downgradeButton()).toBeNull();
       expect(contactNote()).toBeNull();
       expect(downgradeContactNote()).toBeNull();
       expect(screen.queryByTestId("panel-purchase")).toBeNull();
+    });
+
+    // Okres próbny bez daty końca (np. wiersz wstawiony ręcznie): TrialNotice nic
+    // nie pokazuje, więc blok zakupu stoi tutaj — jedno miejsce zakupu, nie zero.
+    it.each([basic, pro])("plan $name w okresie próbnym bez daty końca: blok zakupu w akcjach, bez adresów", (plan) => {
+      renderActions(plan, "trialing");
+
+      expect(screen.getAllByTestId("panel-purchase")).toHaveLength(1);
+      expect(screen.getAllByRole("button", { name: /Wykup subskrypcję/ })).toHaveLength(1);
+      expect(contactNote()).toBeNull();
+      expect(downgradeContactNote()).toBeNull();
+    });
+
+    // Okres próbny prowadzony przez Stripe: trasa zakupu odpowie 409, więc bez
+    // bloku zakupu; zmianę planu robi obsługa (adres jak przed wyborem planu).
+    it.each([
+      ["z datą końca", TRIAL_ENDS_AT],
+      ["bez daty końca", null],
+    ])("okres próbny w Stripe %s: bez bloku zakupu, adres do zmiany planu", (_n, trialEndsAt) => {
+      renderActions(basic, "trialing", null, { stripeSubscriptionId: "sub_trial_1", trialEndsAt });
+
+      expect(screen.queryByTestId("panel-purchase")).toBeNull();
+      expect(contactNote()).toHaveTextContent(PLAN_CHANGE_CONTACT_TEXT);
+      expect(contactNote()).toHaveTextContent(SUPPORT_CONTACT);
+    });
+
+    it("okres próbny w Stripe, plan Pro: bez bloku zakupu, adres do zmiany na Basic", () => {
+      renderActions(pro, "trialing", null, { stripeSubscriptionId: "sub_trial_1", trialEndsAt: TRIAL_ENDS_AT });
+
+      expect(screen.queryByTestId("panel-purchase")).toBeNull();
+      expect(downgradeContactNote()).toHaveTextContent(PLAN_DOWNGRADE_CONTACT_TEXT);
     });
 
     // Zmianę planu opłaconej subskrypcji trasa zakupu odrzuca (409
@@ -265,7 +300,7 @@ describe("PlanActions — zmiana Pro na Basic przez obsługę", () => {
   it("plan Pro, status trialing, zakup otwarty: bez adresu (Basic do wyboru w bloku zakupu okresu próbnego)", () => {
     purchase.open = true;
     catalog.withPro = true;
-    renderActions(pro, "trialing");
+    renderActions(pro, "trialing", null, { trialEndsAt: TRIAL_ENDS_AT });
 
     expect(downgradeButton()).toBeNull();
     expect(downgradeContactNote()).toBeNull();
