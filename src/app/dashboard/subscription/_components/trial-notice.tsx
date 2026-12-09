@@ -5,6 +5,7 @@ import { trialTone } from "@/components/subscription/trial-tone";
 import type { AITier } from "@/lib/ai/plan-ai-limits";
 import { isPlanPurchaseOpen } from "@/lib/features";
 import { trialForfeitApplies } from "@/lib/legal/checkout-consent";
+import { isTrialRunning } from "@/lib/subscription-predicates";
 import {
   READ_ONLY_BANNER_TEXT,
   READ_ONLY_PURCHASE_TEXT,
@@ -42,7 +43,6 @@ export function TrialNotice({
     return null;
   }
 
-  const trialEnd = new Date(subscription.trialEndsAt);
   const now = new Date();
   const { daysRemaining, totalDays, usedDays } = trialDayCounts(
     subscription.createdAt,
@@ -50,9 +50,9 @@ export function TrialNotice({
     now,
   );
   const progressPercent = Math.min(100, (usedDays / totalDays) * 100);
-  // Termin minął: ta sama reguła co serwer (`resolveSalonAccess`: trial do
-  // `trialEndsAt`, wyłącznie) — panel jest już tylko do odczytu, nie „0 dni”.
-  const trialEnded = trialEnd.getTime() <= now.getTime();
+  // Termin minął: ta sama reguła co serwer (`isTrialRunning` w `resolveSalonAccess`)
+  // — panel jest już tylko do odczytu, nie „0 dni”.
+  const trialEnded = !isTrialRunning(subscription.trialEndsAt, now);
   const isNearEnd = daysRemaining <= 3;
   const tone = trialTone(isNearEnd);
   const purchaseOpen = isPlanPurchaseOpen();

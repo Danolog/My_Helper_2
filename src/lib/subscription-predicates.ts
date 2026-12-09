@@ -138,10 +138,22 @@ export function pickSalonAccessRow<R extends SalonSubscriptionAccessRow>(rows: r
 }
 
 /**
+ * Czy okres próbny trwa w chwili `now`: do `trialEndsAt`, wyłącznie.
+ * Brak daty końca albo data nieprawidłowa = okres nie trwa (fail-closed;
+ * rejestracja zawsze ustawia datę). Jedna reguła dla dostępu salonu
+ * (`resolveSalonAccess`) i dla zdania o przepadających dniach przy zakupie
+ * (`trialForfeitApplies`) — przeglądarka podaje datę jako tekst z API.
+ */
+export function isTrialRunning(trialEndsAt: Date | string | null, now: Date): boolean {
+  if (trialEndsAt === null) return false;
+  return new Date(trialEndsAt).getTime() > now.getTime();
+}
+
+/**
  * Stan dostępu salonu z wszystkich jego wierszy subskrypcji w chwili `now`.
  * Terminy są wyłączne, porównanie w JS (kolumny są bez strefy):
  * - brak wierszy → `none`, tylko odczyt;
- * - `trialing` → pełny dostęp do `trialEndsAt`; po nim albo bez daty → `expired`;
+ * - `trialing` → pełny dostęp do `trialEndsAt` (`isTrialRunning`); po nim albo bez daty → `expired`;
  * - `active` → pełny dostęp niezależnie od dat;
  * - `past_due` → pełny dostęp do `currentPeriodEnd` + `PAST_DUE_GRACE_DAYS`;
  *   po nim albo bez `currentPeriodEnd` → tylko odczyt;
@@ -157,7 +169,7 @@ export function resolveSalonAccess(rows: readonly SalonSubscriptionAccessRow[], 
   const nowMs = now.getTime();
   switch (row.status) {
     case "trialing":
-      return row.trialEndsAt && row.trialEndsAt.getTime() > nowMs
+      return isTrialRunning(row.trialEndsAt, now)
         ? full("trialing", row.planSlug, row.trialEndsAt)
         : readOnly("expired");
     case "active":
