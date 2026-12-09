@@ -137,6 +137,7 @@ export function createSalonStaffMocks() {
     txRows,
     insertedValues,
     writes,
+    txExecute,
     db,
     dbSystem,
     reset,

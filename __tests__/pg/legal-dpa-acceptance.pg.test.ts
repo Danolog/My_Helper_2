@@ -14,13 +14,17 @@
  * 4. Rozdzielenie: salonId w body → 400; rola aplikacji w kontekście A nie dopisze wiersza
  *    DPA salonu B (RLS, 42501).
  *
+ * 5. Dwie równoczesne akceptacje (Promise.all): obie 200, dokładnie jeden wiersz.
+ * 6. lock_timeout: inna transakcja trzyma wiersz salonu → 503 z Retry-After po ok. 5 s,
+ *    zero wierszy; po zwolnieniu blokady akceptacja działa.
+ *
  * Mocki: sesja, nagłówki, logger, tryb tylko do odczytu (salony testowe bez subskrypcji).
  * Baza, RLS i kontekst salonu — prawdziwe.
  * Dane: użytkownicy it-t3-dpa-…; wiersze legal_acceptances (bez FK) i salony sprzątane w afterAll.
  * Uruchomienie: pnpm test:pg (adres bazy jak w vitest.pg.config.ts); wymaga bazy po db:migrate.
  */
 import { randomUUID } from "node:crypto";
-import { asc, eq, inArray } from "drizzle-orm";
+import { asc, eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/legal/dpa-acceptance/route";
 import { LEGAL_DOCUMENTS } from "@/lib/legal/documents";
@@ -99,6 +103,24 @@ async function asAppInSalon(salon: string, query: string, params: unknown[]): Pr
     await c.unsafe("ROLLBACK");
     c.release();
   }
+}
+
+/** Druga transakcja (osobne połączenie puli) trzyma wiersz salonu FOR UPDATE do zwolnienia. */
+async function holdSalonRow(salonId: string): Promise<() => Promise<void>> {
+  let release!: () => void;
+  let acquired!: () => void;
+  const released = new Promise<void>((r) => (release = r));
+  const ready = new Promise<void>((r) => (acquired = r));
+  const done = h!.db.transaction(async (tx) => {
+    await tx.execute(sql`select id from salons where id = ${salonId}::uuid for update`);
+    acquired();
+    await released;
+  });
+  await Promise.race([ready, done]);
+  return async () => {
+    release();
+    await done;
+  };
 }
 
 const suite = h ? describe : describe.skip;
@@ -200,4 +222,29 @@ suite("akceptacja umowy powierzenia z ekranu importu — prawdziwy Postgres", ()
     expect((await rowsOf(ids.salonB)).map((r) => r.userId)).toEqual([OWNER_B]);
     expect(await rowsOf(ids.salonA)).toEqual([]);
   });
+
+  it("dwie równoczesne akceptacje: obie 200, dokładnie jeden wiersz", async () => {
+    const [x, y] = await Promise.all([accept(), accept()]);
+    expect([x.status, y.status]).toEqual([200, 200]);
+    const created = [(await x.json()).data.created, (await y.json()).data.created].sort();
+    expect(created).toEqual([false, true]);
+    expect(await rowsOf(ids.salonA)).toHaveLength(1);
+  });
+
+  it("lock_timeout: wiersz salonu zajęty → 503 z Retry-After, zero wierszy; po zwolnieniu 200", async () => {
+    const release = await holdSalonRow(ids.salonA);
+    try {
+      const started = Date.now();
+      const res = await accept();
+      expect(Date.now() - started).toBeGreaterThanOrEqual(4500);
+      expect(res.status).toBe(503);
+      expect(res.headers.get("Retry-After")).toBe("5");
+      expect((await res.json()).code).toBe("LOCK_BUSY");
+    } finally {
+      await release();
+    }
+    expect(await rowsOf(ids.salonA)).toEqual([]);
+    expect((await accept()).status).toBe(200);
+    expect(await rowsOf(ids.salonA)).toHaveLength(1);
+  }, 30_000);
 });
