@@ -390,6 +390,12 @@ export const PURCHASE_CLOSED_MESSAGE =
 export const PURCHASE_CLOSED_NO_CHARGE_TEXT =
   "Zakup planu nie jest jeszcze dostępny. Nie pobieramy żadnych opłat.";
 
+/**
+ * Zdanie pod cenami na cenniku `/pricing` (PricingPlans), gdy zakup planu jest
+ * otwarty (`isPlanPurchaseOpen()`), w miejscu `PURCHASE_CLOSED_NO_CHARGE_TEXT`.
+ */
+export const PLAN_BILLING_OPEN_TEXT = "Płatność kartą co miesiąc.";
+
 /** Wartość `AI_IN_PLAN`, przy której funkcje AI są w cenie planu. */
 export const AI_IN_PLAN_OPEN_VALUE = "on";
 

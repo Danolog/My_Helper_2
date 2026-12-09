@@ -28,7 +28,11 @@ import {
 import { AI_DISABLED_MESSAGE } from "@/lib/ai/plan-ai-limits";
 import { useSession } from "@/lib/auth-client";
 import { TRIAL_DAYS } from "@/lib/constants";
-import { PURCHASE_CLOSED_NO_CHARGE_TEXT, isPlanPurchaseOpen } from "@/lib/features";
+import {
+  PLAN_BILLING_OPEN_TEXT,
+  PURCHASE_CLOSED_NO_CHARGE_TEXT,
+  isPlanPurchaseOpen,
+} from "@/lib/features";
 import { PLANS_ON_SALE, SOLD_PLAN_SLUG } from "@/lib/plan-catalog";
 import { PLAN_AI_FEATURE_ROWS, PRO_INCLUDES_BASIC, featuresFor } from "@/lib/plan-features";
 import { currentRegistrationParams, withRegistrationParams } from "@/lib/registration-params";
@@ -254,7 +258,7 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
         <div className="max-w-3xl mx-auto mt-6 mb-16 space-y-2 text-center">
           <PlanNetPriceFootnote id={footnoteId} />
           <p className="text-sm text-muted-foreground" data-testid="plan-billing-note">
-            {purchaseOpen ? "Płatność kartą co miesiąc." : PURCHASE_CLOSED_NO_CHARGE_TEXT}
+            {purchaseOpen ? PLAN_BILLING_OPEN_TEXT : PURCHASE_CLOSED_NO_CHARGE_TEXT}
           </p>
           {isLoggedIn && !purchaseOpen && (
             <p className="text-sm text-muted-foreground" data-testid="plan-purchase-closed">

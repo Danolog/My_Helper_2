@@ -6,6 +6,8 @@ import {
   SUBSCRIPTION_INACTIVE_READ_ONLY_TITLE,
   TRIAL_ENDED_READ_ONLY_TITLE,
 } from '../../src/lib/salon-read-only';
+import { PLAN_BILLING_OPEN_TEXT } from '../../src/lib/features';
+import { PLANS_ON_SALE } from '../../src/lib/plan-catalog';
 
 // ---------------------------------------------------------------------------
 // Zakup planu z trybu tylko do odczytu (sesja właściciela, salon seeda).
@@ -97,7 +99,13 @@ test.describe('Zakup planu z trybu tylko do odczytu', () => {
     const panelLinks = page.getByRole('link', { name: /Kup w panelu/ });
     await expect(panelLinks.first()).toBeVisible({ timeout: 15000 });
     await expect(panelLinks.first()).toHaveAttribute('href', '/dashboard/subscription');
-    await expect(page.getByTestId('plan-billing-note')).toHaveText('Płatność kartą co miesiąc.');
+    // Odnośnik na każdej karcie planu w sprzedaży i jeden pod kartami (dolna sekcja).
+    await expect(panelLinks).toHaveCount(PLANS_ON_SALE.length + 1);
+    for (const slug of PLANS_ON_SALE) {
+      await expect(page.getByTestId(`plan-card-${slug}`).getByRole('link', { name: /Kup w panelu/ })).toHaveAttribute('href', '/dashboard/subscription');
+    }
+    await expect(page.getByTestId('plan-billing-note')).toHaveText(PLAN_BILLING_OPEN_TEXT);
+    await expect(page.getByTestId('plan-purchase-closed')).toHaveCount(0);
     await expect(page.getByRole('checkbox', { name: CONSENT })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /Wykup subskrypcję/ })).toHaveCount(0);
     expect(checkoutBodies).toHaveLength(0);
