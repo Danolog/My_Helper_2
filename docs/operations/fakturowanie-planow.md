@@ -59,6 +59,14 @@ Zwrot i korekta tego samego dnia, bo inaczej w uzgodnieniu miesięcznym zwrot ni
 
 VAT ze zwrotu nie jest dla nas stratą, bo odzyskujemy go fakturą korygującą. Stratą jest prowizja Stripe, której Stripe przy zwrocie nie oddaje: szacunkowo około 1,90 zł przy Basic i około 2,50 zł przy Pro. Te kwoty trzeba potwierdzić w cenniku na koncie Stripe przed pierwszą sprzedażą.
 
+### Druga opłacona subskrypcja (podwójny zakup)
+
+Salon może otworzyć płatność za jeden plan, wrócić do panelu i otworzyć płatność za drugi. Aplikacja zamyka wtedy poprzednią płatność, ale jeśli salon zdążył opłacić obie, druga nie daje planu, a aplikacja od razu anuluje jej subskrypcję w Stripe, żeby nie pobierała opłat co miesiąc. Pieniądze z drugiej płatności zostają jednak na naszym koncie, a regulamin w punkcie 12.3 obiecuje, że nie obciążymy salonu bez jego zgody.
+
+Jak to rozpoznać: w logach aplikacji pojawia się ostrzeżenie zaczynające się od `DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCELED`. Zawiera same identyfikatory: zdarzenia Stripe, sesji płatności, salonu i anulowanej subskrypcji. Po identyfikatorze sesji znajdujemy płatność w Stripe. Jeśli zamiast tego w logu jest błąd `DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCEL_FAILED`, aplikacja nie zdołała anulować subskrypcji i Stripe ponowi próbę sam; gdy błąd się powtarza dłużej niż godzinę, anulujemy tę subskrypcję w Stripe ręcznie ze skutkiem natychmiastowym.
+
+Co zrobić: **zwrot całej kwoty drugiej płatności** na kartę, z której salon zapłacił, tego samego dnia, w którym zobaczymy ostrzeżenie. Tej płatności nie fakturujemy, bo salon nie dostał za nią usługi, a pierwsza płatność ma swoją zwykłą fakturę. Jeśli faktura do drugiej płatności powstała już przez pomyłkę w poniedziałkowym fakturowaniu, robimy do niej korektę do zera tego samego dnia, jak przy każdym zwrocie. Salonowi piszemy krótko, że druga płatność była podwójna i wróciła w całości.
+
 ### Odstąpienie od umowy (punkt 14.3 regulaminu)
 
 Każde oświadczenie o odstąpieniu złożone w terminie, czyli w ciągu czternastu dni od zakupu, od salonu prowadzonego jako jednoosobowa działalność przyjmujemy bez sprawdzania, czy umowa ma dla niego charakter zawodowy. Przy zakupie tego nie pytamy, więc nie ma czego sprawdzać. Odmowę spółce rozstrzyga Darek. Salon, którego oświadczenie przyjęliśmy, dostaje **pełny zwrot** całej zapłaconej kwoty. Pieniądze muszą wrócić najpóźniej w ciągu czternastu dni od dnia, w którym dostaliśmy oświadczenie o odstąpieniu. Robimy to wcześniej, najlepiej w dniu otrzymania oświadczenia. Czternaście dni to granica, a nie cel. Korekta do zera tego samego dnia co zwrot.

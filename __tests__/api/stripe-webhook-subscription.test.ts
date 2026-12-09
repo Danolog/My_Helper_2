@@ -83,15 +83,17 @@ function webhookSession(overrides: Record<string, unknown> = {}) {
 let constructEvent: ReturnType<typeof vi.fn>;
 let retrieveSubscription: ReturnType<typeof vi.fn>;
 let retrieveSession: ReturnType<typeof vi.fn>;
+let cancelSubscription: ReturnType<typeof vi.fn>;
 
 function stripeClient() {
   constructEvent = vi.fn();
   retrieveSubscription = vi.fn().mockResolvedValue(STRIPE_SUB);
   retrieveSession = vi.fn();
+  cancelSubscription = vi.fn().mockRejectedValue(new Error("unexpected subscriptions.cancel"));
   mockIsConfigured.mockReturnValue(true);
   mockGetStripe.mockReturnValue({
     webhooks: { constructEvent },
-    subscriptions: { retrieve: retrieveSubscription },
+    subscriptions: { retrieve: retrieveSubscription, cancel: cancelSubscription },
     checkout: { sessions: { retrieve: retrieveSession } },
   });
 }
@@ -224,14 +226,59 @@ describe("webhook checkout.session.completed — subskrypcja, 200", () => {
     );
   });
 
-  it("konflikt z inną opłaconą subskrypcją → 200 bez nadpisania, zalogowane (409 w confirm)", async () => {
+  // Druga opłacona sesja zakupu (np. Basic i Pro otwarte w ciągu życia sesji):
+  // confirm odrzuca ją (409 SUBSCRIPTION_CONFLICT), a webhook od razu anuluje
+  // jej subskrypcję w Stripe, żeby nie pobierała opłat co miesiąc. Zwrot robi
+  // człowiek (docs/operations/fakturowanie-planow.md).
+  it("konflikt z inną opłaconą subskrypcją → 200, subskrypcja odrzuconej sesji anulowana, pierwsza bez zmian", async () => {
+    cancelSubscription.mockResolvedValue({ id: "sub_1", status: "canceled" });
+    f.selects.push([], [PLAN_PRO], [{ id: "sub-paid", status: "active", stripeSubscriptionId: "sub_OTHER" }]);
+
+    expect((await deliver(webhookSession())).status).toBe(200);
+
+    expect(cancelSubscription).toHaveBeenCalledTimes(1);
+    expect(cancelSubscription.mock.calls[0]![0]).toBe("sub_1");
+    expect(cancelSubscription).not.toHaveBeenCalledWith("sub_OTHER", expect.anything());
+    expect(f.committed).toEqual([]);
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining("DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCELED"),
+      {
+        eventId: "evt_1",
+        sessionId: "cs_test_123",
+        salonId: "salon-1",
+        stripeSubscriptionId: "sub_1",
+        stripeStatus: "canceled",
+      }
+    );
+  });
+
+  it("powtórzony webhook po anulowaniu: subskrypcja już canceled → 200, bez drugiego anulowania i bez zapisu", async () => {
+    cancelSubscription.mockResolvedValue({ id: "sub_1", status: "canceled" });
     f.selects.push([], [PLAN_PRO], [{ id: "sub-paid", status: "active", stripeSubscriptionId: "sub_OTHER" }]);
     expect((await deliver(webhookSession())).status).toBe(200);
+
+    retrieveSubscription.mockResolvedValue({ ...STRIPE_SUB, status: "canceled" });
+    f.selects.push([], [PLAN_PRO], [{ id: "sub-paid", status: "active", stripeSubscriptionId: "sub_OTHER" }]);
+    expect((await deliver(webhookSession())).status).toBe(200);
+
+    expect(cancelSubscription).toHaveBeenCalledTimes(1);
     expect(f.committed).toEqual([]);
-    expect(logger.error).toHaveBeenCalledWith(
-      expect.stringContaining("manual handling"),
-      expect.objectContaining({ code: "SUBSCRIPTION_CONFLICT", status: 409 })
-    );
+  });
+
+  it("konflikt, gdy anulowanie w Stripe padło przy poprzedniej próbie: ponowienie anuluje", async () => {
+    cancelSubscription
+      .mockRejectedValueOnce(Object.assign(new Error("Stripe API unavailable"), { type: "StripeConnectionError" }))
+      .mockResolvedValueOnce({ id: "sub_1", status: "canceled" });
+    const conflictRows = [{ id: "sub-paid", status: "active", stripeSubscriptionId: "sub_OTHER" }];
+
+    f.selects.push([], [PLAN_PRO], conflictRows);
+    expect((await deliver(webhookSession())).status).toBe(500);
+    f.selects.push([], [PLAN_PRO], conflictRows);
+    expect((await deliver(webhookSession())).status).toBe(200);
+
+    expect(cancelSubscription).toHaveBeenCalledTimes(2);
+    expect(cancelSubscription.mock.calls.map((c) => c[0])).toEqual(["sub_1", "sub_1"]);
+    expect(f.committed).toEqual([]);
   });
 
   it('checkout.session.completed z amount_total 11920 → 200, wpis płatności amount "119.20", currency "PLN"', async () => {
@@ -259,6 +306,30 @@ describe("webhook checkout.session.completed — subskrypcja, 400/500", () => {
     );
     expect(res.status).toBe(400);
     expect(f.committed).toEqual([]);
+  });
+
+  it("500: Stripe niedostępny przy anulowaniu drugiej subskrypcji → log error z samymi id, Stripe ponowi zdarzenie", async () => {
+    cancelSubscription.mockRejectedValue(
+      Object.assign(new Error("Stripe API unavailable"), { type: "StripeConnectionError" })
+    );
+    f.selects.push([], [PLAN_PRO], [{ id: "sub-paid", status: "active", stripeSubscriptionId: "sub_OTHER" }]);
+
+    expect((await deliver(webhookSession())).status).toBe(500);
+
+    expect(f.committed).toEqual([]);
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.stringContaining("DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCEL_FAILED"),
+      expect.objectContaining({
+        eventId: "evt_1",
+        sessionId: "cs_test_123",
+        salonId: "salon-1",
+        stripeSubscriptionId: "sub_1",
+      })
+    );
+    expect(logger.warn).not.toHaveBeenCalledWith(
+      expect.stringContaining("DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCELED"),
+      expect.anything()
+    );
   });
 
   it("500: Stripe nie oddał subskrypcji → Stripe ponowi zdarzenie", async () => {

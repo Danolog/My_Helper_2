@@ -19,6 +19,10 @@ import type Stripe from "stripe";
  *   bieżący stan ze Stripe.
  * - `salon` — wiersze subskrypcji salonu (także jeszcze nieistniejące:
  *   FOR UPDATE nie blokuje braku wiersza).
+ * - `checkout` — zakup planu salonu w trasie checkout: odczyt otwartych sesji
+ *   Checkout, ich wygaszenie i utworzenie nowej sesji (jedna otwarta sesja
+ *   zakupu na salon). Zawsze SAMA w transakcji: nie łączy się z `stripe_sub`
+ *   ani `salon`, więc nie tworzy z nimi cyklu oczekiwania.
  *
  * REGUŁY (pilnowane w kodzie, `assertLockOrder`):
  * 1. kolejność: stripe_sub → (odczyt Stripe) → salon. Odczyt sieciowy jest
@@ -54,6 +58,9 @@ function assertLockOrder(tx: SubscriptionTx, namespace: Namespace): void {
   const taken = takenLocks.get(tx) ?? new Set<Namespace>();
   if (taken.has(namespace)) {
     throw new Error(`Subscription lock order violated: second ${namespace} lock in one transaction`);
+  }
+  if (namespace === "checkout" ? taken.size > 0 : taken.has("checkout")) {
+    throw new Error("Subscription lock order violated: checkout lock combined with another subscription lock");
   }
   if (namespace === "stripeSub" && taken.has("salon")) {
     throw new Error("Subscription lock order violated: stripe_sub lock after salon lock");
@@ -110,6 +117,23 @@ export function withSalonSubscriptionLock<T>(
   return forSalon(salonId).raw(async (tx) => {
     await setSubscriptionLockTimeout(tx);
     await lockSalonSubscriptions(tx, salonId);
+    return fn(tx);
+  });
+}
+
+/**
+ * Transakcja z limitem czekania i blokadą zakupu planu salonu (`checkout`).
+ * Trzyma połączenie przez wywołania Stripe (lista otwartych sesji, wygaszenie,
+ * utworzenie), dlatego każde z nich ma jawny limit czasu
+ * (`STRIPE_LOCKED_READ_OPTIONS`). Drugie równoczesne żądanie tego salonu
+ * czeka najwyżej `SUBSCRIPTION_LOCK_TIMEOUT` i kończy się 55P03
+ * (`isSubscriptionLockFailure`). Transakcja `forSalon(salonId).raw`: rola
+ * aplikacji i RLS salonu.
+ */
+export function withSalonCheckoutLock<T>(salonId: string, fn: (tx: SubscriptionTx) => Promise<T>): Promise<T> {
+  return forSalon(salonId).raw(async (tx) => {
+    await setSubscriptionLockTimeout(tx);
+    await advisoryLock(tx, "checkout", salonId);
     return fn(tx);
   });
 }

@@ -690,8 +690,17 @@ async function handleCheckoutSessionCompleted(event: Stripe.Event, stripe: Strip
  * Salon from the signed event's metadata (no user session here).
  * - unpaid (async method): wait for async_payment_succeeded,
  * - Stripe error / lock busy (502/503): throw → 500 → Stripe retries,
- * - invalid data / conflict (400/404/409): logged for manual handling, 200
- *   (a retry would not change the outcome).
+ * - SUBSCRIPTION_CONFLICT (409: the salon already has another paid Stripe
+ *   subscription, e.g. Basic and Pro Checkouts both paid): the Stripe
+ *   subscription of THIS session is canceled at once, so it does not charge
+ *   every month; warn `DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCELED` (ids only) —
+ *   a person refunds the full amount (docs/operations/fakturowanie-planow.md).
+ *   Cancel failed → error `DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCEL_FAILED` and
+ *   throw → 500 → Stripe retries. A retry after a successful cancel reads the
+ *   subscription as canceled in confirm (409 SUBSCRIPTION_NOT_ACTIVE), so it
+ *   is not canceled twice,
+ * - other invalid data / conflict (400/404/409): logged for manual handling,
+ *   200 (a retry would not change the outcome).
  */
 async function handleSubscriptionCheckoutCompleted(
   event: Stripe.Event,
@@ -725,11 +734,60 @@ async function handleSubscriptionCheckoutCompleted(
     throw new Error(`Subscription checkout confirmation failed: ${result.code}`);
   }
 
+  if (result.code === "SUBSCRIPTION_CONFLICT") {
+    await cancelDuplicateCheckoutSubscription(event, stripe, checkoutSession);
+    return;
+  }
+
   logger.error("Subscription checkout NOT confirmed via webhook — manual handling", {
     eventId: event.id,
     sessionId: checkoutSession.id,
     code: result.code,
     status: result.status,
+  });
+}
+
+/**
+ * Second paid plan purchase rejected by confirm (SUBSCRIPTION_CONFLICT): cancel
+ * the Stripe subscription created by this Checkout Session right away. Only
+ * this session's subscription — confirm returns the conflict only when the
+ * salon's paid row points to a DIFFERENT Stripe subscription, and no local row
+ * was written. Logs carry ids only (no e-mail, no names).
+ */
+async function cancelDuplicateCheckoutSubscription(
+  event: Stripe.Event,
+  stripe: Stripe,
+  checkoutSession: RawCheckoutSessionData
+) {
+  const ids = {
+    eventId: event.id,
+    sessionId: checkoutSession.id,
+    salonId: checkoutSession.metadata?.salonId ?? null,
+  };
+  const subRef = checkoutSession.subscription;
+  const stripeSubscriptionId = typeof subRef === "string" ? subRef : (subRef?.id ?? null);
+  if (!stripeSubscriptionId) {
+    // confirm odrzuca sesję bez subskrypcji wcześniej (MISSING_SUBSCRIPTION); na wszelki wypadek ślad.
+    logger.error("DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCEL_FAILED: session without Stripe subscription — manual handling", ids);
+    return;
+  }
+
+  let canceled: Stripe.Subscription;
+  try {
+    canceled = await stripe.subscriptions.cancel(stripeSubscriptionId);
+  } catch (error) {
+    logger.error("DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCEL_FAILED: Stripe cancel failed — Stripe will retry the event", {
+      ...ids,
+      stripeSubscriptionId,
+      ...toErrorIdentity(error),
+    });
+    throw error;
+  }
+
+  logger.warn("DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCELED: second paid plan purchase canceled in Stripe — refund the full amount, no invoice", {
+    ...ids,
+    stripeSubscriptionId,
+    stripeStatus: canceled.status,
   });
 }
 

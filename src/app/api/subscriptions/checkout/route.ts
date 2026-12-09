@@ -19,12 +19,18 @@ import { LEGAL_DOCUMENTS } from "@/lib/legal/documents";
 import { logger } from "@/lib/logger";
 import { grossGrosze } from "@/lib/plan-price";
 import { strictRateLimit, getClientIp } from "@/lib/rate-limit";
+import { toErrorIdentity } from "@/lib/safe-error";
 import { legalAcceptances, subscriptionPlans, salonSubscriptions, salons } from "@/lib/schema";
 // Salon wyłącznie z sesji: wszystkie odczyty przez forSalon (rola aplikacji, RLS salonu), wiersze salonu z jawnym eq(salonId); plan z tabeli bez salonu (rola aplikacji ma na niej SELECT)
 import { forSalon } from "@/lib/server/repository";
 import { getStripe } from "@/lib/stripe";
 import { stripePriceIdForPlan } from "@/lib/stripe-plan-price";
-import { retrieveStripeSubscriptionLocked } from "@/lib/subscription-locks";
+import {
+  isSubscriptionLockFailure,
+  retrieveStripeSubscriptionLocked,
+  STRIPE_LOCKED_READ_OPTIONS,
+  withSalonCheckoutLock,
+} from "@/lib/subscription-locks";
 import {
   CURRENT_LOCAL_STATUSES,
   hasRealStripeSubscription,
@@ -46,6 +52,78 @@ const warsawDate = new Intl.DateTimeFormat("pl-PL", {
 // 30 minut do 24 godzin od utworzenia sesji; 5 minut ponad dolną granicę to
 // zapas na opóźnienie żądania i różnicę zegarów.
 const CHECKOUT_SESSION_TTL_SECONDS = 35 * 60;
+
+// Odczyt otwartych sesji Checkout konta Stripe stronami (100 = maksimum API).
+// Sesje żyją najwyżej 35 minut (zadatki: krócej albo wyłączone), więc otwartych
+// jest kilka, nie tysiące. Więcej niż 10 stron = coś nienormalnego: odmowa
+// zamiast niepełnego przeszukania (nowa sesja obok niewygaszonej starej).
+const OPEN_SESSIONS_PAGE_SIZE = 100;
+const OPEN_SESSIONS_MAX_PAGES = 10;
+
+type ExpireOpenSessionsOutcome =
+  | { ok: true; expiredSessionIds: string[] }
+  | { ok: false; sessionId: string | null; error: unknown };
+
+/** Otwarta sesja zakupu planu (nie zadatku) tego salonu — metadata z tej trasy. */
+function isOpenPlanPurchaseSessionOf(session: Stripe.Checkout.Session, salonId: string): boolean {
+  return (
+    session.status === "open" &&
+    session.mode === "subscription" &&
+    session.metadata?.kind !== "deposit" &&
+    session.metadata?.salonId === salonId
+  );
+}
+
+/**
+ * Wygasza otwarte sesje zakupu planu salonu (`checkout.sessions.expire`), żeby
+ * salon nie mógł opłacić dwóch sesji (np. Basic i Pro) i dostać drugiej
+ * subskrypcji w Stripe. Sesji nie zapisujemy w bazie, a Checkout nie ma
+ * klienta Stripe (`customer_email`), więc źródłem jest lista otwartych sesji
+ * konta (`status: "open"`) z filtrem po `metadata.salonId`.
+ * Pierwszy błąd odczytu albo wygaszenia przerywa: wynik `ok: false` i trasa
+ * NIE tworzy nowej sesji (salon ponawia, nic nie zostało pobrane).
+ */
+async function expireOpenPlanCheckoutSessions(
+  stripe: Stripe,
+  salonId: string,
+): Promise<ExpireOpenSessionsOutcome> {
+  const toExpire: string[] = [];
+  try {
+    let startingAfter: string | undefined;
+    let pages = 0;
+    let hasMore = true;
+    while (hasMore) {
+      if (pages >= OPEN_SESSIONS_MAX_PAGES) {
+        throw new Error("Too many open Checkout sessions to scan");
+      }
+      const page = await stripe.checkout.sessions.list(
+        {
+          status: "open",
+          limit: OPEN_SESSIONS_PAGE_SIZE,
+          ...(startingAfter ? { starting_after: startingAfter } : {}),
+        },
+        STRIPE_LOCKED_READ_OPTIONS,
+      );
+      pages += 1;
+      for (const session of page.data) {
+        if (isOpenPlanPurchaseSessionOf(session, salonId)) toExpire.push(session.id);
+      }
+      const last = page.data[page.data.length - 1];
+      hasMore = page.has_more && last !== undefined;
+      startingAfter = last?.id;
+    }
+  } catch (error) {
+    return { ok: false, sessionId: null, error };
+  }
+  for (const sessionId of toExpire) {
+    try {
+      await stripe.checkout.sessions.expire(sessionId, {}, STRIPE_LOCKED_READ_OPTIONS);
+    } catch (error) {
+      return { ok: false, sessionId, error };
+    }
+  }
+  return { ok: true, expiredSessionIds: toExpire };
+}
 
 /**
  * Niezgodności ceny Stripe z planem: waluta PLN, cena cykliczna co 1 miesiąc,
@@ -166,6 +244,17 @@ function stripeUnavailableResponse() {
  *   (`termsAcceptanceId`) is logged with every later refusal and next to the Stripe
  *   session id, and goes into the Checkout Session `metadata` (an id only, no
  *   personal data).
+ *
+ * Jedna otwarta sesja zakupu planu na salon: przed utworzeniem nowej sesji
+ * trasa wygasza otwarte sesje zakupu planu tego salonu (lista otwartych sesji
+ * Stripe, filtr `metadata.salonId`, `checkout.sessions.expire`). Odczyt,
+ * wygaszenie i utworzenie idą pod blokadą zakupu salonu
+ * (`withSalonCheckoutLock`), więc dwa równoczesne żądania nie zostawią dwóch
+ * otwartych sesji. Błąd odczytu albo wygaszenia → 503
+ * PREVIOUS_CHECKOUT_NOT_EXPIRED bez nowej sesji; blokada zajęta (drugie
+ * żądanie czeka dłużej niż limit) → 503 CHECKOUT_IN_PROGRESS. Druga opłacona
+ * sesja, która mimo to dojdzie (np. opłacona przed wygaszeniem), jest
+ * anulowana w webhooku (`/api/stripe/webhook`).
  *
  * Only the salon owner reaches the consent write: the salon comes from
  * `getUserSalonId()` (salon whose `ownerId` is the session user), so an employee or
@@ -624,75 +713,127 @@ export async function POST(request: Request) {
       }
     }
 
-    try {
-      // Price: the purchased plan's Stripe price ID, or (only off hosting —
-      // on hosting the route refused above) a price created in the request
-      let lineItem: {
-        price?: string;
-        price_data?: {
-          currency: string;
-          product_data: { name: string; description: string };
-          unit_amount: number;
-          recurring: { interval: "month" };
-        };
-        quantity: number;
+    // Price: the purchased plan's Stripe price ID, or (only off hosting —
+    // on hosting the route refused above) a price created in the request
+    let lineItem: {
+      price?: string;
+      price_data?: {
+        currency: string;
+        product_data: { name: string; description: string };
+        unit_amount: number;
+        recurring: { interval: "month" };
       };
+      quantity: number;
+    };
 
-      if (priceId) {
-        lineItem = { price: priceId, quantity: 1 };
-      } else {
-        // Price created in the request: gross amount in grosze from the
-        // plan's net monthly price (e.g. "49.00" → 6027)
-        const unitAmount = grossGrosze(plan.priceMonthly);
-        lineItem = {
-          price_data: {
-            currency: "pln",
-            product_data: {
-              name: `MyHelper ${plan.name}`,
-              description: `Subskrypcja miesięczna planu ${plan.name}`,
-            },
-            unit_amount: unitAmount,
-            recurring: { interval: "month" },
+    if (priceId) {
+      lineItem = { price: priceId, quantity: 1 };
+    } else {
+      // Price created in the request: gross amount in grosze from the
+      // plan's net monthly price (e.g. "49.00" → 6027)
+      const unitAmount = grossGrosze(plan.priceMonthly);
+      lineItem = {
+        price_data: {
+          currency: "pln",
+          product_data: {
+            name: `MyHelper ${plan.name}`,
+            description: `Subskrypcja miesięczna planu ${plan.name}`,
           },
-          quantity: 1,
-        };
-      }
-
-      const origin =
-        process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-
-      const checkoutSession = await stripe.checkout.sessions.create({
-        mode: "subscription",
-        payment_method_types: ["card"],
-        line_items: [lineItem],
-        success_url: `${origin}/dashboard/subscription/success?session_id={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${origin}/dashboard/subscription`,
-        customer_email: user.email,
-        expires_at: Math.floor(Date.now() / 1000) + CHECKOUT_SESSION_TTL_SECONDS,
-        // Same identyfikatory (bez danych osobowych): wpis zgody łączy sesję
-        // płatności z zaakceptowaną wersją regulaminu.
-        metadata: {
-          salonId: salonId,
-          planId: plan.id,
-          planSlug: plan.slug,
-          userId: user.id,
-          termsAcceptanceId,
+          unit_amount: unitAmount,
+          recurring: { interval: "month" },
         },
-      });
+        quantity: 1,
+      };
+    }
 
-      logger.info("Stripe Checkout session created", {
-        sessionId: checkoutSession.id,
+    const origin =
+      process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+
+    // Jedna otwarta sesja zakupu planu na salon (recenzja #845, regulamin 12.3
+    // „nie obciążymy bez zgody”): otwarte sesje zakupu salonu wygaszamy PRZED
+    // utworzeniem nowej, a całość idzie pod blokadą zakupu salonu, żeby dwa
+    // równoczesne żądania nie zostawiły dwóch otwartych sesji. Kolejność
+    // „najpierw wygaś, potem utwórz”: błąd wygaszania kończy się brakiem nowej
+    // sesji (salon ponawia), nigdy dwiema otwartymi naraz.
+    let outcome:
+      | { kind: "created"; checkoutSession: Stripe.Checkout.Session; expiredSessionIds: string[] }
+      | { kind: "previous-not-expired"; sessionId: string | null; error: unknown }
+      | { kind: "create-failed"; error: unknown };
+    try {
+      outcome = await withSalonCheckoutLock(salonId, async () => {
+        const expired = await expireOpenPlanCheckoutSessions(stripe, salonId);
+        if (!expired.ok) {
+          return { kind: "previous-not-expired" as const, sessionId: expired.sessionId, error: expired.error };
+        }
+        try {
+          const checkoutSession = await stripe.checkout.sessions.create(
+            {
+              mode: "subscription",
+              payment_method_types: ["card"],
+              line_items: [lineItem],
+              success_url: `${origin}/dashboard/subscription/success?session_id={CHECKOUT_SESSION_ID}`,
+              cancel_url: `${origin}/dashboard/subscription`,
+              customer_email: user.email,
+              expires_at: Math.floor(Date.now() / 1000) + CHECKOUT_SESSION_TTL_SECONDS,
+              // Same identyfikatory (bez danych osobowych): wpis zgody łączy sesję
+              // płatności z zaakceptowaną wersją regulaminu.
+              metadata: {
+                salonId: salonId,
+                planId: plan.id,
+                planSlug: plan.slug,
+                userId: user.id,
+                termsAcceptanceId,
+              },
+            },
+            // Pod blokadą (połączenie z bazą zajęte): jawny limit zamiast domyślnych 80 s SDK.
+            STRIPE_LOCKED_READ_OPTIONS,
+          );
+          return { kind: "created" as const, checkoutSession, expiredSessionIds: expired.expiredSessionIds };
+        } catch (stripeError) {
+          return { kind: "create-failed" as const, error: stripeError };
+        }
+      });
+    } catch (lockError) {
+      if (!isSubscriptionLockFailure(lockError)) throw lockError;
+      // Inne żądanie zakupu tego salonu trzyma blokadę dłużej niż limit czekania.
+      logger.warn("Subscription checkout refused: another checkout of this salon in progress", {
         planSlug: plan.slug,
         termsAcceptanceId,
       });
+      return NextResponse.json(
+        {
+          success: false,
+          code: "CHECKOUT_IN_PROGRESS",
+          error:
+            "Trwa otwieranie innej płatności za plan. Nic nie zostało pobrane — spróbuj ponownie za chwilę.",
+        },
+        { status: 503 },
+      );
+    }
 
-      return NextResponse.json({
-        success: true,
-        url: checkoutSession.url,
+    if (outcome.kind === "previous-not-expired") {
+      // Poprzednia sesja mogła zostać otwarta: bez nowej, żeby nie było dwóch.
+      // W logu tylko identyfikatory i nazwa/kod błędu (komunikat Stripe może nieść dane).
+      logger.error("Subscription checkout refused: previous checkout session not expired — nothing charged", {
+        sessionId: outcome.sessionId,
+        planSlug: plan.slug,
+        termsAcceptanceId,
+        ...toErrorIdentity(outcome.error),
       });
-    } catch (stripeError) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "PREVIOUS_CHECKOUT_NOT_EXPIRED",
+          error:
+            "Nie udało się zamknąć poprzedniej płatności za plan. Nic nie zostało pobrane — spróbuj ponownie za chwilę.",
+        },
+        { status: 503 },
+      );
+    }
+
+    if (outcome.kind === "create-failed") {
       logger.error("Stripe Checkout creation failed", {
-        error: stripeError instanceof Error ? stripeError.message : stripeError,
+        error: outcome.error instanceof Error ? outcome.error.message : outcome.error,
         planSlug: plan.slug,
         termsAcceptanceId,
       });
@@ -706,6 +847,25 @@ export async function POST(request: Request) {
         { status: 502 },
       );
     }
+
+    if (outcome.expiredSessionIds.length > 0) {
+      logger.info("Subscription checkout: previous open checkout sessions expired", {
+        expiredSessionIds: outcome.expiredSessionIds,
+        planSlug: plan.slug,
+        termsAcceptanceId,
+      });
+    }
+
+    logger.info("Stripe Checkout session created", {
+      sessionId: outcome.checkoutSession.id,
+      planSlug: plan.slug,
+      termsAcceptanceId,
+    });
+
+    return NextResponse.json({
+      success: true,
+      url: outcome.checkoutSession.url,
+    });
   } catch (error) {
     logger.error("Subscription checkout error", { error });
     return NextResponse.json(
