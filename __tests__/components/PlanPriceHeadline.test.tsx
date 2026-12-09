@@ -54,6 +54,25 @@ describe("PlanNetPriceHeadline", () => {
   });
 });
 
+describe("PlanNetPriceHeadline + PlanNetPriceFootnote: aria-describedby", () => {
+  it("aria-describedby ceny wskazuje element przypisu o tym id", () => {
+    render(
+      <>
+        <PlanNetPriceHeadline price={49} footnoteId="przypis-ceny" />
+        <PlanNetPriceFootnote id="przypis-ceny" />
+      </>
+    );
+    const describedBy = screen.getByTestId("plan-price").getAttribute("aria-describedby");
+    expect(describedBy).toBe("przypis-ceny");
+    expect(document.getElementById(describedBy ?? "")).toBe(screen.getByTestId("plan-price-footnote"));
+  });
+
+  it("bez footnoteId cena nie ma aria-describedby", () => {
+    render(<PlanNetPriceHeadline price={49} />);
+    expect(screen.getByTestId("plan-price")).not.toHaveAttribute("aria-describedby");
+  });
+});
+
 describe("PlanNetPriceFootnote", () => {
   it("przypis „* Ceny netto. Do ceny doliczamy 23% VAT.” małym drukiem w kolorze z tokenu", () => {
     render(<PlanNetPriceFootnote className="mt-2" />);
