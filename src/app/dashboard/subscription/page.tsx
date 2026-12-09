@@ -8,6 +8,7 @@ import { ErrorState } from "./_components/error-state";
 import { ExpirationWarningCard } from "./_components/expiration-warning-card";
 import { LoadingSkeleton } from "./_components/loading-skeleton";
 import { NoSubscription } from "./_components/no-subscription";
+import { PlanUnreadableCard } from "./_components/plan-unreadable-card";
 import { PaymentHistoryCard } from "./_components/payment-history-card";
 import { RenewalCard } from "./_components/renewal-card";
 import { SubscriptionHeader } from "./_components/subscription-header";
@@ -67,6 +68,15 @@ export default function SubscriptionPage() {
           price={allPlans[SOLD_PLAN_SLUG]?.priceMonthly}
           changePlanLoading={changePlanLoading}
           onChangePlan={handleChangePlan}
+        />
+      )}
+
+      {/* Wiersz subskrypcji bez planu (np. plan usunięty) */}
+      {!loading && !error && subscription && !plan && (
+        <PlanUnreadableCard
+          subscription={subscription}
+          access={access}
+          purchaseBlockedUntil={purchaseBlockedUntil}
         />
       )}
 
