@@ -196,7 +196,13 @@ Jak: jedna zmiana w kodzie, w jednym PR, która przestawia na `false` oba przeł
 - `PAID_TERMS_PUBLISHED` w `src/lib/legal/documents.ts` (publikacja regulaminu, polityki prywatności i podprocesorów w wersji dla płatnych planów),
 - `PLAN_PURCHASE_SWITCH` w `src/lib/features.ts` (sam zakup).
 
-Oba przełączniki muszą być zmienione razem. Test `__tests__/lib/plan-purchase-paid-terms.test.ts` pilnuje, żeby miały tę samą wartość, a funkcja `isPlanPurchaseOpen()` jest prawdziwa tylko wtedy, gdy oba są włączone. Zmiana tylko jednego pozostawiłaby salonowi widoczny zakup przy nieopublikowanych warunkach albo odwrotnie. Testy, które w PR5 przestawiono na „zakup otwarty”, w PR wycofującym przywracamy do stanu „zakup zamknięty”.
+Oba przełączniki muszą być zmienione razem. Test `__tests__/lib/plan-purchase-paid-terms.test.ts` pilnuje, żeby miały tę samą wartość, a funkcja `isPlanPurchaseOpen()` jest prawdziwa tylko wtedy, gdy oba są włączone. Zmiana tylko jednego pozostawiłaby salonowi widoczny zakup przy nieopublikowanych warunkach albo odwrotnie. Testy, które w PR5 przestawiono na „zakup otwarty”, w PR wycofującym przywracamy do stanu „zakup zamknięty”. Nie kasujemy ich, tylko przepinamy (warunek Ethana przy PR5):
+
+- bloki „zakup otwarty (wartość z modułu)” w testach `PurchaseClosedPanelViews`, `PanelPurchaseStates`, `DashboardTrialBanner`, `DlaSalonowPricingOnSale` i `legal-paid-terms` wracają na atrapę przełącznika z wartością „zamknięty”, a asercje stanu zamkniętego znów biorą wartość z modułu;
+- testy przeglądarkowe `tests/dashboard/read-only-purchase.spec.ts` i `tests/dashboard/no-subscription-purchase.spec.ts` wracają do pomijania przy zamkniętym zakupie (`test.skip`);
+- instrukcja pomocy w PDF (`public/pomoc/myhelper-instrukcja.pdf`) generujemy ponownie poleceniem `pnpm pomoc:pdf` po przełączeniu, bo test porównuje jej metadane z `PAID_TERMS_PUBLISHED`.
+
+Przy samym otwarciu (PR5 scalany po krokach 1–4) obowiązują trzy zasady: w oknie od scalenia do wdrożenia nic innego nie wchodzi do głównej gałęzi; w tym oknie nie zmieniamy `AI_IN_PLAN`; czerwone testy przeglądarkowe pełne na głównej gałęzi po scaleniu oznaczają natychmiastowe cofnięcie PR5 (revert) przed jakimkolwiek wdrożeniem. Jedyny wyjątek to błąd samego importu stałej w teście przeglądarkowym, który można naprawić jednym commitem z recenzją.
 
 Potem wdrożenie tą samą drogą co w kroku 5 (workflow `deploy-cloud-run.yml`, główna gałąź) i sprawdzenie, że zakup znów jest zamknięty: strona cennika i panel pokazują informację o zamkniętym zakupie.
 
