@@ -208,7 +208,7 @@ Potem wdrożenie tą samą drogą co w kroku 5 (workflow `deploy-cloud-run.yml`,
 
 Skutki, o których trzeba pamiętać:
 
-- Wersja regulaminu wraca do poprzedniej (z 10 grudnia 2026). Zgody złożone na wersję płatną (z datą dnia wdrożenia) różnią się wtedy od obowiązującej wersji, więc salon, który już zaakceptował wersję płatną, zostanie poproszony o ponowną akceptację przy kolejnym zakupie.
+- Wersja regulaminu wraca do poprzedniej (z 10 grudnia 2026). Zgody złożone na wersję płatną (z datą dnia wdrożenia) stają się wtedy „starsze” niż obowiązująca wersja, więc salon, który już zaakceptował wersję płatną, zostanie poproszony o ponowną akceptację przy kolejnym zakupie.
 - Subskrypcje już opłacone w Stripe nie znikają same. Każdy prawdziwy zakup z okresu otwarcia obsługujemy ręcznie: zwrot, faktura korygująca i anulowanie subskrypcji w Stripe (`docs/operations/fakturowanie-planow.md`). Webhook nadal działa i przyjmuje zdarzenia także po wycofaniu, żeby odnowienia i anulowania trafiały do bazy.
 - Ceny, sekrety, webhook i alert zostają w Stripe i w chmurze bez zmian. Nie usuwamy ich przy wycofaniu, bo ponowne otwarcie sprzedaży wymaga wtedy tylko nowego PR i wdrożenia.
 
