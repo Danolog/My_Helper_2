@@ -5,7 +5,7 @@ import { requireSalonStaff } from "@/lib/salon-context";
 import { requireWritableSalon } from "@/lib/salon-write-access";
 import { clientImportDisabledResponse } from "@/lib/server/frozen-guard";
 import { SUBMIT_ERROR_TEXTS } from "@/lib/client-import/review-texts";
-import { DPA_REQUIRED_CODE, hasDpaAcceptance, readImportKeys } from "@/lib/server/client-import";
+import { DPA_REQUIRED_CODE, getDpaAcceptanceState, readImportKeys } from "@/lib/server/client-import";
 
 /**
  * GET /api/clients/import/keys — znormalizowane klucze telefonów (E.164)
@@ -32,14 +32,15 @@ export async function GET() {
     const salonReadOnly = await requireWritableSalon(salonId);
     if (salonReadOnly) return salonReadOnly;
 
-    if (!(await hasDpaAcceptance(salonId))) {
-      logger.info("[ClientImport API] Keys refused: no DPA acceptance", { salonId });
+    const dpaState = await getDpaAcceptanceState(salonId);
+    if (dpaState !== "current") {
+      logger.info("[ClientImport API] Keys refused: no current DPA acceptance", { salonId, dpaState });
       return NextResponse.json(
         {
           success: false,
           code: DPA_REQUIRED_CODE,
           // Ten sam tekst co ekran i POST (recenzja #697, Leo N-9).
-          error: SUBMIT_ERROR_TEXTS.DPA_REQUIRED,
+          error: dpaState === "outdated" ? SUBMIT_ERROR_TEXTS.DPA_CHANGED : SUBMIT_ERROR_TEXTS.DPA_REQUIRED,
         },
         { status: 403 }
       );

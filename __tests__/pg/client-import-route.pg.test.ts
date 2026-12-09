@@ -27,6 +27,7 @@ import { and, eq, inArray, isNotNull, like, ne, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/clients/import/route";
 import { IMPORT_STATEMENT_VERSION } from "@/lib/client-import/review-texts";
+import { LEGAL_DOCUMENTS } from "@/lib/legal/documents";
 import { runClientImport } from "@/lib/server/client-import";
 import { GET } from "@/app/api/clients/import/keys/route";
 import { clientImports, clients, legalAcceptances, marketingConsents, salons, user } from "@/lib/schema";
@@ -130,7 +131,7 @@ suite("import klientek: prawdziwy Postgres, salony A–E", () => {
         salonId: ids[key],
         userId: OWNERS[KEYS.indexOf(key)]!,
         document: "dpa",
-        version: "it-t3",
+        version: LEGAL_DOCUMENTS.dpa.version as string,
         source: "create_salon",
       }))
     );

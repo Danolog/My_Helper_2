@@ -20,6 +20,7 @@ import {
   phoneDedupKey,
 } from "@/lib/client-import/normalize";
 import type { RawImportRow } from "@/lib/client-import/columns";
+import { requiredLegalVersions } from "@/lib/legal/acceptance";
 import { IMPORT_STATEMENT_VERSION } from "@/lib/client-import/review-texts";
 import { classifyImportRows, type ImportClient, type ImportRowError } from "@/lib/client-import/rows";
 import { CLIENT_IMPORT_SOURCES, clientImports, clients, legalAcceptances } from "@/lib/schema";
@@ -218,24 +219,34 @@ export async function readImportBody(
   }
 }
 
+/** Stan akceptacji umowy powierzenia salonu względem bieżącej wersji. */
+export type DpaAcceptanceState = "current" | "outdated" | "missing";
+
 /**
- * Czy salon ma wpis akceptacji umowy powierzenia (`legal_acceptances`,
- * `document = 'dpa'`, E-7). Akceptacji w imporcie nie zbieramy (MVP).
+ * Stan akceptacji umowy powierzenia (`legal_acceptances`, `document = 'dpa'`, E-7).
+ * Akceptacji w imporcie nie zbieramy (MVP; ścieżka: kontakt z pomocą).
  *
- * Wersji nie porównujemy, bo dziś istnieje jedna wersja DPA, a § 1 ust. 7
- * wiąże salon nową wersją także w trybie zmiany regulaminu. Gdy wejdzie wersja
- * DPA wymagająca ponownej akceptacji, ta funkcja musi porównać `version`
- * z rejestrem dokumentów (`src/lib/legal/documents.ts`) — recenzje #691 i #692 (Ryan).
+ * `current` tylko gdy jest wpis z bieżącą wersją DPA z rejestru dokumentów
+ * (`requiredLegalVersions()`, ta sama wersja co przy zakupie planu). Wpisy
+ * starszych wersji dają `outdated`, brak wpisów `missing`. Gdy rejestr nie
+ * podaje bieżącej wersji (dokumenty nieopublikowane), nic nie jest `current`.
  */
-export async function hasDpaAcceptance(salonId: string): Promise<boolean> {
+export async function getDpaAcceptanceState(salonId: string): Promise<DpaAcceptanceState> {
   const rows = await forSalon(salonId).raw((tx) =>
     tx
-      .select({ id: legalAcceptances.id })
+      .select({ version: legalAcceptances.version })
       .from(legalAcceptances)
       .where(and(eq(legalAcceptances.salonId, salonId), eq(legalAcceptances.document, "dpa")))
-      .limit(1)
   );
-  return rows.length > 0;
+  if (rows.length === 0) return "missing";
+  const required = requiredLegalVersions();
+  if (required && rows.some((row) => row.version === required.dpa)) return "current";
+  return "outdated";
+}
+
+/** Czy salon ma akceptację bieżącej wersji umowy powierzenia. */
+export async function hasDpaAcceptance(salonId: string): Promise<boolean> {
+  return (await getDpaAcceptanceState(salonId)) === "current";
 }
 
 /**

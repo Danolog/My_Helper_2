@@ -20,6 +20,7 @@ import { clientImports, clients } from "@/lib/schema";
 import { IMPORT_LIMITS } from "@/lib/client-import/normalize";
 import { IMPORT_STATEMENT_VERSION, SUBMIT_ERROR_TEXTS } from "@/lib/client-import/review-texts";
 import { IMPORT_BODY_MAX_BYTES, readImportBody } from "@/lib/server/client-import";
+import { LEGAL_DOCUMENTS } from "@/lib/legal/documents";
 import { SALON_A } from "./salon-staff-harness";
 
 const h = await vi.hoisted(async () => {
@@ -62,6 +63,8 @@ vi.mock("@/lib/logger", () => ({ logger: h.logger }));
 vi.mock("@/lib/server/client-import-flag", () => ({ isClientImportEnabled: () => true }));
 
 const { m } = h;
+const CURRENT_DPA = LEGAL_DOCUMENTS.dpa.version as string;
+const OLD_DPA = "2020-01-01";
 const REQUEST_ID = "5f0c1d2e-3a4b-4c5d-8e6f-7a8b9c0d1e2f";
 const IMPORT_ID = "9a9a9a9a-1b1b-4c2c-8d3d-4e4e4e4e4e4e";
 
@@ -112,7 +115,7 @@ function post(payload: unknown, headers: Record<string, string> = {}) {
 /** Właścicielka z akceptacją DPA; dalej kolejka transakcji importu. */
 function ownerWithDpa() {
   m.asOwnerOf(SALON_A, "owner-a");
-  m.txRows.push([{ id: "dpa-1" }]);
+  m.txRows.push([{ version: CURRENT_DPA }]);
 }
 
 /** Transakcja importu: brak poprzedniej paczki, liczba importów z 24 h, karty kartoteki, id paczki. */
@@ -463,6 +466,34 @@ describe("POST /api/clients/import — 401 / 403", () => {
     expect(h.state.transactions).toBe(1);
     expect(h.state.insertTables).toEqual([]);
   });
+
+  it("tylko stara wersja umowy powierzenia → 403 DPA_REQUIRED z informacją o zmianie umowy", async () => {
+    m.asOwnerOf(SALON_A);
+    m.txRows.push([{ version: OLD_DPA }]);
+    const res = await post(body([{ firstName: PII.first }]));
+    expect(res.status).toBe(403);
+    const json = await res.json();
+    expect(json.code).toBe("DPA_REQUIRED");
+    expect(json.error).toBe(SUBMIT_ERROR_TEXTS.DPA_CHANGED);
+    expect(json.error).not.toBe(SUBMIT_ERROR_TEXTS.DPA_REQUIRED);
+    expect(h.state.transactions).toBe(1);
+    expect(h.state.insertTables).toEqual([]);
+  });
+
+  it("stara i bieżąca wersja umowy powierzenia → import przechodzi", async () => {
+    m.asOwnerOf(SALON_A, "owner-a");
+    m.txRows.push([{ version: OLD_DPA }, { version: CURRENT_DPA }]);
+    importTx();
+    const res = await post(body([{ firstName: PII.first, phone: PII.phone }]));
+    expect(res.status).toBe(200);
+  });
+
+  it("bieżąca wersja umowy powierzenia → import przechodzi", async () => {
+    ownerWithDpa();
+    importTx();
+    const res = await post(body([{ firstName: PII.first, phone: PII.phone }]));
+    expect(res.status).toBe(200);
+  });
 });
 
 describe("POST /api/clients/import — 400 (nic nie zapisane, bez wartości w odpowiedzi)", () => {
@@ -760,6 +791,17 @@ describe("GET /api/clients/import/keys", () => {
     expect(h.state.transactions).toBe(1);
   });
 
+  it("tylko stara wersja DPA → 403 DPA_REQUIRED z informacją o zmianie umowy, kartoteka nieczytana", async () => {
+    m.asOwnerOf(SALON_A);
+    m.txRows.push([{ version: OLD_DPA }]);
+    const res = await GET();
+    expect(res.status).toBe(403);
+    const json = await res.json();
+    expect(json.code).toBe("DPA_REQUIRED");
+    expect(json.error).toBe(SUBMIT_ERROR_TEXTS.DPA_CHANGED);
+    expect(h.state.transactions).toBe(1);
+  });
+
   it("tryb tylko do odczytu → 403 SALON_READ_ONLY", async () => {
     m.asOwnerOf(SALON_A);
     vi.mocked(requireWritableSalon).mockResolvedValueOnce(
@@ -773,7 +815,7 @@ describe("GET /api/clients/import/keys", () => {
 
   it("błąd bazy → 500, odpowiedź i log bez kluczy", async () => {
     m.asOwnerOf(SALON_A);
-    m.txRows.push([{ id: "dpa-1" }]);
+    m.txRows.push([{ version: CURRENT_DPA }]);
     h.state.failWith = new Error(`select params: ${PII.phoneE164}`);
     const res = await GET();
     expect(res.status).toBe(500);
