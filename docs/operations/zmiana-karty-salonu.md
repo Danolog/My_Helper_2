@@ -43,9 +43,19 @@ Linków nie zapisujemy w repozytorium, w zgłoszeniach ani w wiadomościach zesp
 Gdy salon mimo to prześle dane karty:
 
 1. Nie używamy ich, nawet jeśli salon prosi o „szybkie wpisanie". Nie ma wyjątków od tego zakazu, także w pilnej sprawie.
-2. Usuwamy wiadomość ze skrzynki, a potem także z kosza, a zdjęcie i notatkę z telefonu. Nie przekazujemy jej dalej i nie robimy zrzutu ekranu. Przy rozmowie telefonicznej przerywamy podawanie danych, zanim padnie cały numer, i niczego nie zapisujemy.
-3. Odpisujemy salonowi uprzejmie i konkretnie: że z powodów bezpieczeństwa nie przyjmujemy danych karty tą drogą, że wiadomość usunęliśmy, że prosimy o zmianę karty przez bezpieczny link od Stripe, który dołączamy. Jeśli salon sam uważa, że dane mogły się dostać w niepowołane ręce, może zgłosić to swojemu bankowi.
-4. Informujemy Felixa o zdarzeniu (bez podawania treści danych), a Felix Ryana, żeby ocenił, czy trzeba coś jeszcze zrobić. Liczba takich zdarzeń trafia do przeglądu kwartalnego.
+2. Usuwamy wiadomość nie tylko z głównej skrzynki, ale też z folderów systemowych (wysłane, archiwum, kosz) i z kopii na telefonie, bo skasowanie w programie pocztowym nie zawsze usuwa pozostałe kopie. Usuwamy też zdjęcie i notatkę z telefonu. Nie obiecujemy salonowi nic o kopiach zapasowych dostawcy poczty. Nie przekazujemy wiadomości dalej i nie robimy zrzutu ekranu. Przy rozmowie telefonicznej przerywamy podawanie danych, zanim padnie cały numer, i niczego nie zapisujemy.
+3. Odpisujemy salonowi świeżą wiadomością, nie przez „odpowiedz", albo usuwamy cały cytat. Domyślna odpowiedź cytuje wiadomość salonu, więc numer karty wróciłby do nas i do salonu w nowej wiadomości. Odpisujemy uprzejmie i konkretnie: że z powodów bezpieczeństwa nie przyjmujemy danych karty tą drogą, że wiadomość usunęliśmy, że prosimy o zmianę karty przez bezpieczny link od Stripe, który dołączamy. Jeśli salon sam uważa, że dane mogły się dostać w niepowołane ręce, może zgłosić to swojemu bankowi.
+4. Informujemy Felixa o zdarzeniu (bez podawania treści danych), a Felix Ryana, który klasyfikuje je według progu poniżej. Liczba takich zdarzeń trafia do przeglądu kwartalnego.
+
+**Próg: kiedy to naruszenie ochrony danych.** Samo przysłanie numeru karty przez salon, gdy dane zostały tylko w naszej skrzynce i je usunęliśmy, nie jest naruszeniem naszego bezpieczeństwa (art. 4 pkt 12 RODO). Salon sam ujawnił swoje dane, a my nie straciliśmy nad nimi kontroli. Wpisujemy zdarzenie do wewnętrznego rejestru (art. 33 ust. 5 RODO), bez zgłoszenia do UODO i bez zawiadamiania salonu o naruszeniu.
+
+Naruszeniem zdarzenie staje się, gdy zachodzi którykolwiek z warunków:
+
+- dane trafiły do osoby lub systemu spoza zakresu: zostały przekazane dalej, wpisane w zgłoszeniu, na czacie zespołu, w notatce, arkuszu lub repozytorium albo wysłane do złego adresata;
+- skrzynka lub urządzenie z danymi zostały przejęte, zgubione albo dostępne dla osoby nieuprawnionej, zanim dane usunęliśmy;
+- karta należy do osoby trzeciej, a nie do salonu ani jego właściciela (np. klienta salonu), i dane wyszły poza naszą skrzynkę.
+
+Wtedy: Ryan ocenia ryzyko tego samego dnia i uruchamia instrukcję incydentu. Jeśli ryzyko dla osób jest niepomijalne (dane karty z kodem takie są), zgłaszamy je do UODO w ciągu 72 godzin od stwierdzenia naruszenia. Jeśli ryzyko jest wysokie, zawiadamiamy osobę, której dane dotyczą, razem z radą, by zgłosiła się do swojego banku. Darka informujemy od razu, gdy dane wyszły poza nas.
 
 ## Wzór wiadomości do salonu
 
