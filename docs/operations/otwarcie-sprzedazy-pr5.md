@@ -53,9 +53,9 @@ Harmonogram ponowień ustawiamy tak, aby wszystkie próby zmieściły się w sie
 
 Jeśli korzystamy z portalu klienta Stripe, w jego ustawieniach zostawiamy wyłącznie zmianę metody płatności. Wyłączamy w nim: anulowanie subskrypcji, zmianę planu, zmianę ilości i pobieranie faktur. Powód: anulowanie i zmiana planu mają swoje ścieżki w aplikacji i w procedurach ręcznych (regulamin punkty 6.4, 12.10 i 12.11; instrukcje `docs/operations/zmiana-planu-oplaconej-subskrypcji.md` i `docs/operations/zmiana-karty-salonu.md`). Zmiana zrobiona w portalu omija te ścieżki, a nasza baza nie dowiedziałaby się o niej we właściwym momencie.
 
-### 1f. Webhook z ośmioma zdarzeniami
+### 1f. Webhook z dziewięcioma zdarzeniami
 
-W Stripe dodajemy punkt końcowy (webhook) wskazujący na adres `/api/stripe/webhook` wdrożonej aplikacji i zaznaczamy dokładnie te osiem zdarzeń:
+W Stripe dodajemy punkt końcowy (webhook) wskazujący na adres `/api/stripe/webhook` wdrożonej aplikacji i zaznaczamy dokładnie te dziewięć zdarzeń:
 
 1. `checkout.session.completed`
 2. `checkout.session.async_payment_succeeded`
@@ -65,8 +65,11 @@ W Stripe dodajemy punkt końcowy (webhook) wskazujący na adres `/api/stripe/web
 6. `invoice.payment_failed`
 7. `customer.subscription.updated`
 8. `customer.subscription.deleted`
+9. `charge.refunded`
 
-Powód: bez któregoś z nich aplikacja nie dowie się o zdarzeniu. Na przykład bez `invoice.paid` odnowienie nie przedłuży dostępu, a bez `checkout.session.expired` porzucona płatność zablokuje salonowi następną próbę zakupu. Zdarzeń ponad te osiem nie dodajemy.
+Powód: bez któregoś z nich aplikacja nie dowie się o zdarzeniu. Na przykład bez `invoice.paid` odnowienie nie przedłuży dostępu, a bez `checkout.session.expired` porzucona płatność zablokuje salonowi następną próbę zakupu. Bez `charge.refunded` pełny zwrot za plan przy odstąpieniu od umowy (punkt 14.3 regulaminu) nie kończy subskrypcji: Stripe pobrałby kolejną opłatę za miesiąc, a panel salonu dalej pokazywałby plan. Z tym zdarzeniem aplikacja sama anuluje subskrypcję od razu po pełnym zwrocie. Zdarzeń ponad te dziewięć nie dodajemy.
+
+Jeśli webhook jest już utworzony z ośmioma zdarzeniami, w jego ustawieniach w panelu Stripe dopisujemy `charge.refunded`. Sekret podpisu się nie zmienia, więc kroku 1g nie powtarzamy.
 
 Po utworzeniu Stripe pokazuje sekret podpisu webhooka (zaczyna się od `whsec_`). Zostaje on w panelu do kroku 1g.
 
@@ -216,7 +219,7 @@ Skutki, o których trzeba pamiętać:
 
 - Nie wdrażać PR5, zanim kroki 1 do 4 mają zapis o zamknięciu.
 - Nie włączać Stripe Tax, Adaptive Pricing ani automatycznych faktur i paragonów Stripe.
-- Nie dodawać zdarzeń webhooka ponad osiem wymienionych i nie pomijać żadnego z nich.
+- Nie dodawać zdarzeń webhooka ponad dziewięć wymienionych i nie pomijać żadnego z nich.
 - Nie wpisywać do repozytorium, do tego dokumentu ani do zgłoszeń: kluczy i sekretów Stripe, identyfikatorów cen, identyfikatora projektu chmury, adresów e-mail, numerów płatności i subskrypcji.
 - Nie czyścić pól `scheduled_*` bez pełnej procedury zmiany danych na produkcji.
 - Nie przestawiać tylko jednego z dwóch przełączników otwarcia zakupu.

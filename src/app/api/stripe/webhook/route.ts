@@ -29,7 +29,11 @@ import { STRIPE_LOCKED_READ_OPTIONS, type SubscriptionTx } from "@/lib/subscript
 import { paidPeriodEndSql, paidPeriodStartSql } from "@/lib/subscription-paid-period";
 import { notifyOwnerOfFailedPayment } from "@/lib/subscription-payment-failed";
 import { hasRealStripeSubscription, pastDueGraceEndsAt } from "@/lib/subscription-predicates";
-import { subscriptionStateFromStripe, withLockedStripeSubscriptionRow } from "@/lib/subscription-sync";
+import {
+  isStripeSubscriptionEnded,
+  subscriptionStateFromStripe,
+  withLockedStripeSubscriptionRow,
+} from "@/lib/subscription-sync";
 
 /**
  * Raw invoice data from Stripe webhook events.
@@ -86,6 +90,24 @@ interface RawSubscriptionData {
 }
 
 /**
+ * Raw charge data from `charge.refunded`. `invoice` exists only in payloads of
+ * endpoints on API versions before 2025-03-31.basil; on newer versions (the
+ * library's 2026-01-28.clover included) the invoice is found through
+ * `invoicePayments.list` by `payment_intent`.
+ */
+interface RawChargeData {
+  id: string;
+  amount: number;
+  amount_refunded: number;
+  refunded?: boolean;
+  payment_intent?: string | { id: string } | null;
+  invoice?: string | { id: string } | null;
+}
+
+/** Znacznik anulowania po pełnym zwrocie (cancellation_details.comment w Stripe). */
+const FULL_REFUND_CANCEL_COMMENT = "full_refund";
+
+/**
  * Extract subscription ID from an invoice, handling both old and new Stripe API formats.
  */
 function getSubscriptionIdFromInvoice(invoice: RawInvoiceData): string | null {
@@ -125,6 +147,10 @@ function getPaymentIntentIdFromInvoice(invoice: RawInvoiceData, fallback: string
  * - invoice.payment_failed: failed payment recorded when the invoice amount and currency can be converted (otherwise an error is logged), state synced from Stripe; past_due + newly recorded attempt → e-mail to the salon owner (one per invoice on the older API version that sends invoice.payment_intent, one per retry attempt on the newer one; a send failure is logged, still 200)
  * - customer.subscription.updated / deleted: state synced from Stripe (never the plan)
  *   (the event is only a signal — see src/lib/subscription-sync.ts)
+ * - charge.refunded: a FULL refund of a subscription invoice payment (withdrawal,
+ *   terms 14.3) cancels the Stripe subscription immediately (no proration, no
+ *   invoice) and syncs the local state; a partial refund → warn only; a payment
+ *   without a subscription invoice (deposit, voucher) → skipped
  *
  * And deposit (zadatek) Checkout events (metadata.kind === "deposit"):
  * - checkout.session.completed (payment_status "paid") /
@@ -197,6 +223,10 @@ export async function POST(request: Request) {
       case "customer.subscription.updated":
       case "customer.subscription.deleted":
         await handleSubscriptionChanged(event, stripe);
+        break;
+
+      case "charge.refunded":
+        await handleChargeRefunded(event, stripe);
         break;
 
       case "checkout.session.completed":
@@ -565,8 +595,11 @@ async function handleInvoicePaymentFailed(event: Stripe.Event, stripe: Stripe) {
  * CURRENT Stripe state (not the event payload) under the stripe_sub lock.
  */
 async function handleSubscriptionChanged(event: Stripe.Event, stripe: Stripe) {
-  const stripeSubscriptionId = (event.data.object as unknown as RawSubscriptionData).id;
+  await syncSubscriptionFromStripe(event, stripe, (event.data.object as unknown as RawSubscriptionData).id);
+}
 
+/** Bieżący stan subskrypcji ze Stripe → wiersz salonu, pod blokadą stripe_sub (bez planu). */
+async function syncSubscriptionFromStripe(event: Stripe.Event, stripe: Stripe, stripeSubscriptionId: string) {
   const result = await withLockedStripeSubscriptionRow(stripe, stripeSubscriptionId, async (tx, sub, stripeSub) => {
     const state = subscriptionStateFromStripe(sub, stripeSub);
     if (state) {
@@ -584,6 +617,135 @@ async function handleSubscriptionChanged(event: Stripe.Event, stripe: Stripe) {
     eventType: event.type,
     ...result.value,
   });
+}
+
+function stripeObjectId(value: string | { id: string } | null | undefined): string | null {
+  if (!value) return null;
+  return typeof value === "string" ? value : value.id;
+}
+
+function isResourceMissing(error: unknown): boolean {
+  return typeof error === "object" && error !== null && (error as { code?: unknown }).code === "resource_missing";
+}
+
+/**
+ * Invoice paid by the refunded charge, or null (deposit / voucher payments have
+ * no invoice). Older payloads carry `charge.invoice`; on the library's API
+ * version the charge has no invoice field, so the invoice payment is looked up
+ * by the charge's PaymentIntent (one PaymentIntent pays at most one invoice).
+ */
+async function invoiceIdForCharge(stripe: Stripe, charge: RawChargeData): Promise<string | null> {
+  const legacyInvoiceId = stripeObjectId(charge.invoice);
+  if (legacyInvoiceId) return legacyInvoiceId;
+  const paymentIntentId = stripeObjectId(charge.payment_intent);
+  if (!paymentIntentId) return null;
+  const invoicePayments = await stripe.invoicePayments.list({
+    payment: { type: "payment_intent", payment_intent: paymentIntentId },
+    limit: 1,
+  });
+  const [invoicePayment] = invoicePayments.data;
+  if (!invoicePayment) return null;
+  return stripeObjectId(invoicePayment.invoice as string | { id: string });
+}
+
+/**
+ * Handle charge.refunded — terms 14.3: withdrawal within 14 days = full refund
+ * and the contract ends immediately. Support refunds the plan payment in the
+ * Stripe dashboard; a FULL refund of a subscription invoice payment cancels the
+ * subscription right away (`invoice_now: false`, `prorate: false`: no extra
+ * invoice, credit or refund), then the local row is synced from Stripe under the
+ * stripe_sub lock (the later customer.subscription.deleted finds it final).
+ *
+ * - partial refund (e.g. 6.5/16.4 refund for the unused part) → warn, no cancel;
+ * - payment without a subscription invoice (deposit, voucher) → skipped;
+ * - subscription already ended (duplicate purchase canceled at checkout,
+ *   repeated event) or missing in Stripe → 200 without a second cancel;
+ * - Stripe error on cancel while the subscription is still live → thrown
+ *   → 500 → Stripe retries the event (same as the duplicate-purchase cancel).
+ * Logs carry ids and amounts in minor units only.
+ */
+async function handleChargeRefunded(event: Stripe.Event, stripe: Stripe) {
+  const charge = event.data.object as unknown as RawChargeData;
+  const ids = { eventId: event.id, chargeId: charge.id };
+
+  const invoiceId = await invoiceIdForCharge(stripe, charge);
+  if (!invoiceId) {
+    logger.debug("charge.refunded without an invoice (not a plan payment), skipping", ids);
+    return;
+  }
+  const invoice = (await stripe.invoices.retrieve(invoiceId)) as unknown as RawInvoiceData;
+  const stripeSubscriptionId = getSubscriptionIdFromInvoice(invoice);
+  if (!stripeSubscriptionId) {
+    logger.debug("charge.refunded for an invoice without subscription, skipping", { ...ids, invoiceId });
+    return;
+  }
+  const planIds = { ...ids, invoiceId, stripeSubscriptionId };
+
+  const fullRefund = charge.refunded === true || (charge.amount > 0 && charge.amount_refunded >= charge.amount);
+  if (!fullRefund) {
+    logger.warn("PLAN_PAYMENT_PARTIAL_REFUND: plan payment partially refunded — subscription NOT canceled", {
+      ...planIds,
+      amount: charge.amount,
+      amountRefunded: charge.amount_refunded,
+    });
+    return;
+  }
+
+  const outcome = await cancelRefundedPlanSubscription(stripe, planIds);
+  if (outcome === "missing") return;
+  await syncSubscriptionFromStripe(event, stripe, stripeSubscriptionId);
+}
+
+type RefundCancelIds = { eventId: string; chargeId: string; invoiceId: string; stripeSubscriptionId: string };
+
+/** Stan subskrypcji w Stripe: `ended`, `live` albo `missing` (resource_missing). */
+async function refundedSubscriptionState(stripe: Stripe, stripeSubscriptionId: string) {
+  try {
+    const sub = await stripe.subscriptions.retrieve(stripeSubscriptionId);
+    return isStripeSubscriptionEnded(sub.status) ? "ended" : "live";
+  } catch (error) {
+    if (isResourceMissing(error)) return "missing";
+    throw error;
+  }
+}
+
+async function cancelRefundedPlanSubscription(
+  stripe: Stripe,
+  planIds: RefundCancelIds
+): Promise<"canceled" | "ended" | "missing"> {
+  const { stripeSubscriptionId } = planIds;
+  const before = await refundedSubscriptionState(stripe, stripeSubscriptionId);
+  if (before === "missing") {
+    logger.warn("PLAN_REFUND_SUBSCRIPTION_MISSING: refunded plan subscription not found in Stripe — nothing to cancel", planIds);
+    return "missing";
+  }
+  if (before === "ended") {
+    logger.info("Plan payment fully refunded, subscription already ended in Stripe", planIds);
+    return "ended";
+  }
+
+  try {
+    await stripe.subscriptions.cancel(stripeSubscriptionId, {
+      invoice_now: false,
+      prorate: false,
+      cancellation_details: { comment: FULL_REFUND_CANCEL_COMMENT },
+    });
+  } catch (error) {
+    // Równoległa dostawa tego samego zdarzenia albo anulowanie w panelu w tej chwili.
+    const after = await refundedSubscriptionState(stripe, stripeSubscriptionId).catch(() => "live" as const);
+    if (after !== "live") {
+      logger.info("Plan payment fully refunded, subscription ended concurrently", planIds);
+      return after === "missing" ? "missing" : "ended";
+    }
+    logger.error("PLAN_REFUND_CANCEL_FAILED: Stripe cancel after full refund failed — Stripe will retry the event", {
+      ...planIds,
+      ...toErrorIdentity(error),
+    });
+    throw error;
+  }
+
+  logger.warn("PLAN_REFUND_SUBSCRIPTION_CANCELED: plan payment fully refunded — subscription canceled immediately in Stripe", planIds);
+  return "canceled";
 }
 
 /**

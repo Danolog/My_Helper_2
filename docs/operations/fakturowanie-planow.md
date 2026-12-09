@@ -73,7 +73,11 @@ Pytania do księgowej (wpłata nienależna, okres na fakturze, JPK przy zwrocie 
 
 Każde oświadczenie o odstąpieniu złożone w terminie, czyli w ciągu czternastu dni od zakupu, od salonu prowadzonego jako jednoosobowa działalność przyjmujemy bez sprawdzania, czy umowa ma dla niego charakter zawodowy. Przy zakupie tego nie pytamy, więc nie ma czego sprawdzać. Odmowę spółce rozstrzyga Darek. Salon, którego oświadczenie przyjęliśmy, dostaje **pełny zwrot** całej zapłaconej kwoty. Pieniądze muszą wrócić najpóźniej w ciągu czternastu dni od dnia, w którym dostaliśmy oświadczenie o odstąpieniu. Robimy to wcześniej, najlepiej w dniu otrzymania oświadczenia. Czternaście dni to granica, a nie cel. Korekta do zera tego samego dnia co zwrot.
 
-Subskrypcję w Stripe anulujemy ze skutkiem natychmiastowym, żeby Stripe nie pobrał kolejnej opłaty.
+Subskrypcji nie anulujemy ręcznie. Pełny zwrot płatności za plan w Stripe sam kończy subskrypcję: aplikacja dostaje od Stripe wiadomość o zwrocie, anuluje subskrypcję ze skutkiem natychmiastowym, bez dodatkowych rozliczeń, i od razu odbiera salonowi plan. Dzięki temu Stripe nie pobierze kolejnej opłaty, a salon nie korzysta z planu po odstąpieniu. W logach aplikacji pojawia się wtedy ostrzeżenie zaczynające się od `PLAN_REFUND_SUBSCRIPTION_CANCELED`, z samymi identyfikatorami.
+
+Zwrot części płatności subskrypcji nie kończy. Takie zwroty robimy przy rozwiązaniu albo wypowiedzeniu umowy (części niżej), a w logach pojawia się wtedy ostrzeżenie `PLAN_PAYMENT_PARTIAL_REFUND`.
+
+Ręczne anulowanie w Stripe („Cancel subscription”, opcja natychmiast) robimy tylko wtedy, gdy automat nie zadziałał: w logach jest błąd `PLAN_REFUND_CANCEL_FAILED` powtarzający się dłużej niż godzinę albo po zwrocie subskrypcja w Stripe nadal ma stan aktywny. Pierwszy przypadek oznacza, że Stripe nie mógł przyjąć anulowania i sam ponawia próbę. Drugi zwykle oznacza, że w ustawieniach webhooka brakuje zdarzenia `charge.refunded` (docs/operations/otwarcie-sprzedazy-pr5.md, krok 1f).
 
 Liczbę odstąpień Felix pokazuje w raporcie tygodniowym. Jeśli przekroczy jedną dziesiątą zakupów, Felix wraca z propozycją zmian. Przyczyna: czternaście dni okresu próbnego i czternaście dni na odstąpienie dają razem prawie miesiąc pełnego planu bez zapłaty.
 

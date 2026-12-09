@@ -49,6 +49,7 @@ Handle these Stripe events:
 - `customer.subscription.deleted` - Cancellation
 - `invoice.payment_succeeded` - Renewal confirmation
 - `invoice.payment_failed` - Failed payment notification
+- `charge.refunded` - Full refund of a plan payment (withdrawal, terms 14.3) cancels the subscription immediately; partial refund only logged
 
 ## Opłacona sesja przy zamkniętym zakupie
 
