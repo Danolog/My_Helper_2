@@ -1,19 +1,13 @@
 "use client";
 
-import { ClipboardPaste, FileSpreadsheet, Mail, Smartphone, Store } from "lucide-react";
+import { ClipboardPaste, FileSpreadsheet, Smartphone, Store } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
-import {
-  DPA_CHANGED_TEXT,
-  DPA_REQUIRED_TEXT,
-  IMPORT_READ_ONLY_TEXT,
-  SOURCE_TEXTS,
-  type ImportSourceKind,
-} from "@/lib/client-import/texts";
-import { SUPPORT_CONTACT } from "@/lib/support-contact";
+import { IMPORT_READ_ONLY_TEXT, SOURCE_TEXTS, type ImportSourceKind } from "@/lib/client-import/texts";
 import type { ImportDpaStatus } from "../_hooks/use-import-dpa-status";
+import { ImportDpaAcceptance } from "./ImportDpaAcceptance";
 import { ImportStepCounter, type ImportStepPosition } from "./ImportStepCounter";
 
 const SOURCE_ORDER: readonly ImportSourceKind[] = ["booksy", "sheet", "contacts", "paste"];
@@ -26,15 +20,16 @@ const SOURCE_ICONS: Record<ImportSourceKind, LucideIcon> = {
 };
 
 /**
- * Krok 1 „Skąd masz listę?” (spec sekcja 3). Salon bez zapisanej akceptacji
- * umowy powierzenia widzi zamiast kafelków „Napisz do nas” — bez pola
- * akceptacji (W1, E-7). Salon w trybie tylko do odczytu widzi zamiast
+ * Krok 1 „Skąd masz listę?” (spec sekcja 3). Salon bez akceptacji bieżącej wersji
+ * umowy powierzenia widzi zamiast kafelków akceptację umowy (#840/#841; wcześniej
+ * „Napisz do nas”, W1, E-7). Salon w trybie tylko do odczytu widzi zamiast
  * kafelków wyjaśnienie (403 `SALON_READ_ONLY` to nie błąd sieci).
  */
 export function ImportSourceStep({
   dpaStatus,
   dpaOutdated = false,
   onRetry,
+  onDpaAccepted,
   onSelect,
   position,
 }: {
@@ -42,6 +37,8 @@ export function ImportSourceStep({
   /** Akceptacja starszej wersji umowy: tekst o zmianie umowy zamiast „brak akceptacji”. */
   dpaOutdated?: boolean;
   onRetry: () => void;
+  /** Po akceptacji umowy (albo odmowie, która zmienia stan): odświeżenie bramek importu. */
+  onDpaAccepted: () => void;
   onSelect: (source: ImportSourceKind) => void;
   /** „Krok 1 z 6” — tylko przy kafelkach, nie na ekranach stanu. */
   position?: ImportStepPosition | undefined;
@@ -59,13 +56,7 @@ export function ImportSourceStep({
     return (
       <Card data-testid="import-dpa-required">
         <CardContent className="flex flex-col gap-4 py-6">
-          <p className="text-base">{dpaOutdated ? DPA_CHANGED_TEXT : DPA_REQUIRED_TEXT}</p>
-          <Button asChild className="min-h-11 self-start">
-            <a href={`mailto:${SUPPORT_CONTACT}`}>
-              <Mail aria-hidden="true" />
-              Napisz do nas
-            </a>
-          </Button>
+          <ImportDpaAcceptance outdated={dpaOutdated} onAccepted={onDpaAccepted} />
         </CardContent>
       </Card>
     );
