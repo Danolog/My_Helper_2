@@ -36,7 +36,7 @@ import Stripe from "stripe";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { POST } from "@/app/api/subscriptions/checkout/route";
 import { PURCHASE_CLOSED_CODE, PURCHASE_CLOSED_MESSAGE } from "@/lib/features";
-import { DPA_ACCEPTANCE_REQUIRED_CODE, DPA_ACCEPTANCE_REQUIRED_MESSAGE, TERMS_VERSION_MISMATCH_CODE } from "@/lib/legal/checkout-consent";
+import { DPA_ACCEPTANCE_REQUIRED_CODE, DPA_ACCEPTANCE_REQUIRED_MESSAGE, DPA_VERSION_MISMATCH_MESSAGE, TERMS_VERSION_MISMATCH_CODE } from "@/lib/legal/checkout-consent";
 import { LEGAL_DOCUMENTS } from "@/lib/legal/documents";
 import { logger } from "@/lib/logger";
 import { SOLD_PLAN_SLUG } from "@/lib/plan-catalog";
@@ -394,7 +394,7 @@ describe("POST /api/subscriptions/checkout", () => {
     consent.dpaRows = [{ id: "dpa-acceptance-1" }];
     consent.dpaWheres.length = 0;
     consent.inserts.length = 0;
-    consent.insertResult = [{ id: "terms-acceptance-1" }];
+    consent.insertResult = [{ id: "terms-acceptance-1", document: "terms" }];
     consent.events.length = 0;
     mockForSalon.mockReset();
     mockRaw.mockReset();
@@ -1039,7 +1039,8 @@ describe("POST /api/subscriptions/checkout", () => {
       expect(params.success_url).toBe(
         "https://app.example.test/dashboard/subscription/success?session_id={CHECKOUT_SESSION_ID}",
       );
-      expect(params.cancel_url).toBe("https://app.example.test/pricing");
+      expect(params.cancel_url).toBe("https://app.example.test/dashboard/subscription");
+      expect(params.cancel_url).not.toContain("/pricing");
       expect(params.customer_email).toBe("wlasciciel@example.com");
       expect(params.metadata).toEqual({
         salonId: "salon-1",
@@ -1095,7 +1096,8 @@ describe("POST /api/subscriptions/checkout", () => {
       expect(params.success_url).toBe(
         "https://app.example.test/dashboard/subscription/success?session_id={CHECKOUT_SESSION_ID}",
       );
-      expect(params.cancel_url).toBe("https://app.example.test/pricing");
+      expect(params.cancel_url).toBe("https://app.example.test/dashboard/subscription");
+      expect(params.cancel_url).not.toContain("/pricing");
       expect(params.customer_email).toBe("wlasciciel@example.com");
       expect(params.metadata).toEqual({
         salonId: "salon-1",
@@ -2032,18 +2034,197 @@ describe("POST /api/subscriptions/checkout", () => {
       expectNoConsentNoStripe();
     });
 
-    it("409 DPA_ACCEPTANCE_REQUIRED bez akceptacji DPA w bieżącej wersji: komunikat z kontaktem, bez zgody i Stripe", async () => {
+    it("409 DPA_ACCEPTANCE_REQUIRED bez akceptacji DPA w bieżącej wersji i bez pola DPA: wersja i odnośnik do DPA, bez kontaktu, bez zgody i Stripe", async () => {
       consent.dpaRows = [];
 
       const res = await POST(checkoutRequest("basic"));
       const body = await res.json();
 
       expect(res.status).toBe(409);
-      expect(body).toEqual({ success: false, code: DPA_ACCEPTANCE_REQUIRED_CODE, error: DPA_ACCEPTANCE_REQUIRED_MESSAGE });
-      expect(DPA_ACCEPTANCE_REQUIRED_MESSAGE).toContain(SUPPORT_CONTACT);
+      expect(body).toEqual({
+        success: false,
+        code: DPA_ACCEPTANCE_REQUIRED_CODE,
+        dpaVersion: DPA_VERSION,
+        dpaHref: LEGAL_DOCUMENTS.dpa.href,
+        error: DPA_ACCEPTANCE_REQUIRED_MESSAGE,
+      });
+      expect(DPA_ACCEPTANCE_REQUIRED_MESSAGE).toBe(
+        "Zaznacz akceptację aktualnej umowy powierzenia i kup ponownie. Nic nie zostało pobrane.",
+      );
+      expect(DPA_ACCEPTANCE_REQUIRED_MESSAGE).not.toContain(SUPPORT_CONTACT);
       // Odczyt szuka wpisu DPA w bieżącej wersji; starsza wersja nie przechodzi.
       expect(new PgDialect().sqlToQuery(consent.dpaWheres[0] as SQL).params).toEqual(["salon-1", "dpa", DPA_VERSION]);
       expectNoConsentNoStripe();
+    });
+
+    it("(a) brak DPA i pole z bieżącą wersją DPA: dwa wpisy (DPA i regulamin, checkout, wersje z serwera) w jednym zapisie, potem Stripe; id regulaminu w metadata", async () => {
+      consent.dpaRows = [];
+      // Kolejność wierszy z RETURNING nie jest gwarantowana: id regulaminu wybierane po dokumencie.
+      consent.insertResult = [
+        { id: "dpa-acceptance-new", document: "dpa" },
+        { id: "terms-acceptance-1", document: "terms" },
+      ];
+
+      const res = await POST(
+        rawCheckoutRequest({ planSlug: "basic", acceptedTermsVersion: TERMS_VERSION, acceptedDpaVersion: DPA_VERSION }),
+      );
+
+      expect(res.status).toBe(200);
+      expect(consent.inserts).toEqual([
+        [
+          { salonId: "salon-1", userId: "user-1", document: "terms", version: TERMS_VERSION, source: "checkout" },
+          { salonId: "salon-1", userId: "user-1", document: "dpa", version: DPA_VERSION, source: "checkout" },
+        ],
+      ]);
+      expect(consent.events).toEqual(["dpa-read", "consent-insert", "stripe"]);
+      expect(mockRaw).toHaveBeenCalledWith("salon-1");
+      expect(mockSessionsCreate).toHaveBeenCalledTimes(1);
+      expect(mockSessionsCreate.mock.calls[0]![0].metadata.termsAcceptanceId).toBe("terms-acceptance-1");
+      expectNoWrites();
+    });
+
+    it("(a') wersja DPA z białymi znakami: po trim bieżąca, zapis wersji z serwera", async () => {
+      consent.dpaRows = [];
+      consent.insertResult = [
+        { id: "terms-acceptance-1", document: "terms" },
+        { id: "dpa-acceptance-new", document: "dpa" },
+      ];
+
+      const res = await POST(
+        rawCheckoutRequest({ planSlug: "basic", acceptedTermsVersion: TERMS_VERSION, acceptedDpaVersion: ` ${DPA_VERSION} ` }),
+      );
+
+      expect(res.status).toBe(200);
+      expect((consent.inserts[0] as unknown[])[1]).toEqual(
+        expect.objectContaining({ document: "dpa", version: DPA_VERSION, source: "checkout" }),
+      );
+    });
+
+    it.each([["2026-01-01"], ["1999-12-31"]])(
+      "(b) brak DPA w bieżącej wersji (np. stara) i pole ze starą wersją %s: 409 z bieżącą wersją, bez zapisu i Stripe",
+      async (acceptedDpaVersion) => {
+        consent.dpaRows = [];
+
+        const res = await POST(rawCheckoutRequest({ planSlug: "basic", acceptedTermsVersion: TERMS_VERSION, acceptedDpaVersion }));
+        const body = await res.json();
+
+        expect(res.status).toBe(409);
+        expect(body.code).toBe(DPA_ACCEPTANCE_REQUIRED_CODE);
+        expect(body.dpaVersion).toBe(DPA_VERSION);
+        expect(body.dpaHref).toBe(LEGAL_DOCUMENTS.dpa.href);
+        expect(body.error).toBe(DPA_VERSION_MISMATCH_MESSAGE);
+        expect(body.error).toBe("Umowa powierzenia zmieniła się od otwarcia strony. Odśwież stronę i zaakceptuj bieżącą wersję. Nic nie zostało pobrane.");
+        expect(consent.events).toEqual(["dpa-read"]);
+        expectNoConsentNoStripe();
+      },
+    );
+
+    it("brak pola DPA: dotychczasowy komunikat, nie komunikat o zmianie wersji", async () => {
+      consent.dpaRows = [];
+
+      const res = await POST(rawCheckoutRequest({ planSlug: "basic", acceptedTermsVersion: TERMS_VERSION }));
+      const body = await res.json();
+
+      expect(res.status).toBe(409);
+      expect(body.error).toBe(DPA_ACCEPTANCE_REQUIRED_MESSAGE);
+      expect(body.error).not.toBe(DPA_VERSION_MISMATCH_MESSAGE);
+      expectNoConsentNoStripe();
+    });
+
+    it("(c) DPA w bieżącej wersji już jest i przyszło pole DPA: tylko wpis regulaminu, bez drugiego wpisu DPA", async () => {
+      const res = await POST(
+        rawCheckoutRequest({ planSlug: "basic", acceptedTermsVersion: TERMS_VERSION, acceptedDpaVersion: DPA_VERSION }),
+      );
+
+      expect(res.status).toBe(200);
+      expect(consent.inserts).toEqual([
+        [{ salonId: "salon-1", userId: "user-1", document: "terms", version: TERMS_VERSION, source: "checkout" }],
+      ]);
+      expect(mockSessionsCreate).toHaveBeenCalledTimes(1);
+    });
+
+    it("(d) pracownik albo recepcja (brak salonu właściciela w sesji): 404 przed odczytem i zapisem, także z polem DPA", async () => {
+      mockGetUserSalonId.mockResolvedValue(null);
+      consent.dpaRows = [];
+
+      const res = await POST(
+        rawCheckoutRequest({ planSlug: "basic", acceptedTermsVersion: TERMS_VERSION, acceptedDpaVersion: DPA_VERSION }),
+      );
+
+      expect(res.status).toBe(404);
+      expect(mockRaw).not.toHaveBeenCalled();
+      expect(consent.events).toEqual([]);
+      expectNoConsentNoStripe();
+    });
+
+    it("(e) salonId, konto i wersja z body pominięte przy akceptacji DPA: wpisy z salonu i konta sesji, wersje z serwera", async () => {
+      consent.dpaRows = [];
+      consent.insertResult = [
+        { id: "terms-acceptance-1", document: "terms" },
+        { id: "dpa-acceptance-new", document: "dpa" },
+      ];
+
+      const res = await POST(
+        rawCheckoutRequest({
+          planSlug: "basic",
+          acceptedTermsVersion: TERMS_VERSION,
+          acceptedDpaVersion: DPA_VERSION,
+          salonId: "cudzy-salon",
+          userId: "cudze-konto",
+          dpaVersion: "1999-01-01",
+        }),
+      );
+
+      expect(res.status).toBe(200);
+      expect(mockForSalon).toHaveBeenCalledWith("salon-1");
+      expect(mockForSalon).not.toHaveBeenCalledWith("cudzy-salon");
+      expect(JSON.stringify(consent.inserts)).not.toMatch(/cudz|1999/);
+      expect(consent.inserts).toEqual([
+        [
+          { salonId: "salon-1", userId: "user-1", document: "terms", version: TERMS_VERSION, source: "checkout" },
+          { salonId: "salon-1", userId: "user-1", document: "dpa", version: DPA_VERSION, source: "checkout" },
+        ],
+      ]);
+    });
+
+    it.each([[""], ["   "], [123], [null], ["x".repeat(65)]])("400 przy acceptedDpaVersion = %j: bez odczytów, zgody i Stripe", async (acceptedDpaVersion) => {
+      consent.dpaRows = [];
+
+      const res = await POST(rawCheckoutRequest({ planSlug: "basic", acceptedTermsVersion: TERMS_VERSION, acceptedDpaVersion }));
+      const body = await res.json();
+
+      expect(res.status).toBe(400);
+      expect(body.details.acceptedDpaVersion).toBeDefined();
+      expect(mockRaw).not.toHaveBeenCalled();
+      expectNoConsentNoStripe();
+    });
+
+    it("błąd zapisu pary wpisów (DPA i regulamin): 500 bez Stripe", async () => {
+      consent.dpaRows = [];
+      consent.insertResult = Object.assign(new Error("db"), { code: "23514" });
+
+      const res = await POST(
+        rawCheckoutRequest({ planSlug: "basic", acceptedTermsVersion: TERMS_VERSION, acceptedDpaVersion: DPA_VERSION }),
+      );
+
+      expect(res.status).toBe(500);
+      expect((await res.json()).code).toBe("TERMS_ACCEPTANCE_NOT_RECORDED");
+      expect(mockGetStripe).not.toHaveBeenCalled();
+      expect(mockSessionsCreate).not.toHaveBeenCalled();
+    });
+
+    it("zapis zwraca wiersz regulaminu, ale nie wiersza DPA: 500 TERMS_ACCEPTANCE_NOT_RECORDED, Stripe niewołany", async () => {
+      consent.dpaRows = [];
+      consent.insertResult = [{ id: "terms-acceptance-1", document: "terms" }];
+
+      const res = await POST(
+        rawCheckoutRequest({ planSlug: "basic", acceptedTermsVersion: TERMS_VERSION, acceptedDpaVersion: DPA_VERSION }),
+      );
+
+      expect(res.status).toBe(500);
+      expect((await res.json()).code).toBe("TERMS_ACCEPTANCE_NOT_RECORDED");
+      expect(mockGetStripe).not.toHaveBeenCalled();
+      expect(mockSessionsCreate).not.toHaveBeenCalled();
     });
 
     it("dane do faktury niepełne: 409 BILLING_DATA_MISSING przed odczytem DPA i zapisem zgody", async () => {

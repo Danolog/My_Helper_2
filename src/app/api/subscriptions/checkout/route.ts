@@ -11,9 +11,11 @@ import { recordLegalAcceptances, requiredLegalVersions } from "@/lib/legal/accep
 import {
   DPA_ACCEPTANCE_REQUIRED_CODE,
   DPA_ACCEPTANCE_REQUIRED_MESSAGE,
+  DPA_VERSION_MISMATCH_MESSAGE,
   TERMS_VERSION_MISMATCH_CODE,
   TERMS_VERSION_MISMATCH_MESSAGE,
 } from "@/lib/legal/checkout-consent";
+import { LEGAL_DOCUMENTS } from "@/lib/legal/documents";
 import { logger } from "@/lib/logger";
 import { grossGrosze } from "@/lib/plan-price";
 import { strictRateLimit, getClientIp } from "@/lib/rate-limit";
@@ -143,8 +145,18 @@ function stripeUnavailableResponse() {
  *   Checked right after PURCHASE_CLOSED, before any database read. Documents not
  *   published → 503 TERMS_UNAVAILABLE (no consent possible); published without a
  *   version → 500 (configuration error).
- * - 409 DPA_ACCEPTANCE_REQUIRED: the salon has no `legal_acceptances` row for the
- *   DPA in the current version. Checked after the billing data, before any Stripe call.
+ * - DPA (umowa powierzenia): the salon has no `legal_acceptances` row for the DPA in
+ *   the current version and `acceptedDpaVersion` equals the current DPA version from the
+ *   server → the DPA row (document `dpa`, source `checkout`, version from the server) is
+ *   written together with the terms row, in one insert of the same forSalon transaction,
+ *   then Stripe as usual. A salon that already has the current DPA gets no new DPA row,
+ *   whatever the field says.
+ * - 409 DPA_ACCEPTANCE_REQUIRED (with `dpaVersion`, `dpaHref`): no current DPA row and
+ *   `acceptedDpaVersion` missing or different from the current version. Checked after
+ *   the billing data, before any Stripe call; nothing written. The panel then shows the
+ *   DPA field and sends both versions with the next request. When the field came but
+ *   differs from the current version (page opened before the DPA changed), the message is
+ *   DPA_VERSION_MISMATCH_MESSAGE ("refresh the page"); same code, status and fields.
  * - The consent row (`legal_acceptances`, document `terms`, source `checkout`,
  *   version from the server, salon from the session's owned salon, user from the
  *   session) is written by `recordLegalAcceptances` in its own short forSalon
@@ -159,7 +171,7 @@ function stripeUnavailableResponse() {
  * `getUserSalonId()` (salon whose `ownerId` is the session user), so an employee or
  * receptionist account gets 404 before any read or write.
  *
- * Request body: { planSlug, acceptedTermsVersion } — planSlug one of PLANS_ON_SALE
+ * Request body: { planSlug, acceptedTermsVersion, acceptedDpaVersion? } — planSlug one of PLANS_ON_SALE
  * (src/lib/plan-catalog.ts)
  * Response:     { url: string }
  */
@@ -195,7 +207,7 @@ export async function POST(request: Request) {
 
     // salonId z body (jesli ktos go wysle) schemat pomija (nieznane pola
     // znikaja z wyniku parse) — salon wylacznie z sesji (wyzej).
-    const { planSlug, acceptedTermsVersion } = subscriptionCheckoutSchema.parse(body);
+    const { planSlug, acceptedTermsVersion, acceptedDpaVersion } = subscriptionCheckoutSchema.parse(body);
 
     // Zakup planu zamknięty: odmowa przed odczytem planu, wywołaniem Stripe
     // i zapisem. Po sesji, żeby anonim nie poznał stanu sprzedaży.
@@ -379,8 +391,11 @@ export async function POST(request: Request) {
     // Umowa powierzenia w bieżącej wersji i zapis zgody na regulamin: jedna krótka
     // transakcja salonu, zatwierdzona przed jakimkolwiek wywołaniem Stripe. Wpis
     // zgody zostaje, gdy Stripe potem zawiedzie (zgodę salon złożył); błąd zapisu
-    // kończy żądanie 500 bez wywołania Stripe.
+    // kończy żądanie 500 bez wywołania Stripe. Bez DPA w bieżącej wersji akceptację
+    // DPA niesie pole `acceptedDpaVersion` równe bieżącej wersji: wtedy wpis DPA
+    // (wersja z serwera) w tym samym insercie co regulamin.
     let termsAcceptanceId: string;
+    let dpaAcceptanceId: string | null = null;
     try {
       const consent = await salon.raw(async (tx) => {
         const [dpa] = await tx
@@ -394,23 +409,38 @@ export async function POST(request: Request) {
             ),
           )
           .limit(1);
-        if (!dpa) return { recorded: false as const };
-        const [id] = await recordLegalAcceptances(tx, {
+        const acceptDpaNow = !dpa && acceptedDpaVersion === legalVersions.dpa;
+        if (!dpa && !acceptDpaNow) return { recorded: false as const };
+        const [id, dpaId] = await recordLegalAcceptances(tx, {
           salonId,
           userId: user.id,
-          acceptance: { source: "checkout", termsVersion: legalVersions.terms },
+          acceptance: acceptDpaNow
+            ? { source: "checkout", termsVersion: legalVersions.terms, dpaVersion: legalVersions.dpa }
+            : { source: "checkout", termsVersion: legalVersions.terms },
         });
         if (!id) throw new Error("legal_acceptances: brak wiersza po zapisie zgody");
-        return { recorded: true as const, id };
+        if (acceptDpaNow && !dpaId) throw new Error("legal_acceptances: brak wiersza DPA po zapisie zgody");
+        return { recorded: true as const, id, dpaId: acceptDpaNow ? (dpaId ?? null) : null };
       });
       if (!consent.recorded) {
-        logger.warn("Subscription checkout refused: DPA acceptance missing", { planSlug: plan.slug });
+        logger.warn("Subscription checkout refused: DPA acceptance missing", {
+          planSlug: plan.slug,
+          dpaFieldSent: acceptedDpaVersion !== undefined,
+        });
         return NextResponse.json(
-          { success: false, code: DPA_ACCEPTANCE_REQUIRED_CODE, error: DPA_ACCEPTANCE_REQUIRED_MESSAGE },
+          {
+            success: false,
+            code: DPA_ACCEPTANCE_REQUIRED_CODE,
+            dpaVersion: legalVersions.dpa,
+            dpaHref: LEGAL_DOCUMENTS.dpa.href,
+            // Pole przyszło, ale z inną wersją niż bieżąca (stara karta): komunikat z prośbą o odświeżenie.
+            error: acceptedDpaVersion !== undefined ? DPA_VERSION_MISMATCH_MESSAGE : DPA_ACCEPTANCE_REQUIRED_MESSAGE,
+          },
           { status: 409 },
         );
       }
       termsAcceptanceId = consent.id;
+      dpaAcceptanceId = consent.dpaId;
     } catch (consentError) {
       // Bez treści błędu bazy (może zawierać wartości wiersza): nazwa i kod wystarczą.
       logger.error("Subscription checkout refused: terms acceptance not recorded", {
@@ -429,6 +459,14 @@ export async function POST(request: Request) {
         },
         { status: 500 },
       );
+    }
+
+    if (dpaAcceptanceId) {
+      logger.info("Subscription checkout: DPA accepted at checkout", {
+        planSlug: plan.slug,
+        termsAcceptanceId,
+        dpaAcceptanceId,
+      });
     }
 
     // Attempt to create a real Stripe Checkout Session
@@ -628,7 +666,7 @@ export async function POST(request: Request) {
         payment_method_types: ["card"],
         line_items: [lineItem],
         success_url: `${origin}/dashboard/subscription/success?session_id={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${origin}/pricing`,
+        cancel_url: `${origin}/dashboard/subscription`,
         customer_email: user.email,
         expires_at: Math.floor(Date.now() / 1000) + CHECKOUT_SESSION_TTL_SECONDS,
         // Same identyfikatory (bez danych osobowych): wpis zgody łączy sesję

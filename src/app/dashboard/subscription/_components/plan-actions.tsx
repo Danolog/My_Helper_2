@@ -1,11 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import {
   Crown,
   Zap,
   Loader2,
-  ArrowUpRight,
   XCircle,
   ArrowUp,
   Sparkles,
@@ -24,6 +22,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { useState } from "react";
+import { CheckoutDpaConsentField } from "@/components/subscription/checkout-dpa-consent";
 import { CheckoutTermsConsentField } from "@/components/subscription/checkout-terms-consent";
 import {
   PlanPriceFootnote,
@@ -33,9 +32,15 @@ import { Button } from "@/components/ui/button";
 import type { AITier } from "@/lib/ai/plan-ai-limits";
 import { PLANS } from "@/lib/constants";
 import { isPlanPurchaseOpen } from "@/lib/features";
-import { TERMS_VERSION_MISMATCH_CODE, checkoutTermsConsent, trialForfeitApplies } from "@/lib/legal/checkout-consent";
+import {
+  DPA_ACCEPTANCE_REQUIRED_CODE,
+  TERMS_VERSION_MISMATCH_CODE,
+  checkoutDpaConsent,
+  checkoutTermsConsent,
+  trialForfeitApplies,
+} from "@/lib/legal/checkout-consent";
 import { logger } from "@/lib/logger";
-import { isPlanOnSale } from "@/lib/plan-catalog";
+import { SOLD_PLAN_SLUG, isPlanOnSale } from "@/lib/plan-catalog";
 import { netGrosze, planPriceDifference } from "@/lib/plan-price";
 import { PRO_INCLUDES_BASIC } from "@/lib/plan-features";
 import { PLAN_CHANGE_CONTACT_TEXT, PLAN_DOWNGRADE_CONTACT_TEXT } from "@/lib/support-contact";
@@ -45,6 +50,7 @@ import {
   purchaseBlockedText,
   upgradeDialogIntroText,
 } from "../_types";
+import { PanelPurchase } from "./panel-purchase";
 import type {
   SubscriptionData,
   PlanData,
@@ -89,7 +95,7 @@ interface PlanActionsProps {
   subscription: SubscriptionData;
   plan: PlanData;
   allPlans: AllPlansMap;
-  /** End of the period in which the purchase route refuses a new purchase (from the server), or null. */
+  /** Koniec okresu, w którym trasa zakupu odmawia nowego zakupu (z serwera), albo null. */
   purchaseBlockedUntil: string | null;
   /** Poziom AI z serwera (aiTier), nie z planu — steruje opisem AI w dialogu zmiany planu. */
   aiTier: AITier;
@@ -176,14 +182,17 @@ export function PlanActions({
         </p>
       )}
 
-      {/* Reactivate subscription if canceled and a new purchase is possible */}
-      {subscription.status === "canceled" && !purchaseBlockedUntil && isPlanPurchaseOpen() && (
-        <Button asChild>
-          <Link href="/pricing">
-            <ArrowUpRight className="h-4 w-4 mr-2" />
-            Aktywuj ponownie
-          </Link>
-        </Button>
+      {/* Anulowana, ponowny zakup nie odmówiony: zakup w panelu (zamknięty zakup = zdanie z kontaktem) */}
+      {subscription.status === "canceled" && !purchaseBlockedUntil && (
+        <PanelPurchase
+          id="canceled-accept-terms"
+          className="basis-full"
+          price={allPlans[SOLD_PLAN_SLUG]?.priceMonthly}
+          changePlanLoading={changePlanLoading}
+          onChangePlan={onChangePlan}
+          trialActive={false}
+          closedTestId="canceled-purchase-closed"
+        />
       )}
 
       <Button variant="ghost" size="sm" onClick={onRefresh}>
@@ -211,6 +220,9 @@ interface UpgradeDialogProps {
 /** Pole zgody na regulamin przy zakupie (wersja z rejestru dokumentów). */
 const TERMS_CONSENT = checkoutTermsConsent();
 
+/** Pole akceptacji umowy powierzenia (po 409 DPA_ACCEPTANCE_REQUIRED; wersja z rejestru dokumentów). */
+const DPA_CONSENT = checkoutDpaConsent();
+
 function UpgradeDialog({
   plan,
   allPlans,
@@ -228,14 +240,33 @@ function UpgradeDialog({
   // Zgoda na regulamin: bez zaznaczenia przycisk potwierdzenia jest nieaktywny.
   // Zamknięcie okna czyści zaznaczenie (każdy zakup to osobna zgoda).
   const [termsAccepted, setTermsAccepted] = useState(false);
-  const canConfirm = TERMS_CONSENT !== null && termsAccepted && !changePlanLoading;
+  // Pole umowy powierzenia dopiero po odmowie 409 DPA_ACCEPTANCE_REQUIRED; zostaje po
+  // zamknięciu okna (salon nadal nie ma DPA), a jego zaznaczenie czyści się jak zgoda.
+  const [dpaRequired, setDpaRequired] = useState(false);
+  const [dpaAccepted, setDpaAccepted] = useState(false);
+  const dpaReady = !dpaRequired || (DPA_CONSENT !== null && dpaAccepted);
+  const canConfirm = TERMS_CONSENT !== null && termsAccepted && dpaReady && !changePlanLoading;
   async function confirmUpgrade(version: string) {
-    const refusalCode = await onChangePlan("pro", version);
+    const refusalCode =
+      dpaRequired && DPA_CONSENT !== null
+        ? await onChangePlan("pro", version, DPA_CONSENT.version)
+        : await onChangePlan("pro", version);
     // Regulamin zmienił się w trakcie: zgoda dotyczyła poprzedniej wersji.
     if (refusalCode === TERMS_VERSION_MISMATCH_CODE) setTermsAccepted(false);
+    if (refusalCode === DPA_ACCEPTANCE_REQUIRED_CODE) {
+      setDpaRequired(true);
+      setDpaAccepted(false);
+    }
   }
   return (
-    <AlertDialog onOpenChange={(open) => !open && setTermsAccepted(false)}>
+    <AlertDialog
+      onOpenChange={(open) => {
+        if (!open) {
+          setTermsAccepted(false);
+          setDpaAccepted(false);
+        }
+      }}
+    >
       <AlertDialogTrigger asChild>
         <Button disabled={changePlanLoading}>
           {changePlanLoading ? (
@@ -339,11 +370,20 @@ function UpgradeDialog({
           disabled={changePlanLoading}
           trialActive={trialActive}
         />
+        {dpaRequired && (
+          <CheckoutDpaConsentField
+            id="upgrade-accept-dpa"
+            consent={DPA_CONSENT}
+            checked={dpaAccepted}
+            onCheckedChange={setDpaAccepted}
+            disabled={changePlanLoading}
+          />
+        )}
         <AlertDialogFooter>
           <AlertDialogCancel>Anuluj</AlertDialogCancel>
           <AlertDialogAction
             onClick={() => {
-              if (TERMS_CONSENT && termsAccepted) void confirmUpgrade(TERMS_CONSENT.version);
+              if (TERMS_CONSENT && termsAccepted && dpaReady) void confirmUpgrade(TERMS_CONSENT.version);
             }}
             disabled={!canConfirm}
           >

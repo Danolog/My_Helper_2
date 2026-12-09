@@ -20,6 +20,12 @@
  *   active/trialing przy istniejącym active/trialing tego salonu → 23505.
  * - `wheres`: warunki `.where(...)` kolejnych SELECT-ów i zapisów (`op`:
  *   `select` / `insert` / `update`), do sprawdzenia filtrów przez `PgDialect`.
+ * - `state.emulatePaymentsUnique` + `payments`: opcjonalna emulacja indeksu
+ *   unikalnego `subscription_payments.stripe_payment_intent_id` (wiersze po
+ *   commicie, klucz = identyfikator płatności). Konflikt: `ON CONFLICT DO NOTHING`
+ *   → brak zapisu, `returning` = `[]`; `ON CONFLICT DO UPDATE` → `set` tylko
+ *   gdy `setWhere` (prawdziwy SQL drizzle, `sqlMatches`) pasuje do istniejącego
+ *   wiersza; insert bez klauzuli konfliktu → 23505. Domyślnie wyłączona.
  *
  * Użycie (fabryki vi.mock nie widzą zwykłych importów):
  *   const f = await vi.hoisted(async () =>
@@ -28,6 +34,7 @@
  */
 import { salonSubscriptions, subscriptionPayments } from "@/lib/schema";
 import { SUBSCRIPTION_LOCK_NAMESPACE } from "@/lib/subscription-lock-namespace";
+import { sqlMatches } from "./sql-predicate";
 
 export interface FakeWrite {
   op: "insert" | "update";
@@ -48,7 +55,28 @@ export function createSubscriptionDbFake() {
     failNextSubscriptionWrite: null as { code: string } | null,
     /** Wyjątek przy następnej blokadzie (np. 40P01 zakleszczenie, 55P03 lock_timeout). */
     failNextLock: null as { code: string } | null,
+    /** Emulacja indeksu unikalnego na stripe_payment_intent_id (patrz `payments`). */
+    emulatePaymentsUnique: false,
   };
+  /** Zatwierdzone wiersze subscription_payments (nazwy kolumn z bazy), klucz = stripe_payment_intent_id. */
+  const payments = new Map<string, Record<string, unknown>>();
+  const PAYMENT_COLUMNS: Record<string, string> = {
+    subscriptionId: "subscription_id",
+    salonId: "salon_id",
+    amount: "amount",
+    currency: "currency",
+    stripePaymentIntentId: "stripe_payment_intent_id",
+    status: "status",
+    paidAt: "paid_at",
+  };
+  const toPaymentRow = (v: Record<string, unknown>) =>
+    Object.fromEntries(Object.entries(v).map(([k, val]) => [PAYMENT_COLUMNS[k] ?? k, val]));
+  function applyPayment(w: FakeWrite) {
+    if (!state.emulatePaymentsUnique || w.table !== "subscription_payments") return;
+    const key = w.values.stripePaymentIntentId;
+    if (typeof key !== "string") return;
+    payments.set(key, { ...(payments.get(key) ?? {}), ...toPaymentRow(w.values) });
+  }
 
   function tableName(t: unknown): FakeWrite["table"] {
     if (t === salonSubscriptions) return "salon_subscriptions";
@@ -85,8 +113,40 @@ export function createSubscriptionDbFake() {
   function writeChain(op: FakeWrite["op"], table: unknown, sink: FakeWrite[]) {
     const write: FakeWrite = { op, table: tableName(table), values: {} };
     const chain: Record<string, unknown> = {};
+    let conflict:
+      | { kind: "nothing" }
+      | { kind: "update"; set: Record<string, unknown>; setWhere?: Parameters<typeof sqlMatches>[0] | undefined }
+      | null = null;
+    // Wynik `returning` z emulacji indeksu unikalnego (null = emulacja nie dotyczy zapisu).
+    let emulated: unknown[] | null = null;
     const record = () => {
       log.push(`${op}:${write.table}`);
+      if (state.emulatePaymentsUnique && op === "insert" && write.table === "subscription_payments") {
+        const key = write.values.stripePaymentIntentId;
+        const existing = typeof key === "string" ? payments.get(key) : undefined;
+        if (!existing) {
+          emulated = [{ id: "payment-new", ...write.values }];
+          sink.push(write);
+          if (sink === committed) applyPayment(write);
+          return;
+        }
+        if (!conflict) {
+          throw Object.assign(new Error("duplicate key (subscription_payments_stripe_pi)"), { code: "23505" });
+        }
+        if (conflict.kind === "nothing" || (conflict.setWhere && !sqlMatches(conflict.setWhere, existing))) {
+          emulated = [];
+          return;
+        }
+        const upd: FakeWrite = {
+          op: "update",
+          table: "subscription_payments",
+          values: { ...conflict.set, stripePaymentIntentId: key },
+        };
+        emulated = [{ ...existing, ...toPaymentRow(upd.values) }];
+        sink.push(upd);
+        if (sink === committed) applyPayment(upd);
+        return;
+      }
       const status = write.values.status;
       if (
         op === "insert" &&
@@ -120,12 +180,20 @@ export function createSubscriptionDbFake() {
       wheres.push({ op, table: write.table, cond });
       return chain;
     };
-    chain.onConflictDoNothing = () => chain;
+    chain.onConflictDoNothing = () => {
+      conflict = { kind: "nothing" };
+      return chain;
+    };
+    chain.onConflictDoUpdate = (cfg: { set: Record<string, unknown>; setWhere?: Parameters<typeof sqlMatches>[0] }) => {
+      conflict = { kind: "update", set: cfg.set, setWhere: cfg.setWhere };
+      return chain;
+    };
     chain.returning = async () => {
       record();
       if (write.table === "subscription_payments" && state.paymentInsertResult) {
         return state.paymentInsertResult;
       }
+      if (emulated) return emulated;
       return [{ id: write.op === "insert" ? "sub-new" : "sub-updated", ...write.values }];
     };
     chain.then = (resolve: (r: unknown) => unknown, reject?: (e: unknown) => unknown) => {
@@ -179,6 +247,7 @@ export function createSubscriptionDbFake() {
       try {
         const result = await fn(tx);
         committed.push(...pending);
+        pending.forEach(applyPayment);
         log.push("commit");
         return result;
       } catch (e) {
@@ -200,7 +269,9 @@ export function createSubscriptionDbFake() {
     state.paymentInsertResult = null;
     state.failNextSubscriptionWrite = null;
     state.failNextLock = null;
+    state.emulatePaymentsUnique = false;
+    payments.clear();
   }
 
-  return { db, selects, committed, log, partialUniqueActiveTrialing, wheres, state, reset };
+  return { db, selects, committed, log, partialUniqueActiveTrialing, wheres, state, payments, reset };
 }

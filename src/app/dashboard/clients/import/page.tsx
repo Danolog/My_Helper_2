@@ -54,15 +54,17 @@ export default function ClientImportPage() {
  * zaproszenia — na ekranie jest najwyżej jeden kod QR.
  */
 function ClientImportScreen() {
-  const { status, keys, retry, refresh } = useImportDpaStatus();
+  const { status, keys, dpaOutdated, retry, refresh } = useImportDpaStatus();
   const [historyKey, setHistoryKey] = useState(0);
   const [inviteShownInFlow, setInviteShownInFlow] = useState(false);
   return (
     <div className="flex flex-col gap-8">
       <ClientImportFlow
         dpaStatus={status}
+        dpaOutdated={dpaOutdated}
         existingKeys={keys}
         onRetryDpa={retry}
+        onDpaAccepted={refresh}
         onInviteShownChange={setInviteShownInFlow}
         onImportChanged={() => {
           setHistoryKey((n) => n + 1);

@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import type { ColumnMapping, ImportField } from "@/lib/client-import/columns";
@@ -16,16 +15,11 @@ import type { ExistingClientKeys } from "@/lib/client-import/normalize";
 import { KEYS_BLOCKED_HEADING, KEYS_CHECKING_TEXT, KEYS_ERROR_TEXT } from "@/lib/client-import/review-texts";
 import type { ImportClient } from "@/lib/client-import/rows";
 import type { ImportResult } from "@/lib/client-import/submit";
-import {
-  DPA_REQUIRED_TEXT,
-  IMPORT_READ_ONLY_TEXT,
-  readErrorText,
-  type ImportSourceKind,
-} from "@/lib/client-import/texts";
-import { SUPPORT_CONTACT } from "@/lib/support-contact";
+import { IMPORT_READ_ONLY_TEXT, readErrorText, type ImportSourceKind } from "@/lib/client-import/texts";
 import type { ImportDpaStatus } from "../_hooks/use-import-dpa-status";
 import { ImportColumnMapping } from "./ImportColumnMapping";
 import { ImportConfirmStep } from "./ImportConfirmStep";
+import { ImportDpaAcceptance } from "./ImportDpaAcceptance";
 import {
   EMPTY_PASTE,
   ImportInputStep,
@@ -94,16 +88,25 @@ function toDraft(table: LoadedTable, mapping: ColumnMapping[], swapNames: boolea
  */
 export function ClientImportFlow({
   dpaStatus,
+  dpaOutdated = false,
   existingKeys = null,
   onRetryDpa,
+  onDpaAccepted,
   onReady,
   onImportChanged,
   onInviteShownChange,
 }: {
   dpaStatus: ImportDpaStatus;
+  /** Akceptacja starszej wersji umowy (przy `required`): tekst o zmianie umowy. */
+  dpaOutdated?: boolean;
   /** Klucze kartoteki z `GET …/import/keys` (duplikaty w podglądzie); null = pusta. */
   existingKeys?: ExistingClientKeys | null;
   onRetryDpa: () => void;
+  /**
+   * Po akceptacji umowy powierzenia (#840/#841): odświeżenie stanu bramek bez
+   * kasowania kluczy (strona: `refresh`). Bez niej — `onRetryDpa`.
+   */
+  onDpaAccepted?: () => void;
   /** Koniec kroku 3: dane gotowe do podglądu. */
   onReady?: (draft: ImportDraft) => void;
   /** Zapis albo cofnięcie paczki (np. odświeżenie historii importów). */
@@ -228,7 +231,9 @@ export function ClientImportFlow({
       {state.step === "source" && (
         <ImportSourceStep
           dpaStatus={dpaStatus}
+          dpaOutdated={dpaOutdated}
           onRetry={onRetryDpa}
+          onDpaAccepted={onDpaAccepted ?? onRetryDpa}
           onSelect={(source) => setState({ step: "input", source })}
           position={importStepPosition("source", null)}
         />
@@ -299,15 +304,12 @@ export function ClientImportFlow({
             <>
               {dpaStatus === "required" && (
                 <>
-                  <p role="status" className="text-base" data-testid="import-preview-keys-dpa-required">
-                    {DPA_REQUIRED_TEXT}
-                  </p>
-                  <Button asChild className="min-h-11 self-start">
-                    <a href={`mailto:${SUPPORT_CONTACT}`}>
-                      <Mail aria-hidden="true" />
-                      Napisz do nas
-                    </a>
-                  </Button>
+                  <ImportDpaAcceptance
+                    outdated={dpaOutdated}
+                    onAccepted={onDpaAccepted ?? onRetryDpa}
+                    textRole="status"
+                    textTestId="import-preview-keys-dpa-required"
+                  />
                 </>
               )}
               {dpaStatus === "readOnly" && (

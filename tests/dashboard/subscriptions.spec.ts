@@ -36,7 +36,7 @@ test.describe('Flow 9: Subscriptions & Stripe', () => {
 
     test('should display plan comparison (Basic vs Pro)', { tag: '@full' }, async ({ page }) => {
       await navigateToSubscription(page);
-      // For users without a plan, the page shows "Brak aktywnej subskrypcji" with "Wybierz plan" link
+      // For users without a plan, the page shows "Brak aktywnej subskrypcji" with the panel purchase block
       // For users with a plan, it shows plan details
       await expect(
         page.getByText(/basic|pro|brak.*subskrypcj|wybierz plan/i).first()

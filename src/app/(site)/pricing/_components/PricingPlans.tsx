@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useId } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Check,
@@ -11,13 +12,10 @@ import {
   BarChart3,
   ArrowRight,
   Sparkles,
-  Loader2,
 } from "lucide-react";
-import { toast } from "sonner";
-import { CheckoutTermsConsentField } from "@/components/subscription/checkout-terms-consent";
 import {
-  PlanPriceFootnote,
-  PlanPriceHeadline,
+  PlanNetPriceFootnote,
+  PlanNetPriceHeadline,
 } from "@/components/subscription/plan-price-headline";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -28,23 +26,29 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { AI_DISABLED_MESSAGE } from "@/lib/ai/plan-ai-limits";
-import { mutationFetch } from "@/lib/api-client";
 import { useSession } from "@/lib/auth-client";
 import { TRIAL_DAYS } from "@/lib/constants";
 import { PURCHASE_CLOSED_NO_CHARGE_TEXT, isPlanPurchaseOpen } from "@/lib/features";
-import { TERMS_VERSION_MISMATCH_CODE, checkoutTermsConsent } from "@/lib/legal/checkout-consent";
 import { PLANS_ON_SALE, SOLD_PLAN_SLUG } from "@/lib/plan-catalog";
 import { PLAN_AI_FEATURE_ROWS, PRO_INCLUDES_BASIC, featuresFor } from "@/lib/plan-features";
 import { currentRegistrationParams, withRegistrationParams } from "@/lib/registration-params";
+import { SUPPORT_CONTACT } from "@/lib/support-contact";
 import { PLAN_AFTER_TRIAL_TEXT, trialOfferText } from "@/lib/trial-offer";
-
-/** Adres, pod który zalogowany salon pisze w sprawie dalszego dostępu, gdy zakup jest zamknięty. */
-const CONTACT_EMAIL = "kontakt@nordsignal.cc";
 
 const LOAD_ERROR = "Nie udało się załadować planów cenowych. Spróbuj ponownie później.";
 
-/** Pole zgody na regulamin przy zakupie (wersja z rejestru dokumentów). */
-const TERMS_CONSENT = checkoutTermsConsent();
+/**
+ * Zakup planu odbywa się w panelu (regulamin pkt 12.2): tam salon widzi pole
+ * zgody na regulamin i zdanie o przepadających dniach okresu próbnego.
+ * Zalogowany salon dostaje na /pricing tylko odnośnik do tej strony.
+ */
+const PANEL_PURCHASE_HREF = "/dashboard/subscription";
+const PANEL_PURCHASE_LABEL = "Kup w panelu";
+/**
+ * Karta planu spoza SOLD_PLAN_SLUG (Pro): panel sprzedaje tylko SOLD_PLAN_SLUG,
+ * a Pro dochodzi po zakupie przez okno zmiany planu, więc karta nie obiecuje zakupu.
+ */
+const PANEL_GO_LABEL = "Przejdź do panelu";
 
 type Plan = {
   id: string;
@@ -72,14 +76,10 @@ interface PricingPlansProps {
  * (src/lib/plan-features.ts), cokolwiek zwróci API.
  */
 export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
+  const footnoteId = useId();
   const [plans, setPlans] = useState<Plan[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [checkoutLoading, setCheckoutLoading] = useState<string | null>(null);
-  // Zgoda na regulamin przy zakupie (zalogowany, zakup otwarty): bez niej przycisk
-  // zakupu jest nieaktywny, a żądanie wysyła wersję regulaminu z pola zgody.
-  const [termsAccepted, setTermsAccepted] = useState(false);
-  const termsConsent = TERMS_CONSENT;
 
   const { data: session } = useSession();
   const router = useRouter();
@@ -109,54 +109,14 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
   }, []);
 
   /**
-   * Initiates the checkout flow for the given plan.
-   * Redirects unauthenticated users to registration (bez planu w adresie:
-   * okres próbny zakłada serwer na `SOLD_PLAN_SLUG`), then
-   * calls the checkout API and navigates to the Stripe session
-   * URL (or the dev-mode fallback redirect).
+   * Niezalogowany: rejestracja, a w niej okres próbny na planie SOLD_PLAN_SLUG
+   * (bez planu w adresie). Parametry źródła z adresu cennika jadą dalej
+   * (spec kreatora 1.1, 7.1). Zalogowany nie kupuje na /pricing — dostaje
+   * odnośnik do zakupu w panelu.
    */
-  const handleCheckout = useCallback(
-    async (planSlug: string) => {
-      if (!session?.user) {
-        // Niezalogowany: rejestracja, a w niej okres próbny na planie SOLD_PLAN_SLUG.
-        // Parametry źródła z adresu cennika jadą dalej (spec kreatora 1.1, 7.1).
-        router.push(withRegistrationParams("/register", currentRegistrationParams()));
-        return;
-      }
-
-      if (!termsConsent || !termsAccepted) return;
-
-      setCheckoutLoading(planSlug);
-
-      try {
-        const res = await mutationFetch("/api/subscriptions/checkout", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ planSlug, acceptedTermsVersion: termsConsent.version }),
-        });
-
-        const data = await res.json();
-
-        if (!res.ok || !data.success) {
-          // Odmowa z trasy (m.in. 409 o wersji regulaminu i o umowie powierzenia) pokazana salonowi.
-          toast.error(data.error || "Nie udało się rozpocząć płatności");
-          // Regulamin zmienił się w trakcie: zgoda dotyczyła poprzedniej wersji.
-          if (data.code === TERMS_VERSION_MISMATCH_CODE) setTermsAccepted(false);
-          return;
-        }
-
-        // Navigate to the checkout URL (Stripe or dev fallback)
-        if (data.url) {
-          window.location.href = data.url;
-        }
-      } catch {
-        toast.error("Wystąpił błąd podczas łączenia z systemem płatności");
-      } finally {
-        setCheckoutLoading(null);
-      }
-    },
-    [session, router, termsConsent, termsAccepted],
-  );
+  const handleRegister = useCallback(() => {
+    router.push(withRegistrationParams("/register", currentRegistrationParams()));
+  }, [router]);
 
   // Karty tylko wtedy, gdy API zwróciło każdy plan w sprzedaży: nie pokazujemy
   // oferty niepełnej (bez jednego z planów) jako całego cennika. Skutek: plan
@@ -170,11 +130,11 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
   const isLoggedIn = Boolean(session?.user);
   // Niezalogowany widzi przycisk rejestracji tylko na karcie planu okresu
   // próbnego (SOLD_PLAN_SLUG); pozostałe karty mówią, że plan wybiera się po
-  // okresie próbnym. Zalogowany widzi przycisk zakupu tylko przy otwartym zakupie.
-  const showCheckoutButton = !isLoggedIn || purchaseOpen;
-  // Zakup (zalogowany): przycisk aktywny dopiero po zaznaczeniu zgody na regulamin.
-  const showTermsConsent = isLoggedIn && purchaseOpen;
-  const purchaseBlockedByConsent = showTermsConsent && (termsConsent === null || !termsAccepted);
+  // okresie próbnym. Zalogowany przy otwartym zakupie widzi odnośnik do zakupu
+  // w panelu (bez pola zgody i bez przycisku zakupu), przy zamkniętym — zdanie
+  // kontaktowe.
+  const showRegisterButton = !isLoggedIn;
+  const showPanelLink = isLoggedIn && purchaseOpen;
 
   if (loading) {
     return (
@@ -218,18 +178,6 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
           </h1>
         </div>
 
-        {showTermsConsent && (
-          <div className="max-w-3xl mx-auto mb-6">
-            <CheckoutTermsConsentField
-              id="pricing-accept-terms"
-              consent={termsConsent}
-              checked={termsAccepted}
-              onCheckedChange={setTermsAccepted}
-              disabled={checkoutLoading !== null}
-            />
-          </div>
-        )}
-
         {/* Plan Cards */}
         <div className="grid gap-6 md:grid-cols-2 max-w-3xl mx-auto">
           {cards.map((plan) => {
@@ -265,7 +213,7 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
                 </CardHeader>
                 <CardContent className="flex-1 flex flex-col">
                   <div className="mb-6">
-                    <PlanPriceHeadline price={plan.priceMonthly} className="text-3xl font-bold" />
+                    <PlanNetPriceHeadline price={plan.priceMonthly} className="text-3xl font-bold" footnoteId={footnoteId} />
                   </div>
 
                   <div className="space-y-3 flex-1">
@@ -285,24 +233,18 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
                       {PLAN_AFTER_TRIAL_TEXT}
                     </p>
                   )}
-                  {showCheckoutButton && (isLoggedIn || isTrialPlan) && (
-                    <Button
-                      className="w-full mt-8"
-                      size="lg"
-                      disabled={checkoutLoading !== null || purchaseBlockedByConsent}
-                      onClick={() => handleCheckout(plan.slug)}
-                    >
-                      {checkoutLoading === plan.slug ? (
-                        <>
-                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                          Przetwarzanie...
-                        </>
-                      ) : (
-                        <>
-                          {isLoggedIn ? "Wykup subskrypcję" : "Zacznij za darmo"}
-                          <ArrowRight className="h-4 w-4 ml-2" />
-                        </>
-                      )}
+                  {showRegisterButton && isTrialPlan && (
+                    <Button className="w-full mt-8" size="lg" onClick={handleRegister}>
+                      Zacznij za darmo
+                      <ArrowRight className="h-4 w-4 ml-2" />
+                    </Button>
+                  )}
+                  {showPanelLink && (
+                    <Button asChild className="w-full mt-8" size="lg">
+                      <Link href={PANEL_PURCHASE_HREF}>
+                        {isTrialPlan ? PANEL_PURCHASE_LABEL : PANEL_GO_LABEL}
+                        <ArrowRight className="h-4 w-4 ml-2" />
+                      </Link>
                     </Button>
                   )}
                 </CardContent>
@@ -311,17 +253,17 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
           })}
         </div>
 
-        {/* Jeden przypis pod kartami: wszystkie ceny są brutto. */}
+        {/* Jeden przypis pod kartami: ceny z gwiazdką są netto, doliczamy VAT. */}
         <div className="max-w-3xl mx-auto mt-6 mb-16 space-y-2 text-center">
-          <PlanPriceFootnote />
+          <PlanNetPriceFootnote id={footnoteId} />
           <p className="text-sm text-muted-foreground" data-testid="plan-billing-note">
             {purchaseOpen ? "Płatność kartą co miesiąc." : PURCHASE_CLOSED_NO_CHARGE_TEXT}
           </p>
-          {!showCheckoutButton && (
+          {isLoggedIn && !purchaseOpen && (
             <p className="text-sm text-muted-foreground" data-testid="plan-purchase-closed">
               W sprawie dalszego dostępu napisz na{" "}
-              <a href={`mailto:${CONTACT_EMAIL}`} className="underline">
-                {CONTACT_EMAIL}
+              <a href={`mailto:${SUPPORT_CONTACT}`} className="underline">
+                {SUPPORT_CONTACT}
               </a>
               .
             </p>
@@ -360,17 +302,17 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
           <p className="text-muted-foreground max-w-lg mx-auto">
             Sprawdź MyHelper w swoim salonie: {trialOfferText()}
           </p>
-          {showCheckoutButton && (
+          {showRegisterButton && (
             <div className="flex items-center justify-center gap-4">
-              <Button
-                size="lg"
-                disabled={checkoutLoading !== null || purchaseBlockedByConsent}
-                onClick={() => handleCheckout(SOLD_PLAN_SLUG)}
-              >
-                {checkoutLoading === SOLD_PLAN_SLUG ? (
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                ) : null}
-                {isLoggedIn ? "Wykup subskrypcję" : `Zacznij ${TRIAL_DAYS} dni za darmo`}
+              <Button size="lg" onClick={handleRegister}>
+                {`Zacznij ${TRIAL_DAYS} dni za darmo`}
+              </Button>
+            </div>
+          )}
+          {showPanelLink && (
+            <div className="flex items-center justify-center gap-4">
+              <Button asChild size="lg">
+                <Link href={PANEL_PURCHASE_HREF}>{PANEL_PURCHASE_LABEL}</Link>
               </Button>
             </div>
           )}

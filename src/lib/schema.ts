@@ -606,7 +606,8 @@ export const appointmentAccessTokens = pgTable(
 export const LEGAL_ACCEPTANCE_DOCUMENTS = ["terms", "dpa", "salon_notice"] as const;
 // `registration`: wartość historyczna (rejestracja już jej nie wysyła), zostaje dla starych wpisów i CHECK.
 // `settings`: akceptacja albo wycofanie w ustawieniach salonu (0039).
-// `checkout`: zgoda na regulamin (cena, odnowienie, skutki braku płatności) przy zakupie planu (0043).
+// `checkout`: zgoda na regulamin (cena, odnowienie, skutki braku płatności) przy zakupie planu (0043),
+// a gdy salon nie ma DPA w bieżącej wersji i zaznaczył jej pole — także wpis `dpa` (bez migracji: CHECK-i nie wiążą pary).
 export const LEGAL_ACCEPTANCE_SOURCES = ["registration", "create_salon", "email_pilot", "settings", "checkout"] as const;
 export const legalAcceptances = pgTable(
   "legal_acceptances",
@@ -2241,8 +2242,9 @@ export const subscriptionPayments = pgTable(
     index("subscription_payments_subscription_id_idx").on(table.subscriptionId),
     index("subscription_payments_salon_id_idx").on(table.salonId),
     index("subscription_payments_status_idx").on(table.status),
-    // Stripe dostarcza webhooki at-least-once — UNIQUE + ON CONFLICT DO NOTHING
-    // w handlerze invoice.paid deduplikuje retry (NULL-e nie koliduja)
+    // Stripe dostarcza webhooki at-least-once — UNIQUE deduplikuje retry (NULL-e nie koliduja):
+    // invoice.payment_failed: ON CONFLICT DO NOTHING; invoice.paid: ON CONFLICT DO UPDATE
+    // tylko failed → succeeded (succeeded nigdy nie wraca do failed)
     uniqueIndex("subscription_payments_stripe_pi_uq").on(table.stripePaymentIntentId),
   ]
 );

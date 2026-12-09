@@ -6,7 +6,8 @@
  * aktywnych zgód): `__tests__/pg/client-consents.pg.test.ts`.
  */
 import { drizzle } from "drizzle-orm/pg-proxy";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { randomBytes } from "node:crypto";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DbTx } from "@/lib/server/repository";
 
 const h = vi.hoisted(() => ({
@@ -53,14 +54,18 @@ const {
   listClientConsents,
   recordBookingSlotOffersConsent,
   revokeConsentConfirmTokens,
+  withdrawByOneClickToken,
   withdrawByUnsubscribeToken,
   withdrawConsentsInTx,
 } = await import("@/lib/consents/registry");
+const { issueOneClickToken } = await import("@/lib/consents/one-click-token");
 const { clientConsentStatus } = await import("@/lib/consents/constants");
 const { hashConfirmToken } = await import("@/lib/consents/confirm-token");
 const { consentContactHash } = await import("@/lib/consents/contact");
 
 const SALON = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+/** Sekret podpisu tokenu jednego kliknięcia: losowy na przebieg, bez literału w repo. */
+const ONE_CLICK_SECRET = randomBytes(32).toString("hex");
 const CLIENT = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const TOKEN = "A".repeat(43);
 /** Kontakt zgody (0027): numer i adres z chwili zgody. */
@@ -343,6 +348,49 @@ describe("withdrawByUnsubscribeToken", () => {
     h.resolve.mockResolvedValue({ consentId: "c1", salonId: SALON, clientId: null, purpose: "okienka", withdrawnAt: new Date() });
     const result = await withdrawByUnsubscribeToken(TOKEN);
     expect(result.status).toBe("withdrawn");
+    expect(updates()).toEqual([]);
+  });
+});
+
+describe("withdrawByOneClickToken (nagłówek List-Unsubscribe)", () => {
+  const CONSENT_ID = "0e0e0e0e-0000-4000-8000-00000000000e";
+
+  beforeEach(() => vi.stubEnv("BETTER_AUTH_SECRET", ONE_CLICK_SECRET));
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([undefined, "", TOKEN, `o1.${"A".repeat(64)}`])("token %j bez ważnego podpisu → invalid bez transakcji", async (token) => {
+    expect(await withdrawByOneClickToken(token)).toEqual({ status: "invalid" });
+    expect(h.salons).toEqual([]);
+    expect(h.resolve).not.toHaveBeenCalled();
+  });
+
+  it("ważny token → odczyt zgody w salonie z tokenu (bez wyjścia systemowego) i wycofanie celu", async () => {
+    h.rows.push([/^select "client_id", "purpose" from "client_consents"/, [[CLIENT, "okienka"]]]);
+    h.rows.push([/^select "name" from "salons"/, [["Salon Ania"]]]);
+
+    const result = await withdrawByOneClickToken(issueOneClickToken(SALON, CONSENT_ID));
+
+    expect(result).toEqual({ status: "withdrawn", purpose: "okienka", salonName: "Salon Ania" });
+    expect(h.salons).toEqual([SALON]);
+    expect(h.resolve).not.toHaveBeenCalled();
+    expect(h.captured[0]!.params).toEqual([SALON, CONSENT_ID, 1]);
+    expect(updates()[0]!.params).toEqual(["link", null, SALON, CLIENT, "okienka"]);
+  });
+
+  it("zgody nie ma w salonie z tokenu → invalid, bez UPDATE", async () => {
+    expect(await withdrawByOneClickToken(issueOneClickToken(SALON, CONSENT_ID))).toEqual({ status: "invalid" });
+    expect(updates()).toEqual([]);
+  });
+
+  it("zgoda na zdjęcie → invalid, bez UPDATE", async () => {
+    h.rows.push([/^select "client_id", "purpose" from "client_consents"/, [[CLIENT, "zdjecie_karta"]]]);
+    expect(await withdrawByOneClickToken(issueOneClickToken(SALON, CONSENT_ID))).toEqual({ status: "invalid" });
+    expect(updates()).toEqual([]);
+  });
+
+  it("karta usunięta (client_id NULL) → withdrawn, bez UPDATE", async () => {
+    h.rows.push([/^select "client_id", "purpose" from "client_consents"/, [[null, "okienka"]]]);
+    expect((await withdrawByOneClickToken(issueOneClickToken(SALON, CONSENT_ID))).status).toBe("withdrawn");
     expect(updates()).toEqual([]);
   });
 });

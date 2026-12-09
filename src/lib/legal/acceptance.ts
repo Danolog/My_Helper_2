@@ -1,6 +1,7 @@
 /**
  * Akceptacja regulaminu i umowy powierzenia (DPA) przy zakładaniu salonu; zapis zgody
- * na regulamin przy zakupie planu (`CheckoutTermsAcceptance`, trasa zakupu).
+ * na regulamin przy zakupie planu, a gdy salon nie ma DPA w bieżącej wersji i zaznaczył
+ * jej pole — także DPA (`CheckoutTermsAcceptance`, trasa zakupu).
  *
  * Reguła serwera (trasa zakładająca salon):
  * - dopóki dokumenty nie są opublikowane (`LEGAL_DOCS_PUBLISHED = false`), akceptacja
@@ -30,7 +31,8 @@ export type LegalAcceptanceSource = (typeof LEGAL_ACCEPTANCE_SOURCES)[number];
  * Źródła, które może podać formularz. `email_pilot` (akceptacja e-mailem) nie
  * przychodzi z trasy — taki wpis dodaje się poza ścieżką żądania. `settings` zapisuje
  * tylko trasa informacji salonu (/api/salon/hosted-notice), nie formularz zakładania salonu.
- * `checkout` zapisuje tylko trasa zakupu planu (sam regulamin, `CheckoutTermsAcceptance`).
+ * `checkout` zapisuje tylko trasa zakupu planu (regulamin, a przy ponownej akceptacji
+ * także DPA, `CheckoutTermsAcceptance`).
  */
 export type FormLegalAcceptanceSource = Exclude<LegalAcceptanceSource, "email_pilot" | "settings" | "checkout">;
 
@@ -52,12 +54,15 @@ export type AcceptedLegalDocuments = {
 
 /**
  * Zgoda na regulamin (cena, odnowienie, skutki braku płatności) przy zakupie planu.
- * Tylko regulamin: umowę powierzenia salon zaakceptował przy zakładaniu salonu,
- * a przy zakupie nie widzi jej treści, więc nie zapisujemy dla niej nowego wpisu.
+ * Zwykle sam regulamin: umowę powierzenia salon zaakceptował przy zakładaniu salonu.
+ * `dpaVersion` tylko wtedy, gdy salon nie ma DPA w bieżącej wersji, a właściciel
+ * zaznaczył w panelu pole „Akceptuję umowę powierzenia w wersji X” z odnośnikiem do
+ * treści DPA — trasa podaje wtedy bieżącą wersję z serwera, nie z żądania.
  */
 export type CheckoutTermsAcceptance = {
   readonly source: "checkout";
   readonly termsVersion: string;
+  readonly dpaVersion?: string;
 };
 
 /** Każda akceptacja, którą zapisuje `recordLegalAcceptances`. */
@@ -149,9 +154,12 @@ export function checkLegalAcceptance(
  * - Zakładanie salonu: dwa wpisy (regulamin i DPA) ze źródłem formularza, w tej samej
  *   transakcji co założenie salonu — błąd zapisu cofa całość, a cofnięcie całości cofa
  *   wpisy; oba wpisy mają ten sam czas. Zwraca pustą listę (id nie są potrzebne).
- * - Zakup planu (`source: "checkout"`): jeden wpis regulaminu we własnej krótkiej
- *   transakcji trasy zakupu, zatwierdzonej przed wywołaniem Stripe — wpis zostaje także
- *   wtedy, gdy Stripe potem zawiedzie. Zwraca id wpisu (do logu obok id sesji Stripe).
+ * - Zakup planu (`source: "checkout"`): wpis regulaminu, a z `dpaVersion` także wpis DPA,
+ *   jednym insertem we własnej krótkiej transakcji trasy zakupu, zatwierdzonej przed
+ *   wywołaniem Stripe — wpisy zostają także wtedy, gdy Stripe potem zawiedzie. Zwraca
+ *   id wpisów: pierwsze to zawsze id regulaminu (do logu obok id sesji Stripe), potem DPA;
+ *   bez wiersza regulaminu w RETURNING pusta lista (wołający odmawia). Kolejność wierszy
+ *   z RETURNING nie jest gwarantowana, więc id wybierane po dokumencie.
  */
 export async function recordLegalAcceptances(
   tx: DbTx,
@@ -159,11 +167,19 @@ export async function recordLegalAcceptances(
 ): Promise<string[]> {
   const { salonId, userId, acceptance } = input;
   if (acceptance.source === "checkout") {
+    const values: (typeof legalAcceptances.$inferInsert)[] = [
+      { salonId, userId, document: "terms", version: acceptance.termsVersion, source: "checkout" },
+    ];
+    if (acceptance.dpaVersion !== undefined) {
+      values.push({ salonId, userId, document: "dpa", version: acceptance.dpaVersion, source: "checkout" });
+    }
     const rows = await tx
       .insert(legalAcceptances)
-      .values([{ salonId, userId, document: "terms", version: acceptance.termsVersion, source: "checkout" }])
-      .returning({ id: legalAcceptances.id });
-    return rows.map((row) => row.id);
+      .values(values)
+      .returning({ id: legalAcceptances.id, document: legalAcceptances.document });
+    const terms = rows.find((row) => row.document === "terms");
+    if (!terms) return [];
+    return [terms.id, ...rows.filter((row) => row.document === "dpa").map((row) => row.id)];
   }
   await tx.insert(legalAcceptances).values([
     { salonId, userId, document: "terms", version: acceptance.versions.terms, source: acceptance.source },

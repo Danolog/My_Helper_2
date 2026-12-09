@@ -117,8 +117,8 @@ describe("recordLegalAcceptances", () => {
     expect(ids).toEqual([]);
   });
 
-  it("zakup planu (checkout): jeden wpis regulaminu, bez DPA; zwraca id wpisu", async () => {
-    const returning = vi.fn().mockResolvedValue([{ id: "acc-1" }]);
+  it("zakup planu (checkout) bez wersji DPA: jeden wpis regulaminu, bez DPA; zwraca id wpisu", async () => {
+    const returning = vi.fn().mockResolvedValue([{ id: "acc-1", document: "terms" }]);
     const values = vi.fn(() => ({ returning }));
     const insert = vi.fn(() => ({ values }));
     const tx = { insert } as unknown as DbTx;
@@ -134,8 +134,44 @@ describe("recordLegalAcceptances", () => {
     expect(values).toHaveBeenCalledWith([
       { salonId: "salon-1", userId: "user-1", document: "terms", version: TERMS_V, source: "checkout" },
     ]);
-    expect(returning).toHaveBeenCalledWith({ id: legalAcceptances.id });
+    expect(returning).toHaveBeenCalledWith({ id: legalAcceptances.id, document: legalAcceptances.document });
     expect(ids).toEqual(["acc-1"]);
+  });
+
+  it("zakup planu (checkout) z wersją DPA: dwa wpisy (regulamin, DPA) w jednym insercie, źródło checkout; id regulaminu pierwsze bez względu na kolejność RETURNING", async () => {
+    const returning = vi.fn().mockResolvedValue([
+      { id: "acc-dpa", document: "dpa" },
+      { id: "acc-terms", document: "terms" },
+    ]);
+    const values = vi.fn(() => ({ returning }));
+    const insert = vi.fn(() => ({ values }));
+    const tx = { insert } as unknown as DbTx;
+
+    const ids = await recordLegalAcceptances(tx, {
+      salonId: "salon-1",
+      userId: "user-1",
+      acceptance: { source: "checkout", termsVersion: TERMS_V, dpaVersion: DPA_V },
+    });
+
+    expect(insert).toHaveBeenCalledTimes(1);
+    expect(insert).toHaveBeenCalledWith(legalAcceptances);
+    expect(values).toHaveBeenCalledWith([
+      { salonId: "salon-1", userId: "user-1", document: "terms", version: TERMS_V, source: "checkout" },
+      { salonId: "salon-1", userId: "user-1", document: "dpa", version: DPA_V, source: "checkout" },
+    ]);
+    expect(ids).toEqual(["acc-terms", "acc-dpa"]);
+  });
+
+  it("checkout: brak wiersza regulaminu w RETURNING → pusta lista (trasa odmawia 500 bez Stripe)", async () => {
+    const tx = {
+      insert: () => ({ values: () => ({ returning: () => Promise.resolve([{ id: "acc-dpa", document: "dpa" }]) }) }),
+    } as unknown as DbTx;
+    const ids = await recordLegalAcceptances(tx, {
+      salonId: "s",
+      userId: "u",
+      acceptance: { source: "checkout", termsVersion: TERMS_V, dpaVersion: DPA_V },
+    });
+    expect(ids).toEqual([]);
   });
 
   it("checkout: błąd zapisu leci do wołającego", async () => {

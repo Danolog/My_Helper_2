@@ -559,13 +559,23 @@ rejestru, poza zakresem tego PR.) Starej wartości nic nie pamięta, więc:
   podpis łączy link z adresem karty kluczem z tego sekretu. Klientka widzi
   „link nieważny”; salon wysyła link ponownie z karty zdjęcia. Trwałe linki
   wycofania zgody i zapisane decyzje działają dalej;
-- skróty adresów w logach (`recipientHash`) sprzed zmiany nie dają się
-  porównać ze skrótami po zmianie (śledzenie jednego odbiorcy urywa się
-  w chwili rotacji);
+- skróty adresów w logach i w śladzie zdjęć (`recipientHash`, w bazie
+  `visit_photo_audit_events.recipient_hash`) to HMAC z kluczem z tego sekretu
+  (`photoRecipientHash`). Skróty sprzed zmiany nie dają się porównać ze skrótami
+  po zmianie: śledzenie jednego odbiorcy po adresie urywa się w chwili rotacji.
+  Nic się przez to nie blokuje, bo żaden kod nie porównuje tych skrótów z kartą;
+  stare wpisy śladu zostają i nie wymagają przeliczenia;
 - liczniki limitów (wiadomości na odbiorcę, próby logowania) zaczynają od
   zera, bo ich klucze liczy się z sekretu;
-- skróty kontaktu w rejestrze zgód (`client_consents.contact_hash`) i skrót
-  adresu przy zdjęciu nie zależą od sekretu — bez zmian.
+- tokeny wypisania z wiadomości o wolnych okienkach (`/wypisz#<token>`)
+  i tokeny potwierdzenia zgody nie zależą od sekretu: to losowe wartości,
+  w bazie tylko ich skrót SHA-256 lub sama wartość, bez klucza. Linki
+  wypisania działają po rotacji bez zmian i nic nie trzeba wysyłać ponownie;
+- skróty kontaktu w rejestrze zgód (`client_consents.contact_hash`, także
+  zgód typu zdjęcie) i skrót adresu zapisany przy zdjęciu
+  (`visit_photos.client_email_hash`) to zwykły SHA-256 znormalizowanego adresu,
+  bez klucza (`consentContactHash`). Porównanie adresu karty z nimi (link
+  wycofania, zgody) działa po rotacji bez zmian i nic nie trzeba robić.
 
 Rotację planować poza godzinami pracy salonów i uprzedzić salony, że linki
 decyzji wysłane w ostatnich 14 dniach trzeba wysłać jeszcze raz.

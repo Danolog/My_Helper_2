@@ -12,7 +12,7 @@
  * - `salons`: id, name, slug;
  * - `salon_subscriptions` (tylko wiersz bieżący: `trialing` albo `active`,
  *   co najwyżej jeden na salon — indeks `salon_subscriptions_salon_current_uq`):
- *   status, trial_ends_at, oraz `stripeSubscriptionId` i `scheduledPlanId`
+ *   status, trial_ends_at, oraz `stripeSubscriptionId`, `scheduledPlanId` i `scheduledChangeAt`
  *   wyłącznie do wyliczenia flag `hasStripe` / `hasScheduledChange`;
  * - `subscription_plans`: slug planu bieżącego wiersza.
  *
@@ -61,6 +61,7 @@ export async function listSalonPlansForAdmin(): Promise<AdminSalonPlanEntry[]> {
       trialEndsAt: salonSubscriptions.trialEndsAt,
       stripeSubscriptionId: salonSubscriptions.stripeSubscriptionId,
       scheduledPlanId: salonSubscriptions.scheduledPlanId,
+      scheduledChangeAt: salonSubscriptions.scheduledChangeAt,
     })
     .from(salons)
     .leftJoin(
@@ -81,6 +82,6 @@ export async function listSalonPlansForAdmin(): Promise<AdminSalonPlanEntry[]> {
     status: row.status,
     trialEndsAt: row.trialEndsAt,
     hasStripe: hasRealStripeSubscription(row.stripeSubscriptionId),
-    hasScheduledChange: row.scheduledPlanId !== null,
+    hasScheduledChange: row.scheduledPlanId !== null || row.scheduledChangeAt !== null,
   }));
 }

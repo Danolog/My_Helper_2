@@ -4,7 +4,14 @@ import { describe, expect, it, vi } from "vitest";
 import { SUPPORT_CONTACT } from "@/lib/support-contact";
 import { ClientImportFlow } from "@/app/dashboard/clients/import/_components/ClientImportFlow";
 import type { ImportDraft } from "@/lib/client-import/mapping";
-import { DPA_REQUIRED_TEXT, HEALTH_COLUMN_TEXT, IMPORT_READ_ONLY_TEXT } from "@/lib/client-import/texts";
+import {
+  DPA_CHANGED_TEXT,
+  DPA_REQUIRED_TEXT,
+  HEALTH_COLUMN_TEXT,
+  IMPORT_READ_ONLY_TEXT,
+  dpaCheckboxLabel,
+} from "@/lib/client-import/texts";
+import { LEGAL_DOCUMENTS } from "@/lib/legal/documents";
 import type { ImportDpaStatus } from "@/app/dashboard/clients/import/_hooks/use-import-dpa-status";
 
 /**
@@ -49,16 +56,24 @@ describe("krok 1 — źródło i umowa powierzenia", () => {
     expect(screen.queryByTestId("import-dpa-required")).not.toBeInTheDocument();
   });
 
-  it("salon bez akceptacji widzi „Napisz do nas” zamiast kafelków i nie ma pola akceptacji", () => {
+  it("salon bez akceptacji widzi tekst, odnośnik do umowy i pole akceptacji zamiast kafelków (#840/#841)", () => {
     renderFlow("required");
     const box = screen.getByTestId("import-dpa-required");
     expect(within(box).getByText(DPA_REQUIRED_TEXT)).toBeInTheDocument();
-    expect(within(box).getByRole("link", { name: /Napisz do nas/ })).toHaveAttribute(
-      "href",
-      `mailto:${SUPPORT_CONTACT}`
-    );
-    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(within(box).queryByRole("link", { name: /Napisz do nas/ })).not.toBeInTheDocument();
+    expect(box.innerHTML).not.toContain(`mailto:${SUPPORT_CONTACT}`);
+    expect(within(box).getByRole("link", { name: /Umowa powierzenia/ })).toHaveAttribute("href", "/dpa");
+    expect(within(box).getByRole("checkbox", { name: dpaCheckboxLabel(LEGAL_DOCUMENTS.dpa.version!) })).not.toBeChecked();
+    expect(within(box).getByRole("button", { name: "Zaakceptuj" })).toBeDisabled();
     expect(screen.queryByTestId("import-source-sheet")).not.toBeInTheDocument();
+  });
+
+  it("akceptacja starej wersji umowy: tekst o zmianie umowy zamiast tekstu o braku akceptacji", () => {
+    render(<ClientImportFlow dpaStatus="required" dpaOutdated onRetryDpa={vi.fn()} />);
+    const box = screen.getByTestId("import-dpa-required");
+    expect(within(box).getByText(DPA_CHANGED_TEXT)).toBeInTheDocument();
+    expect(within(box).queryByText(DPA_REQUIRED_TEXT)).not.toBeInTheDocument();
+    expect(within(box).getByRole("checkbox")).toBeInTheDocument();
   });
 
   it("błąd sprawdzenia: bez kafelków, z ponowieniem", () => {
@@ -446,14 +461,15 @@ describe("krok 4 — odświeżenie kluczy zwraca 403 (recenzja #694, Mila R-1 i 
     expect(screen.queryByTestId("import-source-sheet")).not.toBeInTheDocument();
   });
 
-  it("umowa powierzenia nieaktywna: „Napisz do nas” z kroku 1, bez ponowienia, z „Zacznij od nowa”", async () => {
+  it("umowa powierzenia nieaktywna: akceptacja jak w kroku 1, bez ponowienia, z „Zacznij od nowa”", async () => {
     const { rerender, ui, onRetryDpa } = await previewWith();
 
     rerender(ui("required"));
     expect(screen.queryByTestId("import-preview")).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(/^Nie możesz teraz dodać klientek$/);
     expect(screen.getByTestId("import-preview-keys-dpa-required")).toHaveTextContent(DPA_REQUIRED_TEXT);
-    expect(screen.getByRole("link", { name: /Napisz do nas/ })).toHaveAttribute("href", `mailto:${SUPPORT_CONTACT}`);
+    expect(screen.queryByRole("link", { name: /Napisz do nas/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: dpaCheckboxLabel(LEGAL_DOCUMENTS.dpa.version!) })).toBeInTheDocument();
     expect(screen.queryByTestId("import-preview-keys-error")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Spróbuj ponownie" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Zacznij od nowa" })).toBeInTheDocument();

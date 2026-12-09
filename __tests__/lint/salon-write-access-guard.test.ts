@@ -91,6 +91,9 @@ const EXCEPTIONS: Record<string, string> = {
   // odczytu i tak niczego nie wysyła). Testy: __tests__/api/consents-link-routes.test.ts.
   "src/app/api/consents/unsubscribe/route.ts#POST":
     "wypisanie linkiem z wiadomości — prawo klienta, ogranicza przetwarzanie, działa zawsze; nic nie tworzy",
+  // Test: __tests__/api/consents-one-click-unsubscribe.test.ts.
+  "src/app/api/consents/unsubscribe/one-click/route.ts#POST":
+    "wypisanie jednym kliknięciem z programu pocztowego (RFC 8058) — prawo klienta, ogranicza przetwarzanie, działa zawsze; nic nie tworzy",
   // Strona zdjęcia wizyty (bez konta, A4b): decyzja i wycofanie to prawa klientki o jej wizerunku;
   // odmowa i wycofanie usuwają zdjęcie (muszą działać zawsze), zgoda dotyczy zdjęcia już
   // zrobionego przez salon. Miniatura: POST tylko dlatego, że token nie może trafić do adresu.

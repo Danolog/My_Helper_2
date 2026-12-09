@@ -10,6 +10,8 @@
  * - CHECK-i (23514) także dla roli migracji;
  * - źródło `checkout` (zgoda przy zakupie planu, migracja 0043) przechodzi obok starych źródeł,
  *   nieznane źródło dalej odrzucone przez ten sam constraint;
+ * - para `dpa`/`checkout` (ponowna akceptacja DPA przy zakupie) przechodzi CHECK-i bez migracji,
+ *   a RLS nie pozwala roli aplikacji zapisać takiej pary dla cudzego salonu;
  * - wpisy przeżywają usunięcie salonu (bez FK — dowód akceptacji zostaje).
  *
  * Atrapami są sesja (auth-middleware), logger, lista PLANS_ON_SALE (slug planu testowego),
@@ -335,6 +337,35 @@ suite("legal_acceptances — prawdziwy Postgres (migracja 0015)", () => {
       });
     }
   );
+
+  it("para dpa/checkout (DPA przy zakupie planu): INSERT roli aplikacji do własnego salonu przechodzi, razem z regulaminem w jednym poleceniu", async () => {
+    const salon = randomUUID();
+    await inRolledBackTx(async (c) => {
+      expect(
+        await failureAsApp(
+          c,
+          salon,
+          `INSERT INTO ${TABLE} (salon_id, user_id, document, version, source)
+             VALUES ($1::uuid, $2, 'terms', $3, 'checkout'), ($1::uuid, $2, 'dpa', $4, 'checkout')`,
+          [salon, `${PREFIX}-dpa-co`, TERMS_V, DPA_V],
+        ),
+      ).toBeNull();
+      // Także rola migracji (CHECK-i dotyczą każdej roli).
+      expect(await failure(c, INSERT_ROW, [salon, `${PREFIX}-dpa-co`, "dpa", DPA_V, "checkout"])).toBeNull();
+    });
+  });
+
+  it("para dpa/checkout dla cudzego salonu (kontekst innego salonu): RLS odrzuca (42501 row-level security), nic nie zapisane", async () => {
+    const own = randomUUID();
+    const foreign = randomUUID();
+    await inRolledBackTx(async (c) => {
+      const err = await failureAsApp(c, own, INSERT_ROW, [foreign, `${PREFIX}-dpa-x`, "dpa", DPA_V, "checkout"]);
+      expect(err?.code).toBe("42501");
+      expect(String(err?.message)).toMatch(/row-level security/);
+      const rows = (await c.unsafe(`SELECT 1 FROM ${TABLE} WHERE salon_id = $1::uuid`, [foreign])) as unknown[];
+      expect(rows).toEqual([]);
+    });
+  });
 
   it.each(["Checkout", "checkout ", "stripe", ""])("source %j spoza listy → 23514 legal_acceptances_source_valid", async (source) => {
     await inRolledBackTx(async (c) => {

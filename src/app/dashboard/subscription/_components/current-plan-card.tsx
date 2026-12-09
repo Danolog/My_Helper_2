@@ -1,5 +1,7 @@
 "use client";
 
+import { useId } from "react";
+
 import {
   Crown,
   Zap,
@@ -23,7 +25,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import {
-  PlanPriceFootnote,
+  PlanNetPriceFootnote,
+  PlanNetPriceHeadline,
   PlanPriceHeadline,
 } from "@/components/subscription/plan-price-headline";
 import { Button } from "@/components/ui/button";
@@ -94,6 +97,7 @@ export function CurrentPlanCard({
   onCancelDowngrade,
   onRefresh,
 }: CurrentPlanCardProps) {
+  const footnoteId = useId();
   return (
     <Card>
       <CardHeader>
@@ -109,7 +113,7 @@ export function CurrentPlanCard({
             <div>
               <CardTitle className="text-xl">Plan {plan.name}</CardTitle>
               <CardDescription>
-                <PlanPriceHeadline price={plan.priceMonthly} />
+                <PlanNetPriceHeadline price={plan.priceMonthly} footnoteId={footnoteId} />
               </CardDescription>
             </div>
           </div>
@@ -153,7 +157,11 @@ export function CurrentPlanCard({
                   : "Kwota"}
               </p>
               <p className="text-sm text-muted-foreground">
-                <PlanPriceHeadline price={plan.priceMonthly} />
+                {subscription.status === "trialing" ? (
+                  <PlanNetPriceHeadline price={plan.priceMonthly} footnoteId={footnoteId} />
+                ) : (
+                  <PlanPriceHeadline price={plan.priceMonthly} />
+                )}
               </p>
             </div>
           </div>
@@ -203,6 +211,7 @@ export function CurrentPlanCard({
           <PendingDowngradeNotice
             subscription={subscription}
             scheduledPlan={scheduledPlan}
+            footnoteId={footnoteId}
             cancelDowngradeLoading={cancelDowngradeLoading}
             onCancelDowngrade={onCancelDowngrade}
           />
@@ -248,8 +257,9 @@ export function CurrentPlanCard({
           onRefresh={onRefresh}
         />
 
-        {/* Przypis o cenach brutto do każdej ceny w tej karcie, także w TrialNotice i w zaplanowanym obniżeniu planu. */}
-        <PlanPriceFootnote />
+        {/* Przypis do cen netto z gwiazdką w tej karcie (także w zaplanowanym obniżeniu planu).
+            Kwota zakupu w TrialNotice jest brutto i mówi to sama. */}
+        <PlanNetPriceFootnote id={footnoteId} />
       </CardContent>
     </Card>
   );
@@ -262,6 +272,7 @@ export function CurrentPlanCard({
 interface PendingDowngradeNoticeProps {
   subscription: SubscriptionData;
   scheduledPlan: NonNullable<ScheduledPlanData>;
+  footnoteId: string;
   cancelDowngradeLoading: boolean;
   onCancelDowngrade: () => Promise<void>;
 }
@@ -269,6 +280,7 @@ interface PendingDowngradeNoticeProps {
 function PendingDowngradeNotice({
   subscription,
   scheduledPlan,
+  footnoteId,
   cancelDowngradeLoading,
   onCancelDowngrade,
 }: PendingDowngradeNoticeProps) {
@@ -282,8 +294,7 @@ function PendingDowngradeNotice({
         <p className="text-sm text-amber-600 dark:text-amber-300">
           Twój plan zostanie zmieniony na{" "}
           <span className="font-semibold">{scheduledPlan.name}</span> za{" "}
-          {/* Bez nawiasu wokół ceny: cena kończy się już dopiskiem w nawiasie (netto + VAT). */}
-          <PlanPriceHeadline price={scheduledPlan.priceMonthly} />
+          <PlanNetPriceHeadline price={scheduledPlan.priceMonthly} footnoteId={footnoteId} />
           {subscription.scheduledChangeAt
             ? ` dnia ${formatDate(subscription.scheduledChangeAt)}`
             : " po zakończeniu bieżącego okresu rozliczeniowego"}

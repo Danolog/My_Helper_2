@@ -81,11 +81,26 @@ export function planPriceText(
 }
 
 /**
- * Przypis pod kartą planu lub oknem z cenami: wszystkie kwoty planów są
- * brutto. Każde miejsce z planPriceHeadline() pokazuje też ten przypis
- * (pilnuje marketing-truth.test.ts).
+ * Przypis w oknie zakupu z kwotami brutto (PlanPriceHeadline). Cennik i karty
+ * planów pokazują ceny netto i mają przypis PRICE_NET_FOOTNOTE.
  */
 export const PRICE_VAT_FOOTNOTE = `Ceny brutto, zawierają ${DEFAULT_VAT_RATE}% VAT.`;
+
+/**
+ * Przypis małym drukiem na dole cennika i karty planu: ceny z gwiazdką są
+ * netto (decyzja 08.12). Każde miejsce z PlanNetPriceHeadline pokazuje ten
+ * przypis (pilnuje marketing-truth.test.ts).
+ */
+export const PRICE_NET_FOOTNOTE = `* Ceny netto. Do ceny doliczamy ${DEFAULT_VAT_RATE}% VAT.`;
+
+/**
+ * Cena netto planu z gwiazdką odsyłającą do PRICE_NET_FOOTNOTE, np. "49 zł*"
+ * dla "49.00". Woła ją tylko komponent PlanNetPriceHeadline, który stoi
+ * zawsze obok przypisu (pilnuje marketing-truth.test.ts).
+ */
+export function planNetStarText(price: string | number): string {
+  return `${formatZl(netGrosze(price))}*`;
+}
 
 /**
  * Cena miesięczna brutto bez dopisku, np. "60,27 zł/miesiąc" dla "49.00".

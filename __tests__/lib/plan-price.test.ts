@@ -14,6 +14,8 @@ import {
   planNetText,
   planGrossWithNetText,
   PRICE_VAT_FOOTNOTE,
+  PRICE_NET_FOOTNOTE,
+  planNetStarText,
   priceFor,
 } from "@/lib/plan-price";
 
@@ -288,6 +290,35 @@ describe("plan-price", () => {
     it('= "Ceny brutto, zawierają 23% VAT.", stawka z DEFAULT_VAT_RATE', () => {
       expect(PRICE_VAT_FOOTNOTE).toBe("Ceny brutto, zawierają 23% VAT.");
       expect(PRICE_VAT_FOOTNOTE).toContain(`${DEFAULT_VAT_RATE}%`);
+    });
+  });
+
+  describe("PRICE_NET_FOOTNOTE", () => {
+    it('= "* Ceny netto. Do ceny doliczamy 23% VAT.", stawka z DEFAULT_VAT_RATE', () => {
+      expect(PRICE_NET_FOOTNOTE).toBe("* Ceny netto. Do ceny doliczamy 23% VAT.");
+      expect(PRICE_NET_FOOTNOTE).toContain(`${DEFAULT_VAT_RATE}%`);
+      expect(PRICE_NET_FOOTNOTE.startsWith("*")).toBe(true);
+    });
+  });
+
+  describe("planNetStarText", () => {
+    it('PLANS.basic → "49 zł*", PLANS.pro → "79 zł*"', () => {
+      expect(planNetStarText(PLANS.basic.priceMonthly)).toBe("49 zł*");
+      expect(planNetStarText(PLANS.pro.priceMonthly)).toBe("79 zł*");
+    });
+
+    it('"49.50" → "49,50 zł*", "79.00" → "79 zł*"', () => {
+      expect(planNetStarText("49.50")).toBe("49,50 zł*");
+      expect(planNetStarText("79.00")).toBe("79 zł*");
+    });
+
+    it("bez słowa „brutto” i bez kwoty brutto", () => {
+      expect(planNetStarText(PLANS.basic.priceMonthly)).not.toMatch(/brutto|60,27/);
+    });
+
+    it('nieprawidłowa cena ("49,00", "-1") rzuca wyjątek', () => {
+      expect(() => planNetStarText("49,00")).toThrow();
+      expect(() => planNetStarText("-1")).toThrow();
     });
   });
 

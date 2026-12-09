@@ -9,6 +9,7 @@
  * (`@/lib/salon-write-access`).
  */
 import type { SalonAccessState } from "@/lib/subscription-predicates";
+import { SUPPORT_CONTACT } from "@/lib/support-contact";
 
 /** Kod odpowiedzi 403 dla zapisu w salonie bez pełnego dostępu. */
 export const SALON_READ_ONLY_CODE = "SALON_READ_ONLY";
@@ -21,20 +22,54 @@ export const SUBSCRIPTION_INACTIVE_READ_ONLY_TITLE =
   "Subskrypcja nieaktywna – panel w trybie tylko do odczytu";
 
 const DATA_SAFE_SENTENCE =
-  "Twoje dane są bezpieczne i możesz je przeglądać, ale dodawanie i zmiany są wstrzymane do wykupienia planu.";
+  "Dane salonu zostają, możesz je przeglądać, ale dodawanie i zmiany są wstrzymane do wykupienia planu.";
 
 /**
  * Treść banera panelu w trybie tylko do odczytu. Bez zdania o zakupie: baner
  * dokleja wezwanie do wykupu albo kontakt wg flagi zakupu planu.
  */
 export const READ_ONLY_BANNER_TEXT =
-  "Twoje dane są bezpieczne i możesz je przeglądać, ale dodawanie i zmiany są wstrzymane.";
+  "Dane salonu zostają, możesz je przeglądać, ale dodawanie i zmiany są wstrzymane.";
 
 /** Dopisek banera, gdy zakup planu jest zamknięty (`isPlanPurchaseOpen()` false). */
-export const READ_ONLY_CONTACT_TEXT = "W sprawie dalszego dostępu napisz na kontakt@nordsignal.cc.";
+export const READ_ONLY_CONTACT_TEXT = `W sprawie dalszego dostępu napisz na ${SUPPORT_CONTACT}.`;
 
 /** Dopisek banera, gdy zakup planu jest otwarty. */
 export const READ_ONLY_PURCHASE_TEXT = "Wykup subskrypcję, aby wrócić do pełnego dostępu.";
+
+/**
+ * Co zrobić po nieudanej płatności za plan. Portalu płatności Stripe w panelu
+ * nie ma: fakturę opłaca się inną kartą przez link z e-maila o nieudanej
+ * płatności, a stałą zmianę karty zgłasza się e-mailem. Nowy zakup nie jest
+ * drogą wyjścia — subskrypcja w Stripe dalej istnieje (dług D-811-1).
+ */
+export const PAYMENT_FAILED_ACTION_TEXT = `Opłać fakturę inną kartą przez link z e-maila o nieudanej płatności albo napisz na ${SUPPORT_CONTACT}, żeby zmienić kartę.`;
+
+/** Tytuł banera panelu w okresie łaski po nieudanej płatności (`past_due`, pełny dostęp). */
+export const PAYMENT_FAILED_GRACE_TITLE = "Płatność nie przeszła — zaktualizuj kartę";
+
+/** Dopisek banera tylko do odczytu po okresie łaski (`past_due`) zamiast wezwania do wykupu. */
+export const READ_ONLY_PAST_DUE_TEXT = `Płatność za plan nie przeszła. ${PAYMENT_FAILED_ACTION_TEXT}`;
+
+const GRACE_DATE_PL = new Intl.DateTimeFormat("pl-PL", {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "Europe/Warsaw",
+});
+
+/**
+ * Treść banera w okresie łaski: termin pełnego dostępu (`access.until` z serwera),
+ * gdy jest poprawną datą, potem co zrobić.
+ */
+export function paymentFailedGraceText(until: string | null): string {
+  const date = until ? new Date(until) : null;
+  const deadline =
+    date && !Number.isNaN(date.getTime())
+      ? `Pełny dostęp zostaje do ${GRACE_DATE_PL.format(date)}, potem panel przejdzie w tryb tylko do odczytu. `
+      : "";
+  return `${deadline}${PAYMENT_FAILED_ACTION_TEXT}`;
+}
 
 /** Odczyt subskrypcji się nie udał: zapis wstrzymany (fail-closed), bez sugerowania, że plan wygasł. */
 export const SALON_ACCESS_UNAVAILABLE_MESSAGE =

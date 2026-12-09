@@ -27,6 +27,7 @@ import { and, eq, inArray, isNotNull, like, ne, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/clients/import/route";
 import { IMPORT_STATEMENT_VERSION } from "@/lib/client-import/review-texts";
+import { LEGAL_DOCUMENTS } from "@/lib/legal/documents";
 import { runClientImport } from "@/lib/server/client-import";
 import { GET } from "@/app/api/clients/import/keys/route";
 import { clientImports, clients, legalAcceptances, marketingConsents, salons, user } from "@/lib/schema";
@@ -130,7 +131,7 @@ suite("import klientek: prawdziwy Postgres, salony A–E", () => {
         salonId: ids[key],
         userId: OWNERS[KEYS.indexOf(key)]!,
         document: "dpa",
-        version: "it-t3",
+        version: LEGAL_DOCUMENTS.dpa.version as string,
         source: "create_salon",
       }))
     );
@@ -338,6 +339,24 @@ suite("import klientek: prawdziwy Postgres, salony A–E", () => {
     expect(body.code).toBe("DPA_REQUIRED");
     as("e");
     expect((await GET()).status).toBe(403);
+    expect(await cardsOf(ids.e)).toEqual([]);
+  });
+
+  it("salon z akceptacją tylko starej wersji umowy powierzenia → 403 DPA_REQUIRED (POST i GET)", async () => {
+    await h!.db.insert(legalAcceptances).values({
+      salonId: ids.e,
+      userId: OWNERS[4]!,
+      document: "dpa",
+      version: "1900-01-01-stara",
+      source: "create_salon",
+    });
+    const { status, body } = await importAs("e", [{ firstName: "Ola", phone: "605 000 222" }]);
+    expect(status).toBe(403);
+    expect(body.code).toBe("DPA_REQUIRED");
+    as("e");
+    const keys = await GET();
+    expect(keys.status).toBe(403);
+    expect(((await keys.json()) as { code?: string; dpaState?: string }).dpaState).toBe("outdated");
     expect(await cardsOf(ids.e)).toEqual([]);
   });
 });

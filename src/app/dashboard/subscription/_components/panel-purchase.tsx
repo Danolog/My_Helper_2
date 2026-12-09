@@ -1,0 +1,172 @@
+"use client";
+
+import { useState } from "react";
+import { CreditCard, Loader2 } from "lucide-react";
+import { CheckoutDpaConsentField } from "@/components/subscription/checkout-dpa-consent";
+import { CheckoutTermsConsentField } from "@/components/subscription/checkout-terms-consent";
+import { PlanPriceHeadline } from "@/components/subscription/plan-price-headline";
+import { Button } from "@/components/ui/button";
+import { isPlanPurchaseOpen } from "@/lib/features";
+import {
+  DPA_ACCEPTANCE_REQUIRED_CODE,
+  TERMS_VERSION_MISMATCH_CODE,
+  checkoutDpaConsent,
+  checkoutTermsConsent,
+} from "@/lib/legal/checkout-consent";
+import { SOLD_PLAN_SLUG, type PlanOnSale } from "@/lib/plan-catalog";
+import { netGrosze } from "@/lib/plan-price";
+import { SUPPORT_CONTACT } from "@/lib/support-contact";
+import { cn } from "@/lib/utils";
+import type { ChangePlanHandler } from "../_types";
+
+/** Zdanie w miejscu przycisku zakupu, gdy zakup planu jest zamknięty (`isPlanPurchaseOpen()`). */
+export const PURCHASE_CLOSED_CONTACT_TEXT =
+  `Zakup planu nie jest jeszcze dostępny. W sprawie dalszego dostępu napisz na ${SUPPORT_CONTACT}.`;
+
+/** Zdanie w miejscu kwoty, gdy brak prawidłowej ceny planu: zakup jest wtedy zablokowany. */
+export const PRICE_MISSING_CONTACT_TEXT =
+  `Nie udało się wczytać ceny planu, więc zakup jest chwilowo niedostępny. Napisz na ${SUPPORT_CONTACT}.`;
+
+/** Pole zgody na regulamin przy zakupie (wersja z rejestru dokumentów). */
+const TERMS_CONSENT = checkoutTermsConsent();
+
+/** Pole akceptacji umowy powierzenia (po 409 DPA_ACCEPTANCE_REQUIRED; wersja z rejestru dokumentów). */
+const DPA_CONSENT = checkoutDpaConsent();
+
+/**
+ * Cena z wiersza planu, albo null, gdy jej brak lub ma zły format — wtedy
+ * blok pomija cenę zamiast wysypać cały panel.
+ */
+function validPriceOrNull(price: string | undefined): string | null {
+  if (price === undefined) {
+    return null;
+  }
+  try {
+    netGrosze(price);
+    return price;
+  } catch {
+    return null;
+  }
+}
+
+interface PanelPurchaseProps {
+  /** Identyfikator pola zgody (każde miejsce w panelu ma własny). */
+  id: string;
+  /** Cena netto kupowanego planu z listy planów (`allPlans[slug].priceMonthly`); brak lub zły format = bez kwoty. */
+  price: string | undefined;
+  changePlanLoading: boolean;
+  onChangePlan: ChangePlanHandler;
+  /** Trwający okres próbny (`trialForfeitApplies`): zdanie o przepadających dniach w polu zgody. */
+  trialActive: boolean;
+  /** Kupowany plan; domyślnie SOLD_PLAN_SLUG (Pro dochodzi po zakupie przez okno zmiany planu). */
+  planSlug?: PlanOnSale;
+  /** data-testid zdania kontaktowego przy zamkniętym zakupie. */
+  closedTestId: string;
+  className?: string;
+  /** Klasy tekstu kwoty i zdania kontaktowego (ton otoczenia). */
+  textClassName?: string;
+  buttonClassName?: string | undefined;
+}
+
+/**
+ * Zakup planu w panelu (regulamin pkt 12.2): kwota brutto, pole zgody na
+ * regulamin i przycisk „Wykup subskrypcję”. Jedna implementacja dla okresu
+ * próbnego (TrialNotice), salonu bez subskrypcji (NoSubscription) i subskrypcji
+ * anulowanej (PlanActions). Bez zaznaczenia zgody przycisk jest nieaktywny;
+ * odmowa 409 z powodu zmiany regulaminu odznacza zgodę (dotyczyła poprzedniej
+ * wersji). Odmowa 409 DPA_ACCEPTANCE_REQUIRED (salon bez umowy powierzenia w bieżącej
+ * wersji) pokazuje drugie pole „Akceptuję umowę powierzenia w wersji X”; od tej chwili
+ * przycisk działa tylko przy obu zaznaczonych polach, a żądanie wysyła obie wersje.
+ * Przy zamkniętym zakupie zamiast tego zdanie z adresem kontaktowym.
+ */
+export function PanelPurchase({
+  id,
+  price,
+  changePlanLoading,
+  onChangePlan,
+  trialActive,
+  planSlug = SOLD_PLAN_SLUG,
+  closedTestId,
+  className,
+  textClassName = "text-muted-foreground",
+  buttonClassName,
+}: PanelPurchaseProps) {
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  // Pole DPA tylko po odmowie trasy: salon z DPA w bieżącej wersji go nie widzi.
+  const [dpaRequired, setDpaRequired] = useState(false);
+  const [dpaAccepted, setDpaAccepted] = useState(false);
+
+  if (!isPlanPurchaseOpen()) {
+    return (
+      <p className={cn("text-sm", textClassName, className)} data-testid={closedTestId}>
+        {PURCHASE_CLOSED_CONTACT_TEXT}
+      </p>
+    );
+  }
+
+  const validPrice = validPriceOrNull(price);
+  const dpaReady = !dpaRequired || (DPA_CONSENT !== null && dpaAccepted);
+  async function buyPlan(version: string) {
+    const refusalCode =
+      dpaRequired && DPA_CONSENT !== null
+        ? await onChangePlan(planSlug, version, DPA_CONSENT.version)
+        : await onChangePlan(planSlug, version);
+    // Regulamin zmienił się w trakcie: zgoda dotyczyła poprzedniej wersji.
+    if (refusalCode === TERMS_VERSION_MISMATCH_CODE) setTermsAccepted(false);
+    // Brak umowy powierzenia w bieżącej wersji: pokaż jej pole (niezaznaczone).
+    if (refusalCode === DPA_ACCEPTANCE_REQUIRED_CODE) {
+      setDpaRequired(true);
+      setDpaAccepted(false);
+    }
+  }
+
+  return (
+    <div className={cn("flex flex-col gap-2", className)} data-testid="panel-purchase">
+      {/* Kwota nad polem zgody: brutto, tyle pobierze płatność; dopisek mówi „brutto (… netto + 23% VAT)”.
+          Bez prawidłowej ceny zgoda nie obejmowałaby kwoty, więc zamiast niej zdanie z kontaktem, a przycisk jest nieaktywny. */}
+      {validPrice ? (
+        <span className={cn("text-sm", textClassName)}>
+          <PlanPriceHeadline price={validPrice} />
+        </span>
+      ) : (
+        <span className={cn("text-sm", textClassName)} data-testid="panel-purchase-price-missing">
+          {PRICE_MISSING_CONTACT_TEXT}
+        </span>
+      )}
+      <CheckoutTermsConsentField
+        id={id}
+        consent={TERMS_CONSENT}
+        checked={termsAccepted}
+        onCheckedChange={setTermsAccepted}
+        disabled={changePlanLoading}
+        trialActive={trialActive}
+      />
+      {dpaRequired && (
+        <CheckoutDpaConsentField
+          id={`${id}-dpa`}
+          consent={DPA_CONSENT}
+          checked={dpaAccepted}
+          onCheckedChange={setDpaAccepted}
+          disabled={changePlanLoading}
+        />
+      )}
+      <div>
+        <Button
+          size="sm"
+          onClick={() => {
+            if (TERMS_CONSENT && termsAccepted && dpaReady && validPrice !== null) void buyPlan(TERMS_CONSENT.version);
+          }}
+          disabled={changePlanLoading || TERMS_CONSENT === null || !termsAccepted || !dpaReady || validPrice === null}
+          className={buttonClassName}
+        >
+          {changePlanLoading ? (
+            <Loader2 className="h-3 w-3 mr-2 animate-spin" />
+          ) : (
+            <CreditCard className="h-3 w-3 mr-2" />
+          )}
+          Wykup subskrypcję
+        </Button>
+      </div>
+    </div>
+  );
+}

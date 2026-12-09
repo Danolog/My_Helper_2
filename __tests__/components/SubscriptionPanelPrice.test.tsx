@@ -1,8 +1,11 @@
 /**
- * Cena planu w panelu subskrypcji: karta planu (nagłówek, „Cena po okresie
- * próbnym”, komunikat okresu próbnego, zaplanowane obniżenie) i okna zmiany
- * planu. Wszędzie kwota brutto z dopiskiem netto i VAT przez PlanPriceHeadline,
- * przypis o cenach brutto w tej samej karcie lub w tym samym oknie, bez „PLN”.
+ * Cena planu w panelu subskrypcji (decyzja 08.12).
+ * Karta planu (nagłówek, „Cena po okresie próbnym”/„Kwota”, zaplanowane
+ * obniżenie): cena netto z gwiazdką przez PlanNetPriceHeadline i jeden przypis
+ * „* Ceny netto. Do ceny doliczamy 23% VAT.” na dole karty.
+ * Zakup (komunikat okresu próbnego z polem zgody, okno zmiany planu): kwota
+ * brutto z dopiskiem netto i VAT przez PlanPriceHeadline; w oknie przypis
+ * o cenach brutto. Bez „PLN”.
  */
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -50,10 +53,13 @@ vi.mock("next/link", () => ({
 }));
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const FOOTNOTE = "Ceny brutto, zawierają 23% VAT.";
+const FOOTNOTE = "* Ceny netto. Do ceny doliczamy 23% VAT.";
+const GROSS_FOOTNOTE = "Ceny brutto, zawierają 23% VAT.";
 const FORBIDDEN = /PLN/;
 const BASIC_PRICE = "60,27 zł/miesiąc brutto (49 zł netto + 23% VAT)";
 const PRO_PRICE = "97,17 zł/miesiąc brutto (79 zł netto + 23% VAT)";
+const BASIC_NET = "49 zł* / miesiąc";
+const PRO_NET = "79 zł* / miesiąc";
 
 const basic: PlanData = {
   id: "plan-basic",
@@ -156,38 +162,57 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("CurrentPlanCard — cena brutto z dopiskiem netto i jeden przypis", () => {
-  it("Basic w okresie próbnym, zakup otwarty: każda cena to „60,27 zł/miesiąc brutto (49 zł netto + 23% VAT)”, w tym w komunikacie okresu próbnego; jeden przypis", () => {
+describe("CurrentPlanCard — ceny karty netto z gwiazdką, kwota zakupu brutto", () => {
+  it("Basic w okresie próbnym, zakup otwarty: ceny karty „49 zł* / miesiąc”, przy przycisku zakupu brutto; jeden przypis o cenach netto", () => {
     renderCard(subscription(), basic, { basic });
 
     const prices = screen.getAllByTestId("plan-price");
-    // Nagłówek karty, „Cena po okresie próbnym” i komunikat okresu próbnego.
-    expect(prices).toHaveLength(3);
+    // Nagłówek karty i „Cena po okresie próbnym”.
+    expect(prices).toHaveLength(2);
     for (const price of prices) {
-      expect(visibleText(price)).toBe(BASIC_PRICE);
+      expect(visibleText(price)).toBe(BASIC_NET);
     }
+    // Komunikat okresu próbnego z polem zgody i przyciskiem zakupu: kwota brutto.
     const trialNotice = screen.getByTestId("trial-notice");
-    expect(within(trialNotice).getByTestId("plan-price")).toBeInTheDocument();
+    expect(within(trialNotice).queryByTestId("plan-price")).toBeNull();
+    expect(visibleText(within(trialNotice).getByTestId("plan-price-gross"))).toBe(BASIC_PRICE);
     expect(screen.getAllByTestId("plan-price-footnote")).toHaveLength(1);
     expect(screen.getByTestId("plan-price-footnote")).toHaveTextContent(FOOTNOTE);
+    // Przypis stoi na dole karty, za cenami z gwiazdką.
+    const footnote = screen.getByTestId("plan-price-footnote");
+    for (const price of prices) {
+      expect(price.compareDocumentPosition(footnote) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
   });
 
-  it("zakup zamknięty: komunikat okresu próbnego bez ceny, przypis do ceny karty zostaje", () => {
+  it("zakup zamknięty: komunikat okresu próbnego bez kwoty brutto, ceny netto i przypis karty zostają", () => {
     flags.purchaseOpen = false;
     renderCard(subscription(), basic, { basic });
 
-    expect(within(screen.getByTestId("trial-notice")).queryByTestId("plan-price")).toBeNull();
+    expect(within(screen.getByTestId("trial-notice")).queryByTestId("plan-price-gross")).toBeNull();
+    expect(screen.queryByTestId("plan-price-gross")).toBeNull();
     expect(screen.getAllByTestId("plan-price")).toHaveLength(2);
-    expect(screen.getByTestId("plan-price-footnote")).toBeInTheDocument();
+    expect(screen.getByTestId("plan-price-footnote")).toHaveTextContent(FOOTNOTE);
   });
 
-  it("brak „PLN” i ceny bez dopisku netto w karcie", () => {
+  it("brak „PLN” i ceny netto bez gwiazdki ani dopisku w karcie", () => {
     renderCard(subscription(), basic, { basic });
     expect(document.body.textContent).not.toMatch(FORBIDDEN);
-    expect(document.body.textContent).not.toMatch(/\b49 zł(?! netto)/);
+    expect(document.body.textContent).not.toMatch(/\b49 zł(?!\*| netto)/);
   });
 
-  it("Pro z zaplanowanym obniżeniem: cena planu docelowego brutto z dopiskiem netto, bez „PLN”", () => {
+  it("aktywna subskrypcja (bez okresu próbnego): „Kwota” brutto z dopiskiem netto i VAT, nagłówek netto z gwiazdką", () => {
+    renderCard(
+      subscription({ status: "active", trialEndsAt: null, currentPeriodEnd: "2026-12-31T00:00:00.000Z" }),
+      basic,
+      { basic },
+    );
+    expect(screen.getAllByTestId("plan-price").map(visibleText)).toEqual([BASIC_NET]);
+    expect(visibleText(screen.getByTestId("plan-price-gross"))).toBe(BASIC_PRICE);
+    expect(screen.getByTestId("plan-price-footnote")).toHaveTextContent(FOOTNOTE);
+  });
+
+  it("Pro z zaplanowanym obniżeniem: cena planu docelowego netto z gwiazdką, bez „PLN”", () => {
     renderCard(
       subscription({
         status: "active",
@@ -209,19 +234,16 @@ describe("CurrentPlanCard — cena brutto z dopiskiem netto i jeden przypis", ()
     );
 
     const visible = screen.getAllByTestId("plan-price").map(visibleText);
-    expect(visible).toContain(BASIC_PRICE);
-    expect(visible).toContain(PRO_PRICE);
-    expect(screen.getByTestId("plan-price-footnote")).toBeInTheDocument();
+    expect(visible).toContain(BASIC_NET);
+    expect(visible).toContain(PRO_NET);
+    expect(screen.getAllByTestId("plan-price-footnote")).toHaveLength(1);
     expect(document.body.textContent).not.toMatch(FORBIDDEN);
-    // Komunikat zaplanowanego obniżenia: cena z dopiskiem w nawiasie, bez drugiego nawiasu wokół.
     const notice = screen.getByText(/Twój plan zostanie zmieniony na/);
-    expect(visibleText(notice)).toContain(`na Basic za ${BASIC_PRICE} dnia`);
-    expect(notice.textContent).not.toContain("))");
-    expect(notice.textContent).not.toContain("((");
+    expect(visibleText(notice)).toContain(`na Basic za ${BASIC_NET} dnia`);
   });
 });
 
-describe("PlanActions — ceny w oknach zmiany planu", () => {
+describe("PlanActions — ceny w oknie zakupu: brutto", () => {
   it("upgrade Basic → Pro: obecny 60,27, nowy 97,17, różnica +36,90 brutto (30 netto), przypis w oknie, bez „PLN”", async () => {
     const user = userEvent.setup();
     renderActions(basic, { basic, pro });
@@ -233,7 +255,9 @@ describe("PlanActions — ceny w oknach zmiany planu", () => {
     expect(visibleText(within(dialog).getByTestId("plan-price-new"))).toBe(PRO_PRICE);
     expect(visibleText(within(dialog).getByTestId("plan-price-difference"))).toBe("36,90 zł/miesiąc brutto (30 zł netto + 23% VAT)");
     expect(dialog.textContent).toContain("+36,90 zł/miesiąc");
-    expect(within(dialog).getByTestId("plan-price-footnote")).toHaveTextContent(FOOTNOTE);
+    expect(within(dialog).getByTestId("plan-price-gross-footnote")).toHaveTextContent(GROSS_FOOTNOTE);
+    expect(within(dialog).queryByTestId("plan-price-footnote")).toBeNull();
+    expect(dialog.textContent).not.toContain("zł*");
     expect(dialog.textContent).not.toMatch(FORBIDDEN);
   });
 
@@ -245,7 +269,7 @@ describe("PlanActions — ceny w oknach zmiany planu", () => {
     const dialog = await screen.findByRole("alertdialog");
 
     expect(visibleText(within(dialog).getByTestId("plan-price-new"))).toMatch(/^\d+,\d{2} zł\/miesiąc brutto \(\d+ zł netto \+ 23% VAT\)$/);
-    expect(within(dialog).getByTestId("plan-price-footnote")).toBeInTheDocument();
+    expect(within(dialog).getByTestId("plan-price-gross-footnote")).toBeInTheDocument();
   });
 
   it("upgrade z planu droższego niż Pro: bez wiersza różnicy zamiast ujemnej kwoty", async () => {

@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { ClientImportFlagProvider } from "@/components/dashboard/client-import-flag-provider";
 import { DashboardChrome } from "@/components/dashboard/dashboard-chrome";
-import { DashboardReadOnlyBanner } from "@/components/dashboard/dashboard-trial-banner";
+import { DashboardPaymentFailedBanner, DashboardReadOnlyBanner } from "@/components/dashboard/dashboard-trial-banner";
 import { ModulesProvider } from "@/components/dashboard/modules-provider";
 import { RoleProvider } from "@/components/dashboard/role-provider";
 import { DemoSalonBanner } from "@/components/demo-salon-banner";
@@ -69,6 +69,8 @@ export default async function DashboardLayout({
                 {ctx && isDemoSalon(ctx.salonId) && <DemoSalonBanner variant="panel" />}
                 {/* Okres próbny po terminie / subskrypcja nieaktywna: panel tylko do odczytu (D2). */}
                 {ctx && <DashboardReadOnlyBanner className="mx-4 mt-4 md:mx-6" />}
+                {/* Nieudana płatność za plan w okresie łaski: zaktualizuj kartę. */}
+                {ctx && <DashboardPaymentFailedBanner className="mx-4 mt-4 md:mx-6" />}
               </>
             }
           >

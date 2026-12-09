@@ -2,9 +2,9 @@
  * Import klientek — teksty kroków 1–3 (wybór źródła, plik/wklej, dopasowanie
  * kolumn). Spec „Przeprowadzka”, sekcje 2–4 i 7.
  *
- * Brzmienia dosłownie ze spec: komunikat o umowie powierzenia (sekcja 3,
- * krok 1), wyjaśnienie przy kolumnie zdrowotnej (sekcja 7 pkt 1) i nazwy pól
- * (sekcja 3, krok 3). Pozostałe teksty (instrukcje źródeł, komunikaty błędów
+ * Brzmienia dosłownie ze spec: wyjaśnienie przy kolumnie zdrowotnej (sekcja 7 pkt 1) i nazwy pól
+ * (sekcja 3, krok 3). Komunikaty o umowie powierzenia przeredagowane w #840/#841
+ * (akceptacja na ekranie importu zamiast kontaktu z pomocą). Pozostałe teksty (instrukcje źródeł, komunikaty błędów
  * czytników, podpowiedzi przy kolumnach) to wersja robocza do przeglądu Mili.
  *
  * Bez importów czytników: ten moduł ładuje się z ekranem, a czytniki dopiero
@@ -26,8 +26,42 @@ export const FIELD_LABELS: Record<ImportField, string> = {
 
 export const SKIP_LABEL = "Pomiń";
 
-/** Spec sekcja 3, krok 1 — salon bez zapisanej akceptacji umowy powierzenia. */
-export const DPA_REQUIRED_TEXT = `Zanim przeniesiesz klientki, potrzebujemy Twojej akceptacji umowy powierzenia danych. Napisz do nas na ${SUPPORT_CONTACT} — odpiszemy z treścią umowy.`;
+/**
+ * Spec sekcja 3, krok 1 — salon bez zapisanej akceptacji umowy powierzenia.
+ * Ten sam tekst wraca z serwera przy 403 `DPA_REQUIRED` (SUBMIT_ERROR_TEXTS), więc
+ * nie odsyła do pola „poniżej” — pole akceptacji stoi przy nim tylko na ekranie.
+ */
+export const DPA_REQUIRED_TEXT =
+  "Zanim przeniesiesz klientki, przeczytaj umowę powierzenia danych i zaakceptuj ją.";
+
+/** Salon ma akceptację tylko starszej wersji umowy powierzenia (403 `DPA_REQUIRED`). */
+export const DPA_CHANGED_TEXT =
+  "Umowa powierzenia danych się zmieniła, a Twoja akceptacja dotyczy starszej wersji. Zanim przeniesiesz klientki, przeczytaj aktualną umowę i zaakceptuj ją ponownie.";
+
+/** Recepcja albo pracownik: umowę w imieniu salonu akceptuje tylko właścicielka. */
+export const DPA_OWNER_ONLY_TEXT =
+  "Umowę powierzenia może zaakceptować tylko właścicielka salonu. Poproś ją o akceptację, a potem wróć do importu.";
+
+/** Odnośnik do treści umowy (nowa karta). */
+export function dpaLinkText(version: string): string {
+  return `Umowa powierzenia przetwarzania danych (wersja ${version})`;
+}
+
+/** Etykieta pola akceptacji; wersja ta sama, którą formularz wyśle. */
+export function dpaCheckboxLabel(version: string): string {
+  return `Akceptuję umowę powierzenia przetwarzania danych (wersja ${version})`;
+}
+
+/** 409 `DPA_VERSION_MISMATCH`: umowa zmieniła się, gdy ekran był otwarty. */
+export const DPA_VERSION_CHANGED_TEXT =
+  "Umowa powierzenia zmieniła się, gdy ekran był otwarty. Przeczytaj aktualną wersję i zaakceptuj ją jeszcze raz.";
+
+/** Błąd sieci albo serwera przy zapisie akceptacji. */
+export const DPA_ACCEPT_ERROR_TEXT = "Nie udało się zapisać akceptacji. Spróbuj jeszcze raz za chwilę.";
+
+/** Dokumenty nieopublikowane (409 `DPA_NOT_PUBLISHED`) — nie ma wersji do zaakceptowania. */
+export const DPA_UNAVAILABLE_TEXT =
+  "Treść umowy powierzenia nie jest jeszcze dostępna, więc teraz nie przeniesiesz klientek.";
 
 /** Panel w trybie tylko do odczytu (403 `SALON_READ_ONLY` z GET …/import/keys). */
 export const IMPORT_READ_ONLY_TEXT =
