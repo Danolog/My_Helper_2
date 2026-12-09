@@ -107,6 +107,11 @@ async function deliver(object: Record<string, unknown>, type = "charge.refunded"
 const subWrites = () => f.committed.filter((w) => w.table === "salon_subscriptions");
 
 const DAY_MS = 86_400_000;
+/**
+ * Data utworzenia wiersza (tydzień temu) liczona raz: `accessAfter` wołany dwa razy w jednym teście
+ * daje ten sam `createdAt`, więc porównanie stanu przed/po nie zależy od upływu milisekund (CI pod coverage).
+ */
+const CREATED_AT = new Date(Date.now() - 7 * DAY_MS);
 /** Koniec opłaconego okresu za ~3 tygodnie (salon odstępuje w 14 dni od zakupu). */
 const periodEnd = () => new Date(Date.now() + 21 * DAY_MS);
 
@@ -144,7 +149,7 @@ function accessAfter(row: LocalRow): SalonPurchaseAccessRow {
     trialEndsAt: null,
     currentPeriodStart: null,
     currentPeriodEnd: (merged.currentPeriodEnd as Date | null | undefined) ?? null,
-    createdAt: new Date(Date.now() - 7 * DAY_MS),
+    createdAt: CREATED_AT,
     stripeSubscriptionId: row.stripeSubscriptionId,
   };
 }
