@@ -93,7 +93,7 @@ const STATES: Array<[name: string, render: Renderer]> = [
   [
     "brak subskrypcji",
     (onChangePlan) =>
-      render(<NoSubscription allPlans={{ [SOLD_PLAN_SLUG]: soldPlan }} changePlanLoading={false} onChangePlan={onChangePlan} />),
+      render(<NoSubscription allPlans={{ [SOLD_PLAN_SLUG]: soldPlan }} aiTier="none" changePlanLoading={false} onChangePlan={onChangePlan} />),
   ],
   [
     "subskrypcja anulowana",
@@ -104,6 +104,7 @@ const STATES: Array<[name: string, render: Renderer]> = [
           plan={soldPlan}
           allPlans={{ [SOLD_PLAN_SLUG]: soldPlan }}
           purchaseBlockedUntil={null}
+          aiTier="none"
           changePlanLoading={false}
           cancelLoading={false}
           onChangePlan={onChangePlan}
@@ -206,7 +207,7 @@ describe.each(STATES)("PanelPurchase — %s, zakup zamknięty (wartość z modu�
 describe("PanelPurchase — brak subskrypcji, lista planów bez ceny", () => {
   it.each([undefined, "abc"])("cena %s: bez kwoty, zdanie z kontaktem, przycisk nieaktywny i nic nie wysyła", (price) => {
     const onChangePlan = vi.fn().mockResolvedValue(null);
-    render(<NoSubscription allPlans={{ [SOLD_PLAN_SLUG]: { ...soldPlan, priceMonthly: price as string } }} changePlanLoading={false} onChangePlan={onChangePlan} />);
+    render(<NoSubscription allPlans={{ [SOLD_PLAN_SLUG]: { ...soldPlan, priceMonthly: price as string } }} aiTier="none" changePlanLoading={false} onChangePlan={onChangePlan} />);
 
     expect(screen.queryByTestId("plan-price-gross")).toBeNull();
     expect(screen.getByText(PRICE_MISSING_CONTACT_TEXT)).toBeInTheDocument();
@@ -230,6 +231,7 @@ describe("PanelPurchase — anulowana z terminem odmowy nowego zakupu", () => {
         plan={soldPlan}
         allPlans={{ [SOLD_PLAN_SLUG]: soldPlan }}
         purchaseBlockedUntil={BLOCKED_UNTIL}
+        aiTier="none"
         changePlanLoading={false}
         cancelLoading={false}
         onChangePlan={vi.fn()}

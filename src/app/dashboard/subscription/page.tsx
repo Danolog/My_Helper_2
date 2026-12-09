@@ -65,6 +65,7 @@ export default function SubscriptionPage() {
       {!loading && !error && !subscription && (
         <NoSubscription
           allPlans={allPlans}
+          aiTier={aiTier}
           changePlanLoading={changePlanLoading}
           onChangePlan={handleChangePlan}
         />

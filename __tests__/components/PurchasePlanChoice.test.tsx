@@ -21,9 +21,11 @@ import type {
   PlanData,
   SubscriptionData,
 } from "@/app/dashboard/subscription/_types";
+import { AI_DISABLED_MESSAGE, type AITier } from "@/lib/ai/plan-ai-limits";
 import { TERMS_VERSION_MISMATCH_CODE } from "@/lib/legal/checkout-consent";
 import { LEGAL_DOCUMENTS } from "@/lib/legal/documents";
 import { PLANS_ON_SALE } from "@/lib/plan-catalog";
+import { PLAN_AI_FEATURE_ROWS, PLAN_FEATURES } from "@/lib/plan-features";
 import { PRICE_NET_FOOTNOTE } from "@/lib/plan-price";
 
 const flags = vi.hoisted(() => ({ purchaseOpen: true }));
@@ -117,13 +119,14 @@ function onChangePlanMock() {
   return vi.fn<ChangePlanHandler>().mockResolvedValue(null);
 }
 
-function renderTrial(plan: PlanData, sub = subscription(plan), allPlans = ALL_PLANS) {
+function renderTrial(plan: PlanData, sub = subscription(plan), allPlans = ALL_PLANS, aiTier: AITier = "none") {
   const onChangePlan = onChangePlanMock();
   render(
     <TrialNotice
       subscription={sub}
       plan={plan}
       allPlans={allPlans}
+      aiTier={aiTier}
       changePlanLoading={false}
       onChangePlan={onChangePlan}
     />,
@@ -131,7 +134,12 @@ function renderTrial(plan: PlanData, sub = subscription(plan), allPlans = ALL_PL
   return onChangePlan;
 }
 
-function renderCanceled(plan: PlanData, purchaseBlockedUntil: string | null = null, allPlans = ALL_PLANS) {
+function renderCanceled(
+  plan: PlanData,
+  purchaseBlockedUntil: string | null = null,
+  allPlans = ALL_PLANS,
+  aiTier: AITier = "none",
+) {
   const onChangePlan = onChangePlanMock();
   render(
     <PlanActions
@@ -139,6 +147,7 @@ function renderCanceled(plan: PlanData, purchaseBlockedUntil: string | null = nu
       plan={plan}
       allPlans={allPlans}
       purchaseBlockedUntil={purchaseBlockedUntil}
+      aiTier={aiTier}
       changePlanLoading={false}
       cancelLoading={false}
       onChangePlan={onChangePlan}
@@ -149,9 +158,9 @@ function renderCanceled(plan: PlanData, purchaseBlockedUntil: string | null = nu
   return onChangePlan;
 }
 
-function renderNoSubscription(allPlans = ALL_PLANS) {
+function renderNoSubscription(allPlans = ALL_PLANS, aiTier: AITier = "none") {
   const onChangePlan = onChangePlanMock();
-  render(<NoSubscription allPlans={allPlans} changePlanLoading={false} onChangePlan={onChangePlan} />);
+  render(<NoSubscription allPlans={allPlans} aiTier={aiTier} changePlanLoading={false} onChangePlan={onChangePlan} />);
   return onChangePlan;
 }
 
@@ -341,6 +350,47 @@ describe("wybór planu — funkcje planu przy opcji", () => {
     expect(screen.getByTestId("plan-choice-features-basic")).toBeInTheDocument();
     expect(screen.queryByTestId("plan-choice-features-pro")).toBeNull();
   });
+});
+
+// AI_IN_PLAN zamknięte (poziom AI none): lista funkcji przy zakupie nie może sugerować,
+// że AI działa — ta sama reguła co karta planu (PLAN_AI_FEATURE_ROWS + AI_DISABLED_MESSAGE).
+describe("wybór planu — zastrzeżenie AI przy wierszach AI", () => {
+  const REAL_PLANS: AllPlansMap = {
+    basic: { ...basic, features: [...PLAN_FEATURES.basic] },
+    pro: { ...pro, features: [...PLAN_FEATURES.pro] },
+  };
+  const NOTE = "plan-ai-disabled-note";
+  const PLACES = [
+    ["okres próbny", (aiTier: AITier) => renderTrial(basic, subscription(basic), REAL_PLANS, aiTier)],
+    ["tryb tylko do odczytu", (aiTier: AITier) => renderTrial(basic, trialEnded(basic), REAL_PLANS, aiTier)],
+    ["anulowana", (aiTier: AITier) => renderCanceled(basic, null, REAL_PLANS, aiTier)],
+    ["brak subskrypcji", (aiTier: AITier) => renderNoSubscription(REAL_PLANS, aiTier)],
+  ] as const;
+
+  it.each(PLACES)("%s, poziom none: każdy wiersz AI każdego planu ma AI_DISABLED_MESSAGE, pozostałe nie", (_place, renderPlace) => {
+    renderPlace("none");
+
+    for (const slug of PLANS_ON_SALE) {
+      const items = within(screen.getByTestId(`plan-choice-features-${slug}`)).getAllByRole("listitem");
+      const aiItems = items.filter((item) => PLAN_AI_FEATURE_ROWS.some((row) => item.firstChild?.textContent === row));
+      expect(aiItems.length, slug).toBeGreaterThan(0);
+      for (const item of items) {
+        const note = within(item).queryByTestId(NOTE);
+        if (aiItems.includes(item)) expect(note).toHaveTextContent(AI_DISABLED_MESSAGE);
+        else expect(note).toBeNull();
+      }
+    }
+  });
+
+  it.each(PLACES.flatMap(([place, renderPlace]) => (["cheap", "full"] as const).map((tier) => [place, tier, renderPlace] as const)))(
+    "%s, poziom %s: bez zastrzeżenia przy wierszach AI",
+    (_place, tier, renderPlace) => {
+      renderPlace(tier);
+
+      expect(screen.getByTestId("plan-choice-features-pro")).toBeInTheDocument();
+      expect(screen.queryByTestId(NOTE)).toBeNull();
+    },
+  );
 });
 
 describe("wybór planu — brak ceny planu na liście", () => {

@@ -13,6 +13,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import type { AITier } from "@/lib/ai/plan-ai-limits";
 import { trialForfeitApplies } from "@/lib/legal/checkout-consent";
 import { isPlanOnSale } from "@/lib/plan-catalog";
 import { PLAN_CHANGE_CONTACT_TEXT, PLAN_DOWNGRADE_CONTACT_TEXT } from "@/lib/support-contact";
@@ -35,6 +36,8 @@ interface PlanActionsProps {
   allPlans: AllPlansMap;
   /** Koniec okresu, w którym trasa zakupu odmawia nowego zakupu (z serwera), albo null. */
   purchaseBlockedUntil: string | null;
+  /** Poziom AI z serwera (aiTier): przy `none` lista funkcji w wyborze planu ma dopisek przy wierszach AI. */
+  aiTier: AITier;
   changePlanLoading: boolean;
   cancelLoading: boolean;
   /** Zakup planu: slug i wersja regulaminu z zaznaczonego pola zgody. */
@@ -50,6 +53,7 @@ export function PlanActions({
   plan,
   allPlans,
   purchaseBlockedUntil,
+  aiTier,
   changePlanLoading,
   cancelLoading,
   onChangePlan,
@@ -114,6 +118,7 @@ export function PlanActions({
           id="trial-no-end-accept-terms"
           className="basis-full"
           allPlans={allPlans}
+          aiTier={aiTier}
           defaultPlanSlug={plan.slug}
           footnoteId={footnoteId}
           changePlanLoading={changePlanLoading}
@@ -129,6 +134,7 @@ export function PlanActions({
           id="canceled-accept-terms"
           className="basis-full"
           allPlans={allPlans}
+          aiTier={aiTier}
           defaultPlanSlug={plan.slug}
           footnoteId={footnoteId}
           changePlanLoading={changePlanLoading}

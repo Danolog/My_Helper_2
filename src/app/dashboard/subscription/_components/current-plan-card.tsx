@@ -37,8 +37,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { AI_DISABLED_MESSAGE, type AITier } from "@/lib/ai/plan-ai-limits";
-import { PLAN_AI_FEATURE_ROWS } from "@/lib/plan-features";
+import type { AITier } from "@/lib/ai/plan-ai-limits";
 import {
   canceledNoticeText,
   formatDate,
@@ -49,6 +48,7 @@ import {
   statusLabel,
 } from "../_types";
 import { PlanActions } from "./plan-actions";
+import { PlanFeatureAiNote } from "./plan-feature-ai-note";
 import { TrialNotice } from "./trial-notice";
 import type {
   AccessData,
@@ -172,6 +172,7 @@ export function CurrentPlanCard({
           subscription={subscription}
           plan={plan}
           allPlans={allPlans}
+          aiTier={aiTier}
           changePlanLoading={changePlanLoading}
           onChangePlan={onChangePlan}
           footnoteId={footnoteId}
@@ -230,14 +231,7 @@ export function CurrentPlanCard({
                 <span className="text-sm">
                   {feature}
                   {/* Wiersz AI przy poziomie none: lista nie może sugerować, że AI działa. */}
-                  {aiTier === "none" && PLAN_AI_FEATURE_ROWS.includes(feature) && (
-                    <span
-                      className="block text-xs text-muted-foreground"
-                      data-testid="plan-ai-disabled-note"
-                    >
-                      {AI_DISABLED_MESSAGE}
-                    </span>
-                  )}
+                  <PlanFeatureAiNote feature={feature} aiTier={aiTier} />
                 </span>
               </div>
             ))}
@@ -250,6 +244,7 @@ export function CurrentPlanCard({
           plan={plan}
           allPlans={allPlans}
           purchaseBlockedUntil={purchaseBlockedUntil}
+          aiTier={aiTier}
           changePlanLoading={changePlanLoading}
           cancelLoading={cancelLoading}
           onChangePlan={onChangePlan}

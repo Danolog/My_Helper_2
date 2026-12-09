@@ -6,6 +6,7 @@ import { CheckoutDpaConsentField } from "@/components/subscription/checkout-dpa-
 import { CheckoutTermsConsentField } from "@/components/subscription/checkout-terms-consent";
 import { PlanPriceHeadline } from "@/components/subscription/plan-price-headline";
 import { Button } from "@/components/ui/button";
+import type { AITier } from "@/lib/ai/plan-ai-limits";
 import { isPlanPurchaseOpen } from "@/lib/features";
 import {
   DPA_ACCEPTANCE_REQUIRED_CODE,
@@ -65,6 +66,8 @@ interface PanelPurchaseProps {
   id: string;
   /** Lista planów (`allPlans`): nazwy i ceny netto planów do wyboru; brak wiersza lub zła cena = plan bez kwoty. */
   allPlans: AllPlansMap;
+  /** Poziom AI z serwera (aiTier): przy `none` lista funkcji w wyborze planu ma dopisek przy wierszach AI. */
+  aiTier: AITier;
   changePlanLoading: boolean;
   onChangePlan: ChangePlanHandler;
   /** Trwający okres próbny (`trialForfeitApplies`): zdanie o przepadających dniach w polu zgody. */
@@ -101,6 +104,7 @@ interface PanelPurchaseProps {
 export function PanelPurchase({
   id,
   allPlans,
+  aiTier,
   changePlanLoading,
   onChangePlan,
   trialActive,
@@ -154,6 +158,7 @@ export function PanelPurchase({
         <PlanChoice
           name={choiceName}
           allPlans={allPlans}
+          aiTier={aiTier}
           value={planSlug}
           onValueChange={choosePlan}
           disabled={changePlanLoading}

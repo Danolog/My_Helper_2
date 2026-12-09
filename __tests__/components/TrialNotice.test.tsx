@@ -115,6 +115,7 @@ function renderNotice(
       subscription={subscription}
       plan={plan}
       allPlans={allPlans}
+      aiTier="none"
       changePlanLoading={false}
       onChangePlan={onChangePlan}
     />,
@@ -255,6 +256,7 @@ describe("TrialNotice — zakup otwarty (atrapa)", () => {
         subscription={trialSubscription({ status: "active" })}
         plan={planWithSlug("pro")}
         allPlans={{ basic: planWithSlug("basic") }}
+        aiTier="none"
         changePlanLoading={false}
         onChangePlan={vi.fn().mockResolvedValue(undefined)}
       />,

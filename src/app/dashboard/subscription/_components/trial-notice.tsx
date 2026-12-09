@@ -2,6 +2,7 @@
 
 import { AlertTriangle, Timer } from "lucide-react";
 import { trialTone } from "@/components/subscription/trial-tone";
+import type { AITier } from "@/lib/ai/plan-ai-limits";
 import { isPlanPurchaseOpen } from "@/lib/features";
 import { trialForfeitApplies } from "@/lib/legal/checkout-consent";
 import {
@@ -20,6 +21,8 @@ interface TrialNoticeProps {
   subscription: SubscriptionData;
   plan: PlanData;
   allPlans: AllPlansMap;
+  /** Poziom AI z serwera (aiTier): przy `none` lista funkcji w wyborze planu ma dopisek przy wierszach AI. */
+  aiTier: AITier;
   changePlanLoading: boolean;
   onChangePlan: ChangePlanHandler;
   /** Id przypisu o cenach netto karty planu: wskazuje go wybór planu w bloku zakupu. */
@@ -30,6 +33,7 @@ export function TrialNotice({
   subscription,
   plan,
   allPlans,
+  aiTier,
   changePlanLoading,
   onChangePlan,
   footnoteId,
@@ -124,6 +128,7 @@ export function TrialNotice({
           id="trial-accept-terms"
           className="mt-1"
           allPlans={allPlans}
+          aiTier={aiTier}
           defaultPlanSlug={plan.slug}
           footnoteId={footnoteId}
           changePlanLoading={changePlanLoading}

@@ -47,6 +47,7 @@ function renderPanel(onChangePlan: ChangePlanMock) {
     <PanelPurchase
       id="test-accept-terms"
       allPlans={{ [SOLD_PLAN_SLUG]: { id: "plan-sold", name: "Basic", slug: SOLD_PLAN_SLUG, priceMonthly: PRICE, features: [], isActive: true } }}
+      aiTier="none"
       changePlanLoading={false}
       onChangePlan={onChangePlan}
       trialActive={false}

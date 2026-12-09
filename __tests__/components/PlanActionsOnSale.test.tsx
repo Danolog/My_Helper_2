@@ -110,6 +110,7 @@ function renderActions(
       plan={plan as never}
       allPlans={{ basic, pro } as never}
       purchaseBlockedUntil={purchaseBlockedUntil as never}
+      aiTier="none"
       changePlanLoading={false}
       cancelLoading={false}
       onChangePlan={onChangePlan}

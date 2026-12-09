@@ -114,7 +114,7 @@ describe("zakup zamknięty (wartość z modułu)", () => {
   });
 
   it("brak subskrypcji: zdanie kontaktowe zamiast „Wybierz plan”, brak odnośnika do cennika", () => {
-    render(<NoSubscription allPlans={ALL_PLANS} changePlanLoading={false} onChangePlan={vi.fn()} />);
+    render(<NoSubscription allPlans={ALL_PLANS} aiTier="none" changePlanLoading={false} onChangePlan={vi.fn()} />);
 
     expect(screen.getByText(PURCHASE_CLOSED_CONTACT_TEXT)).toBeInTheDocument();
     expect(screen.queryAllByRole("button")).toHaveLength(0);
@@ -142,7 +142,7 @@ describe("zakup otwarty (atrapa)", () => {
   });
 
   it("brak subskrypcji: przycisk „Wykup subskrypcję” w panelu, bez odnośnika do cennika i bez zdania kontaktowego", () => {
-    render(<NoSubscription allPlans={ALL_PLANS} changePlanLoading={false} onChangePlan={vi.fn()} />);
+    render(<NoSubscription allPlans={ALL_PLANS} aiTier="none" changePlanLoading={false} onChangePlan={vi.fn()} />);
 
     expect(screen.getByRole("button", { name: /Wykup subskrypcję/ })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Wybierz plan/ })).toBeNull();

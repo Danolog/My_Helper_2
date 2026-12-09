@@ -5,11 +5,13 @@ import {
   PlanNetPriceFootnote,
   PlanNetPriceHeadline,
 } from "@/components/subscription/plan-price-headline";
+import type { AITier } from "@/lib/ai/plan-ai-limits";
 import { PLANS } from "@/lib/constants";
 import { PLANS_ON_SALE, type PlanOnSale } from "@/lib/plan-catalog";
 import { netGrosze } from "@/lib/plan-price";
 import { cn } from "@/lib/utils";
 import type { AllPlansMap } from "../_types";
+import { PlanFeatureAiNote } from "./plan-feature-ai-note";
 
 /** Nagłówek grupy wyboru planu (także jej dostępna nazwa). */
 export const PLAN_CHOICE_LABEL = "Wybierz plan";
@@ -42,6 +44,8 @@ interface PlanChoiceProps {
   /** Nazwa grupy pól (każde miejsce zakupu w panelu ma własną). */
   name: string;
   allPlans: AllPlansMap;
+  /** Poziom AI z serwera (aiTier): przy `none` wiersze AI listy funkcji mają dopisek, jak w karcie planu. */
+  aiTier: AITier;
   value: PlanOnSale;
   onValueChange: (slug: PlanOnSale) => void;
   disabled?: boolean;
@@ -57,13 +61,15 @@ interface PlanChoiceProps {
  * Wybór planu przy zakupie w panelu (regulamin: „Przy zakupie salon wybiera
  * plan Basic albo Pro”): po jednej opcji na plan z PLANS_ON_SALE, z nazwą
  * i ceną netto z gwiazdką oraz listą funkcji planu (`allPlans[slug].features`,
- * opis pola radio). Grupa wskazuje przypis „netto + 23% VAT” przez
+ * opis pola radio; przy poziomie AI `none` wiersze AI z dopiskiem
+ * `AI_DISABLED_MESSAGE`, ta sama reguła co karta planu). Grupa wskazuje przypis „netto + 23% VAT” przez
  * aria-describedby. Kwotę brutto wybranego planu pokazuje blok zakupu.
  * Zwykłe pola radio: strzałki zmieniają wybór, etykieta obejmuje nazwę i cenę.
  */
 export function PlanChoice({
   name,
   allPlans,
+  aiTier,
   value,
   onValueChange,
   disabled = false,
@@ -143,7 +149,10 @@ export function PlanChoice({
                       data-testid={`plan-choice-features-${slug}`}
                     >
                       {features.map((feature) => (
-                        <li key={feature}>{feature}</li>
+                        <li key={feature}>
+                          {feature}
+                          <PlanFeatureAiNote feature={feature} aiTier={aiTier} />
+                        </li>
                       ))}
                     </ul>
                   )}
