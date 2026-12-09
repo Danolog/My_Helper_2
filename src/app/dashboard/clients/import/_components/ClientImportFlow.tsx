@@ -17,6 +17,7 @@ import { KEYS_BLOCKED_HEADING, KEYS_CHECKING_TEXT, KEYS_ERROR_TEXT } from "@/lib
 import type { ImportClient } from "@/lib/client-import/rows";
 import type { ImportResult } from "@/lib/client-import/submit";
 import {
+  DPA_CHANGED_TEXT,
   DPA_REQUIRED_TEXT,
   IMPORT_READ_ONLY_TEXT,
   readErrorText,
@@ -94,6 +95,7 @@ function toDraft(table: LoadedTable, mapping: ColumnMapping[], swapNames: boolea
  */
 export function ClientImportFlow({
   dpaStatus,
+  dpaOutdated = false,
   existingKeys = null,
   onRetryDpa,
   onReady,
@@ -101,6 +103,8 @@ export function ClientImportFlow({
   onInviteShownChange,
 }: {
   dpaStatus: ImportDpaStatus;
+  /** Akceptacja starszej wersji umowy (przy `required`): tekst o zmianie umowy. */
+  dpaOutdated?: boolean;
   /** Klucze kartoteki z `GET …/import/keys` (duplikaty w podglądzie); null = pusta. */
   existingKeys?: ExistingClientKeys | null;
   onRetryDpa: () => void;
@@ -228,6 +232,7 @@ export function ClientImportFlow({
       {state.step === "source" && (
         <ImportSourceStep
           dpaStatus={dpaStatus}
+          dpaOutdated={dpaOutdated}
           onRetry={onRetryDpa}
           onSelect={(source) => setState({ step: "input", source })}
           position={importStepPosition("source", null)}
@@ -300,7 +305,7 @@ export function ClientImportFlow({
               {dpaStatus === "required" && (
                 <>
                   <p role="status" className="text-base" data-testid="import-preview-keys-dpa-required">
-                    {DPA_REQUIRED_TEXT}
+                    {dpaOutdated ? DPA_CHANGED_TEXT : DPA_REQUIRED_TEXT}
                   </p>
                   <Button asChild className="min-h-11 self-start">
                     <a href={`mailto:${SUPPORT_CONTACT}`}>

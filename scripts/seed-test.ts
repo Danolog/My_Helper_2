@@ -288,7 +288,7 @@ async function seed() {
   console.log("[seed-test] Created salon: Beauty Studio Demo");
 
   // 3a. Akceptacja umowy powierzenia (DPA) salonu testowego. Bez niej trasy importu
-  // klientek odpowiadają 403 DPA_REQUIRED (`hasDpaAcceptance`), a E2E importu
+  // klientek odpowiadają 403 DPA_REQUIRED (`getDpaAcceptanceState`), a E2E importu
   // (tests/mobile/client-import.spec.ts) widziałby tylko „Napisz do nas”. Produkcja
   // zapisuje ten wiersz przy zakładaniu salonu; seed tworzy salon wprost, więc dopisuje
   // go sam. Stałe id + DO NOTHING: seed idempotentny (tabela jest tylko do dopisywania,

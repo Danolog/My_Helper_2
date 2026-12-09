@@ -463,6 +463,7 @@ describe("POST /api/clients/import — 401 / 403", () => {
     expect(json.code).toBe("DPA_REQUIRED");
     // Ten sam tekst co ekran (recenzja #697, Leo N-9).
     expect(json.error).toBe(SUBMIT_ERROR_TEXTS.DPA_REQUIRED);
+    expect(json.dpaState).toBe("missing");
     expect(h.state.transactions).toBe(1);
     expect(h.state.insertTables).toEqual([]);
   });
@@ -476,6 +477,7 @@ describe("POST /api/clients/import — 401 / 403", () => {
     expect(json.code).toBe("DPA_REQUIRED");
     expect(json.error).toBe(SUBMIT_ERROR_TEXTS.DPA_CHANGED);
     expect(json.error).not.toBe(SUBMIT_ERROR_TEXTS.DPA_REQUIRED);
+    expect(json.dpaState).toBe("outdated");
     expect(h.state.transactions).toBe(1);
     expect(h.state.insertTables).toEqual([]);
   });
@@ -788,6 +790,7 @@ describe("GET /api/clients/import/keys", () => {
     const json = await res.json();
     expect(json.code).toBe("DPA_REQUIRED");
     expect(json.error).toBe(SUBMIT_ERROR_TEXTS.DPA_REQUIRED);
+    expect(json.dpaState).toBe("missing");
     expect(h.state.transactions).toBe(1);
   });
 
@@ -799,6 +802,7 @@ describe("GET /api/clients/import/keys", () => {
     const json = await res.json();
     expect(json.code).toBe("DPA_REQUIRED");
     expect(json.error).toBe(SUBMIT_ERROR_TEXTS.DPA_CHANGED);
+    expect(json.dpaState).toBe("outdated");
     expect(h.state.transactions).toBe(1);
   });
 

@@ -341,4 +341,22 @@ suite("import klientek: prawdziwy Postgres, salony A–E", () => {
     expect((await GET()).status).toBe(403);
     expect(await cardsOf(ids.e)).toEqual([]);
   });
+
+  it("salon z akceptacją tylko starej wersji umowy powierzenia → 403 DPA_REQUIRED (POST i GET)", async () => {
+    await h!.db.insert(legalAcceptances).values({
+      salonId: ids.e,
+      userId: OWNERS[4]!,
+      document: "dpa",
+      version: "1900-01-01-stara",
+      source: "create_salon",
+    });
+    const { status, body } = await importAs("e", [{ firstName: "Ola", phone: "605 000 222" }]);
+    expect(status).toBe(403);
+    expect(body.code).toBe("DPA_REQUIRED");
+    as("e");
+    const keys = await GET();
+    expect(keys.status).toBe(403);
+    expect(((await keys.json()) as { code?: string; dpaState?: string }).dpaState).toBe("outdated");
+    expect(await cardsOf(ids.e)).toEqual([]);
+  });
 });
