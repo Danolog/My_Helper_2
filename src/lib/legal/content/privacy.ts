@@ -307,7 +307,7 @@ Aktualną wersję polityki i jej datę zawsze znajdziesz na tej stronie. Zmiana 
 const PAID_PRIVACY_CHANGES: readonly LegalTextChange[] = [
   [
     "Wersja: 10.12.2026 · obowiązuje od: 10.12.2026",
-    "Wersja: 09.12.2026 · obowiązuje od: 09.12.2026",
+    "Wersja: 11.12.2026 · obowiązuje od: 11.12.2026",
   ],
   [
     "- konto salonu i jego okres próbny;",

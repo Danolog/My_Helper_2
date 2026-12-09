@@ -242,7 +242,7 @@ Data: ……………………
 const PAID_TERMS_CHANGES: readonly LegalTextChange[] = [
   [
     "Wersja: 10.12.2026 · obowiązuje od: 10.12.2026",
-    "Wersja: 09.12.2026 · obowiązuje od: 09.12.2026",
+    "Wersja: 11.12.2026 · obowiązuje od: 11.12.2026",
   ],
   [
     "funkcje AI według planu salonu (pkt 12.4–12.9)",
@@ -274,7 +274,7 @@ const PAID_TERMS_CHANGES: readonly LegalTextChange[] = [
   ],
   [
     "3. Płatną subskrypcję wprowadzimy tylko nową wersją regulaminu (pkt 19). Nie obciążymy salonu żadną opłatą bez jego wyraźnej zgody na cenę i warunki płatności.",
-    "3. **Płatność i odnowienie.** Płatność kartą obsługuje operator płatności Stripe. Salon płaci z góry za każdy okres miesięczny, liczony od dnia zakupu. Zakup planu w okresie próbnym kończy okres próbny. Subskrypcja odnawia się automatycznie co miesiąc, a Stripe pobiera opłatę z karty na początku każdego okresu, aż do rezygnacji (pkt 12.11). Nie obciążymy salonu żadną opłatą bez jego wyraźnej zgody na cenę i warunki płatności.",
+    "3. **Płatność i odnowienie.** Płatność kartą obsługuje operator płatności Stripe. Salon płaci z góry za każdy okres miesięczny, liczony od dnia zakupu. Subskrypcja odnawia się automatycznie co miesiąc, a Stripe pobiera opłatę z karty na początku każdego okresu, aż do rezygnacji (pkt 12.11). Nie obciążymy salonu żadną opłatą bez jego wyraźnej zgody na cenę i warunki płatności.",
   ],
   [
     "4. **Plany.** Salon korzysta z planu Basic albo Pro. Cena planu Basic to 49 zł netto miesięcznie, a planu Pro 79 zł netto miesięcznie. Ceny dotyczą płatnej subskrypcji, którą możemy wprowadzić tylko w trybie pkt 12.3. W czasie pilotażu nie pobieramy opłat za żaden plan. Ceny planów nie obejmują powiadomień SMS.",

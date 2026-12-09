@@ -184,30 +184,13 @@ describe.each(STATES)("PanelPurchase — %s, zakup otwarty (atrapa)", (_name, re
   });
 });
 
-describe.each(STATES)("PanelPurchase — %s, zakup otwarty (wartość z modułu)", (_name, renderState) => {
+describe.each(STATES)("PanelPurchase — %s, zakup zamknięty (wartość z modułu)", (_name, renderState) => {
   beforeEach(() => {
     flags.purchaseOpen = flags.real;
   });
 
-  // Wyzwalacz: od PR5 zakup jest otwarty; zaczerwieni się po wycofaniu przełącznika.
-  it("prawdziwy isPlanPurchaseOpen() zwraca true (zakup otwarty od PR5)", () => {
-    expect(flags.real).toBe(true);
-  });
-
-  it("przycisk zakupu, pole zgody i kwota brutto, bez zdania kontaktowego", () => {
-    renderState(vi.fn().mockResolvedValue(null));
-
-    expect(screen.getByRole("button", { name: BUY_BUTTON })).toBeInTheDocument();
-    expect(screen.getByTestId("checkout-terms-consent")).toBeInTheDocument();
-    expect(screen.getByTestId("plan-price-gross")).toBeInTheDocument();
-    expect(screen.queryByText(PURCHASE_CLOSED_CONTACT_TEXT)).toBeNull();
-    noPricingLink();
-  });
-});
-
-describe.each(STATES)("PanelPurchase — %s, zakup zamknięty (atrapa)", (_name, renderState) => {
-  beforeEach(() => {
-    flags.purchaseOpen = false;
+  it("prawdziwy isPlanPurchaseOpen() zwraca false", () => {
+    expect(flags.real).toBe(false);
   });
 
   it("zdanie kontaktowe, bez przycisku zakupu, pola zgody i kwoty brutto", () => {

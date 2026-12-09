@@ -193,17 +193,8 @@ describe("DlaSalonowPricing — dwie karty z PLANS_ON_SALE", () => {
     expect(document.body.textContent).not.toMatch(/próbn\w* na planie Pro|pełne AI/);
   });
 
-  it("prawdziwy isPlanPurchaseOpen() zwraca true (zakup otwarty od PR5): bez zdania o braku opłat", async () => {
-    expect(hoisted.purchaseOpen.real).toBe(true);
-    render(<DlaSalonowPricing />);
-
-    await screen.findByTestId("plan-card-pro");
-    expect(screen.queryByTestId("plan-purchase-closed-note")).toBeNull();
-    expect(screen.queryByText(PURCHASE_CLOSED_NO_CHARGE_TEXT)).toBeNull();
-  });
-
-  it("zakup zamknięty (atrapa, wycofanie przełącznika): raz zdanie PURCHASE_CLOSED_NO_CHARGE_TEXT", async () => {
-    hoisted.purchaseOpen.current = false;
+  it("zakup zamknięty (wartość z modułu): raz zdanie PURCHASE_CLOSED_NO_CHARGE_TEXT", async () => {
+    expect(hoisted.purchaseOpen.real).toBe(false);
     render(<DlaSalonowPricing />);
 
     await screen.findByTestId("plan-card-pro");

@@ -9,7 +9,7 @@
  * może mówić o planie „wybranym przy zakładaniu salonu”.
  */
 import { describe, expect, it } from "vitest";
-import { PRIVACY_CONTENT, PRIVACY_CONTENT_WITHOUT_PAYMENTS } from "@/lib/legal/content/privacy";
+import { PRIVACY_CONTENT } from "@/lib/legal/content/privacy";
 import { TERMS_CONTENT } from "@/lib/legal/content/terms";
 
 function section2(): string {
@@ -47,10 +47,8 @@ describe("polityka prywatności — dane salonu podawane przy zakładaniu salonu
     expect(salonDataItem()).not.toMatch(/branża podane w ustawieniach/);
   });
 
-  // Od PR5 obowiązuje wersja płatna (nagłówek sprawdza legal-paid-terms.test.ts);
-  // 10.12.2026 zostaje wersją bez płatności.
-  it("wersja bez płatności: 10.12.2026 (zdjęcia z wizyt i wiadomości o wolnych terminach)", () => {
-    expect(PRIVACY_CONTENT_WITHOUT_PAYMENTS.startsWith("Wersja: 10.12.2026 · obowiązuje od: 10.12.2026\n")).toBe(true);
+  it("wersja dokumentu: 10.12.2026 (zdjęcia z wizyt i wiadomości o wolnych terminach)", () => {
+    expect(PRIVACY_CONTENT.startsWith("Wersja: 10.12.2026 · obowiązuje od: 10.12.2026\n")).toBe(true);
   });
 });
 

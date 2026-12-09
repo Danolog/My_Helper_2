@@ -678,25 +678,9 @@ describe("POST /api/subscriptions/confirm — kwota i waluta wpisu płatności z
 describe("POST /api/subscriptions/confirm — opłacona sesja przy zamkniętym zakupie", () => {
   const closedCalls = () => vi.mocked(logger.error).mock.calls.filter(([m]) => m === "Paid subscription checkout while plan purchase is closed — refund and contact the salon");
 
-  // Wyzwalacz (#786, 5.): od PR5 zakup jest otwarty, więc ten log na prod nie
-  // wystąpi. Zostaje jako kontrola na wypadek wycofania (przełącznik na false):
-  // zachowanie sprawdza atrapa purchase.open = false w testach niżej.
-  it("prawdziwy isPlanPurchaseOpen() zwraca true (zakup otwarty od PR5; log tylko po wycofaniu)", async () => {
+  it("prawdziwy isPlanPurchaseOpen() zwraca false (log działa dziś)", async () => {
     const actual = await vi.importActual<typeof import("@/lib/features")>("@/lib/features");
-    expect(actual.isPlanPurchaseOpen()).toBe(true);
-  });
-
-  it("zakup otwarty + sesja paid → bez logu o zamkniętym zakupie, zapis (200)", async () => {
-    purchase.open = true;
-    withStripe(checkoutSession());
-    f.selects.push([], [PLAN_PRO], []);
-
-    const { status, body } = await confirm();
-
-    expect(status).toBe(200);
-    expect(body.success).toBe(true);
-    expect(closedCalls()).toEqual([]);
-    expect(subWrites()).toHaveLength(1);
+    expect(actual.isPlanPurchaseOpen()).toBe(false);
   });
 
   it("zakup zamknięty + sesja paid → jeden logger.error z polami, zapis jak dotąd (200)", async () => {

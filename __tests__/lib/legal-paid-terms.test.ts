@@ -62,29 +62,23 @@ const paidTerms12 = () => section(TERMS_CONTENT_WITH_PAYMENTS, "## 12. Okres pr�
 const paidTerms14 = () => section(TERMS_CONTENT_WITH_PAYMENTS, "## 14. Odstąpienie od umowy");
 
 describe("przełącznik wersji płatnej", () => {
-  it("flaga włączona przez PR otwierający zakup (PR5); terms.ts eksportuje tę samą flagę", () => {
-    expect(PAID_TERMS_PUBLISHED).toBe(true);
+  it("flaga wyłączona do PR otwierającego zakup; terms.ts eksportuje tę samą flagę", () => {
+    expect(PAID_TERMS_PUBLISHED).toBe(false);
     expect(PAID_FROM_TERMS).toBe(PAID_TERMS_PUBLISHED);
   });
 
-  it("przy włączonej fladze strony i rejestr pokazują wersje płatne", () => {
-    expect(TERMS_CONTENT).toBe(TERMS_CONTENT_WITH_PAYMENTS);
-    expect(PRIVACY_CONTENT).toBe(PRIVACY_CONTENT_WITH_PAYMENTS);
-    expect(SUBPROCESSORS_CONTENT).toBe(SUBPROCESSORS_CONTENT_WITH_PAYMENTS);
-    expect(LEGAL_DOCUMENTS.terms.version).toBe(PAID_DOCS_VERSION);
-    expect(LEGAL_DOCUMENTS.privacy.version).toBe(PAID_DOCS_VERSION);
-    expect(LEGAL_DOCUMENTS.terms.version).not.toBe(TERMS_VERSION_WITHOUT_PAYMENTS);
-    expect(LEGAL_DOCUMENTS.privacy.version).not.toBe(PRIVACY_VERSION_WITHOUT_PAYMENTS);
-    expect(SUBPROCESSORS_CONTENT).not.toBe(SUBPROCESSORS_CONTENT_WITHOUT_PAYMENTS);
+  it("przy wyłączonej fladze strony i rejestr pokazują wersje bez płatności", () => {
+    expect(TERMS_CONTENT).toBe(TERMS_CONTENT_WITHOUT_PAYMENTS);
+    expect(PRIVACY_CONTENT).toBe(PRIVACY_CONTENT_WITHOUT_PAYMENTS);
+    expect(SUBPROCESSORS_CONTENT).toBe(SUBPROCESSORS_CONTENT_WITHOUT_PAYMENTS);
+    expect(LEGAL_DOCUMENTS.terms.version).toBe(TERMS_VERSION_WITHOUT_PAYMENTS);
+    expect(LEGAL_DOCUMENTS.privacy.version).toBe(PRIVACY_VERSION_WITHOUT_PAYMENTS);
   });
 
-  // Wersje porównuje się wyłącznie równością (requiredLegalVersions, checkLegalAcceptance,
-  // getDpaAcceptanceState, trasa zakupu), nie porządkiem dat: wersja płatna z dniem wdrożenia
-  // (09.12.2026) może być wcześniejsza datą od wersji bez płatności (10.12.2026).
-  it("wersja płatna różni się od obu wersji bez płatności (zgoda na inną wersję dostaje 409)", () => {
+  it("wersja płatna jest nowsza od obu wersji bez płatności (zgoda na starą wersję dostaje 409)", () => {
     expect(PAID_DOCS_VERSION).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    expect(PAID_DOCS_VERSION).not.toBe(TERMS_VERSION_WITHOUT_PAYMENTS);
-    expect(PAID_DOCS_VERSION).not.toBe(PRIVACY_VERSION_WITHOUT_PAYMENTS);
+    expect(PAID_DOCS_VERSION > TERMS_VERSION_WITHOUT_PAYMENTS).toBe(true);
+    expect(PAID_DOCS_VERSION > PRIVACY_VERSION_WITHOUT_PAYMENTS).toBe(true);
   });
 
   it("nagłówki wersji płatnych zgodne z PAID_DOCS_VERSION, bez płatności z rejestrem", () => {
@@ -137,8 +131,6 @@ describe("regulamin z płatną subskrypcją", () => {
     const text = paidTerms12();
     expect(text).toContain("Płatność kartą obsługuje operator płatności Stripe.");
     expect(text).toContain("Subskrypcja odnawia się automatycznie co miesiąc");
-    expect(text).toContain("liczony od dnia zakupu. Zakup planu w okresie próbnym kończy okres próbny.");
-    expect(TERMS_CONTENT_WITHOUT_PAYMENTS).not.toContain("Zakup planu w okresie próbnym kończy okres próbny.");
     expect(text).toContain("Nie obciążymy salonu żadną opłatą bez jego wyraźnej zgody na cenę i warunki płatności.");
     expect(text).toContain(`salon ma ${PAST_DUE_GRACE_DAYS} dni na zapłatę`);
     expect(text).toContain("Potem panel przechodzi w tryb tylko do odczytu, a dane salonu zostają.");
