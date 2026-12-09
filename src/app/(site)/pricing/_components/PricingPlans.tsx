@@ -32,10 +32,8 @@ import { PURCHASE_CLOSED_NO_CHARGE_TEXT, isPlanPurchaseOpen } from "@/lib/featur
 import { PLANS_ON_SALE, SOLD_PLAN_SLUG } from "@/lib/plan-catalog";
 import { PLAN_AI_FEATURE_ROWS, PRO_INCLUDES_BASIC, featuresFor } from "@/lib/plan-features";
 import { currentRegistrationParams, withRegistrationParams } from "@/lib/registration-params";
+import { SUPPORT_CONTACT } from "@/lib/support-contact";
 import { PLAN_AFTER_TRIAL_TEXT, trialOfferText } from "@/lib/trial-offer";
-
-/** Adres, pod który zalogowany salon pisze w sprawie dalszego dostępu, gdy zakup jest zamknięty. */
-const CONTACT_EMAIL = "kontakt@nordsignal.cc";
 
 const LOAD_ERROR = "Nie udało się załadować planów cenowych. Spróbuj ponownie później.";
 
@@ -264,8 +262,8 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
           {isLoggedIn && !purchaseOpen && (
             <p className="text-sm text-muted-foreground" data-testid="plan-purchase-closed">
               W sprawie dalszego dostępu napisz na{" "}
-              <a href={`mailto:${CONTACT_EMAIL}`} className="underline">
-                {CONTACT_EMAIL}
+              <a href={`mailto:${SUPPORT_CONTACT}`} className="underline">
+                {SUPPORT_CONTACT}
               </a>
               .
             </p>

@@ -40,6 +40,7 @@ import { AI_DISABLED_MESSAGE } from "@/lib/ai/plan-ai-limits";
 import { mutationFetch } from "@/lib/api-client";
 import { TRIAL_DAYS } from "@/lib/constants";
 import { PURCHASE_CLOSED_NO_CHARGE_TEXT } from "@/lib/features";
+import { SUPPORT_CONTACT } from "@/lib/support-contact";
 import { PLANS_ON_SALE } from "@/lib/plan-catalog";
 import { PLAN_AI_FEATURE_ROWS, PLAN_SUMMARY, featuresFor } from "@/lib/plan-features";
 import { PLAN_AFTER_TRIAL_TEXT, trialOfferText } from "@/lib/trial-offer";
@@ -72,6 +73,12 @@ vi.mock("@/lib/plan-catalog", async (importActual) => {
       return hoisted.soldPlanSlug.current;
     },
   };
+});
+
+// Kontakt na /pricing ma pochodzić z SUPPORT_CONTACT: podmieniona wartość wychwyci literał w komponencie.
+vi.mock("@/lib/support-contact", async (importActual) => {
+  const actual = await importActual<typeof import("@/lib/support-contact")>();
+  return { ...actual, SUPPORT_CONTACT: "kontakt-testowy" };
 });
 
 vi.mock("next/navigation", () => ({
@@ -114,7 +121,7 @@ const AFTER_TRIAL_ID = "plan-after-trial-note";
 const CLOSED_NOTE = PURCHASE_CLOSED_NO_CHARGE_TEXT;
 const OPEN_NOTE = "Płatność kartą co miesiąc.";
 const FOOTNOTE = "* Ceny netto. Do ceny doliczamy 23% VAT.";
-const CONTACT_TEXT = "W sprawie dalszego dostępu napisz na kontakt@nordsignal.cc.";
+const CONTACT_TEXT = `W sprawie dalszego dostępu napisz na ${SUPPORT_CONTACT}.`;
 const AI_NOTE = "plan-extras-disabled-note";
 const PANEL_LINK = "Kup w panelu";
 /** Karta planu spoza SOLD_PLAN_SLUG: panel sprzedaje jeden plan, więc karta nie obiecuje zakupu. */
@@ -158,6 +165,19 @@ afterEach(() => {
 describe("PricingPlans — dwie karty z PLANS_ON_SALE", () => {
   it("katalog ma w sprzedaży Basic i Pro (założenie tej grupy)", () => {
     expect([...PLANS_ON_SALE]).toEqual(["basic", "pro"]);
+  });
+
+  it("aria-describedby ceny każdej karty wskazuje istniejący przypis o cenach netto", async () => {
+    render(<PricingPlans />);
+
+    await screen.findByTestId("plan-card-pro");
+    const footnote = screen.getByTestId("plan-price-footnote");
+    expect(footnote.id).not.toBe("");
+    for (const slug of PLANS_ON_SALE) {
+      const price = within(screen.getByTestId(`plan-card-${slug}`)).getByTestId("plan-price");
+      expect(price).toHaveAttribute("aria-describedby", footnote.id);
+    }
+    expect(document.getElementById(footnote.id)).toBe(footnote);
   });
 
   it("karta na każdy plan w sprzedaży, w kolejności PLANS_ON_SALE, z nazwą i ceną z API", async () => {
@@ -373,9 +393,9 @@ describe("PricingPlans — zakup zamknięty (wartość z modułu)", () => {
       await screen.findByTestId("plan-card-pro");
       expect(screen.queryAllByRole("button")).toHaveLength(0);
       expect(screen.getByTestId("plan-purchase-closed").textContent).toBe(CONTACT_TEXT);
-      expect(screen.getByRole("link", { name: "kontakt@nordsignal.cc" })).toHaveAttribute(
+      expect(screen.getByRole("link", { name: SUPPORT_CONTACT })).toHaveAttribute(
         "href",
-        "mailto:kontakt@nordsignal.cc"
+        `mailto:${SUPPORT_CONTACT}`
       );
       expect(screen.getByTestId("plan-billing-note").textContent).toBe(CLOSED_NOTE);
       expect(screen.queryByTestId(TRIAL_NOTE_ID)).not.toBeInTheDocument();

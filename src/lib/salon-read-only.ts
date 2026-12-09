@@ -22,17 +22,17 @@ export const SUBSCRIPTION_INACTIVE_READ_ONLY_TITLE =
   "Subskrypcja nieaktywna – panel w trybie tylko do odczytu";
 
 const DATA_SAFE_SENTENCE =
-  "Twoje dane są bezpieczne i możesz je przeglądać, ale dodawanie i zmiany są wstrzymane do wykupienia planu.";
+  "Dane salonu zostają, możesz je przeglądać, ale dodawanie i zmiany są wstrzymane do wykupienia planu.";
 
 /**
  * Treść banera panelu w trybie tylko do odczytu. Bez zdania o zakupie: baner
  * dokleja wezwanie do wykupu albo kontakt wg flagi zakupu planu.
  */
 export const READ_ONLY_BANNER_TEXT =
-  "Twoje dane są bezpieczne i możesz je przeglądać, ale dodawanie i zmiany są wstrzymane.";
+  "Dane salonu zostają, możesz je przeglądać, ale dodawanie i zmiany są wstrzymane.";
 
 /** Dopisek banera, gdy zakup planu jest zamknięty (`isPlanPurchaseOpen()` false). */
-export const READ_ONLY_CONTACT_TEXT = "W sprawie dalszego dostępu napisz na kontakt@nordsignal.cc.";
+export const READ_ONLY_CONTACT_TEXT = `W sprawie dalszego dostępu napisz na ${SUPPORT_CONTACT}.`;
 
 /** Dopisek banera, gdy zakup planu jest otwarty. */
 export const READ_ONLY_PURCHASE_TEXT = "Wykup subskrypcję, aby wrócić do pełnego dostępu.";

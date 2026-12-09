@@ -10,7 +10,7 @@ import { SALON_READ_ONLY_CODE } from "@/lib/salon-read-only";
 const toastError = vi.hoisted(() => vi.fn());
 vi.mock("sonner", () => ({ toast: { error: toastError } }));
 
-const MESSAGE = "Okres próbny zakończony – panel w trybie tylko do odczytu. Twoje dane są bezpieczne.";
+const MESSAGE = "Okres próbny zakończony – panel w trybie tylko do odczytu. Dane salonu zostają.";
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
