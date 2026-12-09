@@ -217,13 +217,17 @@ describe("parseLegalMarkdown", () => {
   });
 
   it("treść każdego dokumentu daje bloki bez resztek składni w tekście", () => {
-    // Wzór z formularza odstąpienia celowo zostaje tekstem razem z `](*)`.
-    const ALLOWED_LITERAL = "[konto salonu / konto klienta](*)";
+    // Wzór z formularza odstąpienia celowo zostaje tekstem razem z `](*)`
+    // (wersja bez płatności i wersja płatna, opublikowana od PR5).
+    const ALLOWED_LITERALS = [
+      "[konto salonu / plan salonu Basic albo Pro / konto klienta](*)",
+      "[konto salonu / konto klienta](*)",
+    ];
     for (const key of LEGAL_DOCUMENT_KEYS) {
       const blocks = parseLegalMarkdown(LEGAL_CONTENT[key]);
       expect(blocks.length, key).toBeGreaterThan(0);
       for (const value of collectTexts(blocks)) {
-        const rest = value.split(ALLOWED_LITERAL).join("");
+        const rest = ALLOWED_LITERALS.reduce((text, literal) => text.split(literal).join(""), value);
         expect(rest, key).not.toMatch(/\*\*|`|\]\(/);
       }
     }

@@ -123,13 +123,15 @@ function renderNotice(
   return onChangePlan;
 }
 
-describe("TrialNotice — zakup zamknięty (wartość z modułu)", () => {
+describe("TrialNotice — zakup zamknięty (atrapa)", () => {
   beforeEach(() => {
-    flags.purchaseOpen = flags.real;
+    flags.purchaseOpen = false;
   });
 
-  it("prawdziwy isPlanPurchaseOpen() zwraca false", () => {
-    expect(flags.real).toBe(false);
+  // Wyzwalacz: od PR5 zakup jest otwarty; zachowanie przy zamkniętym zakupie
+  // (wycofanie przełącznika) sprawdza atrapa w tym bloku.
+  it("prawdziwy isPlanPurchaseOpen() zwraca true (zakup otwarty od PR5)", () => {
+    expect(flags.real).toBe(true);
   });
 
   it("brak przycisku „Wykup subskrypcję” i ceny po okresie próbnym, jest zdanie z adresem kontaktowym", () => {

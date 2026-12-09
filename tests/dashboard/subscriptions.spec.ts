@@ -1,3 +1,4 @@
+import { PLAN_CHANGE_CONTACT_TEXT } from '../../src/lib/support-contact';
 import { test, expect, type Page } from '../fixtures';
 
 // ---------------------------------------------------------------------------
@@ -51,13 +52,16 @@ test.describe('Flow 9: Subscriptions & Stripe', () => {
       ).toBeVisible({ timeout: 5000 });
     });
 
-    test('should show plan change contact instead of upgrade button for Basic users while purchase is closed', { tag: '@full' }, async ({ page }) => {
+    test('should show plan change contact instead of upgrade button for active Basic subscription', { tag: '@full' }, async ({ page }) => {
       await navigateToSubscription(page);
-      // Salon testowy ma po seedzie aktywny plan Basic; "pro" jest na liście PLANS_ON_SALE,
-      // ale zakup planu jest zamknięty (isPlanPurchaseOpen() = false): najpierw karta planu
-      // (przycisk anulowania), potem adres do zgłoszenia zmiany zamiast przycisku przejścia na Pro.
+      // Salon testowy ma po seedzie aktywny plan Basic; "pro" jest na liście PLANS_ON_SALE.
+      // Zakup planu jest otwarty (isPlanPurchaseOpen() = true), ale zmianę planu opłaconej
+      // subskrypcji trasa zakupu odrzuca (409 PLAN_CHANGE_UNSUPPORTED), więc w panelu (PlanActions)
+      // zostaje adres do zgłoszenia zmiany: najpierw karta planu (przycisk anulowania), potem
+      // zdanie z adresem zamiast przycisku przejścia na Pro i bez bloku zakupu.
       await expect(page.getByRole('button', { name: 'Anuluj subskrypcję', exact: true })).toBeVisible();
-      await expect(page.getByTestId('plan-change-contact')).toBeVisible();
+      await expect(page.getByTestId('plan-change-contact')).toHaveText(PLAN_CHANGE_CONTACT_TEXT);
+      await expect(page.getByTestId('panel-purchase')).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Zmień na Pro', exact: true })).toHaveCount(0);
     });
 

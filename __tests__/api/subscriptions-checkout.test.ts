@@ -1909,12 +1909,14 @@ describe("POST /api/subscriptions/checkout", () => {
       expectNoWrites();
     }
 
-    // Celowy wyzwalacz: zaczerwieni się, gdy ktoś otworzy zakup planu. Otwarcie
-    // zakupu = świadoma zmiana tego testu w pełnym procesie płatności (Leo,
-    // Ethan, Ryan), a nie jego usunięcie.
-    it("prawdziwy isPlanPurchaseOpen() zwraca false (zakup dziś zamknięty)", async () => {
+    // Celowy wyzwalacz: od PR5 zakup jest otwarty; zaczerwieni się, gdy ktoś
+    // go zamknie. Zamknięcie zakupu = świadoma zmiana tego testu w pełnym
+    // procesie płatności (Leo, Ethan, Ryan). Zachowanie przy zamkniętym zakupie
+    // niżej sprawdza atrapa (purchase.open = false) — trasa dalej odmawia
+    // fail-closed, gdy przełącznik wróci na false.
+    it("prawdziwy isPlanPurchaseOpen() zwraca true (zakup otwarty od PR5)", async () => {
       const actual = await vi.importActual<typeof import("@/lib/features")>("@/lib/features");
-      expect(actual.isPlanPurchaseOpen()).toBe(false);
+      expect(actual.isPlanPurchaseOpen()).toBe(true);
     });
 
     it.each(["basic", "pro"])(

@@ -362,9 +362,19 @@ describe('PricingPlans — SOLD_PLAN_SLUG przełączony na "pro"', () => {
   });
 });
 
-describe("PricingPlans — zakup zamknięty (wartość z modułu)", () => {
-  it("prawdziwy isPlanPurchaseOpen() zwraca false", () => {
-    expect(hoisted.purchaseOpen.real).toBe(false);
+describe("PricingPlans — zakup zamknięty (atrapa)", () => {
+  beforeAll(() => {
+    hoisted.purchaseOpen.current = false;
+  });
+
+  afterAll(() => {
+    hoisted.purchaseOpen.current = hoisted.purchaseOpen.real;
+  });
+
+  // Wyzwalacz: od PR5 zakup jest otwarty. Zachowanie przy zamkniętym zakupie
+  // (wycofanie przełącznika) sprawdza atrapa w tym bloku.
+  it("prawdziwy isPlanPurchaseOpen() zwraca true (zakup otwarty od PR5)", () => {
+    expect(hoisted.purchaseOpen.real).toBe(true);
   });
 
   it("niezalogowany: zdanie PURCHASE_CLOSED_NO_CHARGE_TEXT raz, przycisk rejestracji zostaje, brak zdania kontaktowego", async () => {
@@ -426,24 +436,19 @@ describe("PricingPlans — użytkownik zalogowany, zakup otwarty (atrapa)", () =
     expect(screen.queryByTestId("plan-purchase-closed")).not.toBeInTheDocument();
   });
 
-  it("„Kup w panelu” na karcie planu SOLD_PLAN_SLUG i na dole, „Przejdź do panelu” na pozostałych kartach; wszystkie do /dashboard/subscription", async () => {
+  it("„Kup w panelu” na każdej karcie i na dole (panel sprzedaje oba plany, #845); wszystkie do /dashboard/subscription", async () => {
     render(<PricingPlans />);
 
     await screen.findByTestId("plan-card-pro");
-    const sold = hoisted.soldPlanSlug.current;
     for (const slug of PLANS_ON_SALE) {
       const card = within(screen.getByTestId(`plan-card-${slug}`));
-      const name = slug === sold ? PANEL_LINK : PANEL_GO_LINK;
-      expect(card.getByRole("link", { name })).toHaveAttribute("href", PANEL_HREF);
-      expect(card.queryByRole("link", { name: slug === sold ? PANEL_GO_LINK : PANEL_LINK })).toBeNull();
+      expect(card.getByRole("link", { name: PANEL_LINK })).toHaveAttribute("href", PANEL_HREF);
+      expect(card.queryByRole("link", { name: PANEL_GO_LINK })).toBeNull();
     }
-    // Karta Pro nie obiecuje zakupu Pro: panel sprzedaje tylko SOLD_PLAN_SLUG.
-    expect(within(screen.getByTestId("plan-card-pro")).queryByRole("link", { name: PANEL_LINK })).toBeNull();
     const buyLinks = screen.getAllByRole("link", { name: PANEL_LINK });
-    expect(buyLinks).toHaveLength(2);
-    const goLinks = screen.getAllByRole("link", { name: PANEL_GO_LINK });
-    expect(goLinks).toHaveLength(PLANS_ON_SALE.length - 1);
-    for (const link of [...buyLinks, ...goLinks]) expect(link).toHaveAttribute("href", PANEL_HREF);
+    expect(buyLinks).toHaveLength(PLANS_ON_SALE.length + 1);
+    expect(screen.queryByRole("link", { name: PANEL_GO_LINK })).not.toBeInTheDocument();
+    for (const link of buyLinks) expect(link).toHaveAttribute("href", PANEL_HREF);
   });
 
   it("brak przycisku zakupu, pola zgody i zdania o okresie próbnym", async () => {
@@ -461,12 +466,12 @@ describe("PricingPlans — użytkownik zalogowany, zakup otwarty (atrapa)", () =
     expect(screen.queryByTestId(AFTER_TRIAL_ID)).not.toBeInTheDocument();
   });
 
-  it("kliknięcie „Przejdź do panelu” na karcie Pro nie wysyła żądania zakupu ani nie przekierowuje przez router", async () => {
+  it("kliknięcie „Kup w panelu” na karcie Pro nie wysyła żądania zakupu ani nie przekierowuje przez router", async () => {
     const user = userEvent.setup();
     render(<PricingPlans />);
 
     await screen.findByTestId("plan-card-pro");
-    const link = within(screen.getByTestId("plan-card-pro")).getByRole("link", { name: PANEL_GO_LINK });
+    const link = within(screen.getByTestId("plan-card-pro")).getByRole("link", { name: PANEL_LINK });
     link.addEventListener("click", (event) => event.preventDefault());
     await user.click(link);
 
