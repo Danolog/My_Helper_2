@@ -247,3 +247,26 @@ describe("PanelPurchase — anulowana z terminem odmowy nowego zakupu", () => {
     noPricingLink();
   });
 });
+
+describe("PanelPurchase — okres próbny bez daty końca (PlanActions)", () => {
+  it("blok zakupu bez zdania o przepadających dniach: dostęp liczy taki okres jako wygasły", () => {
+    render(
+      <PlanActions
+        subscription={{ ...canceledSubscription(), status: "trialing", trialEndsAt: null, canceledAt: null }}
+        plan={soldPlan}
+        allPlans={{ [SOLD_PLAN_SLUG]: soldPlan }}
+        purchaseBlockedUntil={null}
+        aiTier="none"
+        changePlanLoading={false}
+        cancelLoading={false}
+        onChangePlan={vi.fn()}
+        onCancel={vi.fn()}
+        onRefresh={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId("checkout-terms-consent")).toBeInTheDocument();
+    expect(screen.queryByTestId("checkout-trial-forfeit")).toBeNull();
+    expect(screen.queryByText(TRIAL_FORFEIT_ON_PURCHASE_TEXT)).toBeNull();
+  });
+});

@@ -10,8 +10,8 @@
  *   (ProPlanGate.test.tsx, PlanActionsOnSale.test.tsx); ten plik pilnuje
  *   tekstów w źródłach.
  * - Na stronie subskrypcji AI łączy się z planem Pro tylko w zdaniach z jawnej
- *   listy (`AI_PRO_ALLOWED_TEXTS`). Sprawdzamy całe napisy i linie, nie zdania
- *   po kropkach, więc rozbicie zdania interpunkcją nie omija strażnika.
+ *   listy (`AI_PRO_ALLOWED_TEXTS`, dziś pustej). Sprawdzamy całe napisy i linie,
+ *   nie zdania po kropkach, więc rozbicie zdania interpunkcją nie omija strażnika.
  *
  * Mutacje kontrolne: „W planie Pro masz wszystkie funkcje AI.” w `_types.ts`
  * → czerwone; „w planie Pro” (dowolna wielkość liter) w
@@ -20,7 +20,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { upgradeDialogIntroText } from "@/app/dashboard/subscription/_types";
 import { AI_ACCESS_REQUIRED_MESSAGE, aiDenialMessage } from "@/lib/ai/access-message";
 import { AI_ACCESS_REQUIRED_MESSAGE as GATE_MESSAGE } from "@/lib/ai/gate";
 import { PLAN_FEATURES, PLAN_SUMMARY } from "@/lib/plan-features";
@@ -58,14 +57,12 @@ const SUBSCRIPTION_FILES = [
 ];
 
 /**
- * Jedyne dozwolone teksty łączące AI z planem Pro: wstęp okna zmiany planu
- * dla salonu z tanim (`cheap`) i pełnym (`full`) AI. Nowy tekst AI+Pro
- * wymaga wpisu tutaj (regułę treści zatwierdza recenzja ryzyka).
+ * Dozwolone teksty łączące AI z planem Pro na stronie subskrypcji. Dziś żadnego:
+ * jedyne takie zdania (wstęp okna zmiany planu) nie miały użycia i zostały
+ * usunięte. Nowy tekst AI+Pro wymaga wpisu tutaj (regułę treści zatwierdza
+ * recenzja ryzyka).
  */
-const AI_PRO_ALLOWED_TEXTS = [
-  "Przejdź na plan Pro. Masz w nim wszystkie funkcje AI, nie tylko te z planu Basic.",
-  "Przejdź na plan Pro. Funkcje AI masz w cenie planu.",
-];
+const AI_PRO_ALLOWED_TEXTS: readonly string[] = [];
 
 /**
  * Wyjątek od zakazu „planu Pro” w plikach AI klienta: bramka stron AI pokazuje
@@ -333,22 +330,19 @@ describe("AI_ACCESS_REQUIRED_MESSAGE", () => {
     },
   );
 
-  it("lista dozwolonych to dokładnie wstęp okna dla cheap i full", () => {
-    expect(AI_PRO_ALLOWED_TEXTS).toEqual([
-      upgradeDialogIntroText("cheap"),
-      upgradeDialogIntroText("full"),
-    ]);
+  it("lista dozwolonych jest pusta: strona subskrypcji nie łączy AI z planem Pro", () => {
+    expect(AI_PRO_ALLOWED_TEXTS).toEqual([]);
   });
 
   it("strażnik AI+Pro łapie teksty spoza listy bez względu na interpunkcję", () => {
     expect(aiProTexts('const t = "W planie Pro masz wszystkie funkcje AI.";', [])).not.toEqual([]);
+    // Wpis na liście przepuszcza tylko dokładnie ten napis, nie jego wariant.
+    const allowed = ["Przejdź na plan Pro. Funkcje AI masz w cenie planu."];
     expect(
-      aiProTexts('const t = "Przejdź na plan Pro. Masz w nim funkcje AI.";', AI_PRO_ALLOWED_TEXTS),
+      aiProTexts('const t = "Przejdź na plan Pro. Masz w nim funkcje AI.";', allowed),
     ).not.toEqual([]);
     expect(aiProTexts("<p>Przejdź na plan PRO i odblokuj funkcje AI</p>", [])).not.toEqual([]);
-    for (const allowed of AI_PRO_ALLOWED_TEXTS) {
-      expect(aiProTexts(`return "${allowed}";`, AI_PRO_ALLOWED_TEXTS)).toEqual([]);
-    }
+    expect(aiProTexts(`return "${allowed[0]}";`, allowed)).toEqual([]);
     // Komentarz nie jest tekstem UI.
     expect(aiProTexts("// Pro ma pełne AI\nconst x = 1;", [])).toEqual([]);
   });
