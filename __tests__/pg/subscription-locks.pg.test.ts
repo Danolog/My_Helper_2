@@ -57,7 +57,12 @@ import {
 } from "@/lib/subscription-confirmation";
 import { SUBSCRIPTION_LOCK_NAMESPACE } from "@/lib/subscription-lock-namespace";
 import { withSalonSubscriptionLock, withStripeSubscriptionLock } from "@/lib/subscription-locks";
-import { isUniqueViolation } from "@/lib/subscription-predicates";
+import {
+  isUniqueViolation,
+  purchaseBlock,
+  resolveSalonAccess,
+  toSalonPurchaseAccessRow,
+} from "@/lib/subscription-predicates";
 
 const h = await vi.hoisted(async () => (await import("./pg-harness")).createIntegrationDb());
 
@@ -142,6 +147,8 @@ interface FakeStripeSub {
 
 const PERIOD = { current_period_start: 1783296000, current_period_end: 1785888000 };
 const stripeState = new Map<string, FakeStripeSub>();
+/** Faktura → subskrypcja (charge.refunded czyta fakturę zwróconej płatności). */
+const invoiceSubscription = new Map<string, string>();
 /** Bariera na NASTĘPNYM odczycie danej subskrypcji: odczyt czeka na `release`. */
 const gates = new Map<string, { reached: () => void; wait: Promise<void> }>();
 let randomReadDelayMs = 0;
@@ -186,6 +193,13 @@ const fakeStripe = {
       if (!snapshot) throw new Error(`no such subscription: ${id}`);
       return snapshot;
     }),
+    cancel: vi.fn(async (id: string) => {
+      const current = stripeState.get(id);
+      if (!current) throw new Error(`no such subscription: ${id}`);
+      const next = { ...current, status: "canceled", canceled_at: Math.floor(Date.now() / 1000) };
+      stripeState.set(id, next);
+      return structuredClone(next);
+    }),
     update: vi.fn(async (id: string, params: { cancel_at_period_end?: boolean }) => {
       const gate = updateGate;
       if (gate) {
@@ -205,6 +219,10 @@ const fakeStripe = {
     }),
   },
   webhooks: { constructEvent: vi.fn() },
+  // charge.refunded: faktura zwróconej płatności → subskrypcja (anulowanie: subscriptions.cancel).
+  invoices: {
+    retrieve: vi.fn(async (id: string) => ({ id, subscription: invoiceSubscription.get(id) ?? null })),
+  },
   checkout: {
     sessions: {
       create: vi.fn(async () => ({ id: "cs_it_checkout", url: "https://checkout.example.invalid/cs_it_checkout" })),
@@ -870,6 +888,93 @@ suite("blokady subskrypcji — prawdziwy Postgres", () => {
       const oneTime = { start: NEXT_PERIOD.start, end: NEXT_PERIOD.start };
       expect((await deliver("invoice.paid", invoicePaid(sub, [oneTime]))).status).toBe(200);
       expect(await period()).toEqual([[null, null]]);
+    });
+  });
+
+
+  describe("charge.refunded — pełny zwrot kończy dostęp od razu (B1 z recenzji #857)", () => {
+    const DAY_MS = 86_400_000;
+
+    /** Wiersz po confirm z opłaconym okresem kończącym się za 3 tygodnie; zwraca koniec okresu. */
+    async function paidRow(sub: string) {
+      setStripe(sub, "active");
+      expect(await confirm(session(sub))).toEqual(expect.objectContaining({ ok: true }));
+      const end = new Date(Date.now() + 21 * DAY_MS);
+      await h!.db.update(salonSubscriptions).set({ currentPeriodEnd: end }).where(eq(salonSubscriptions.salonId, salonId));
+      return end;
+    }
+
+    function refund(sub: string, overrides: Record<string, unknown> = {}) {
+      const invoiceId = `in_${randomUUID().slice(0, 8)}`;
+      invoiceSubscription.set(invoiceId, sub);
+      return deliver("charge.refunded", {
+        id: `ch_${randomUUID().slice(0, 8)}`,
+        object: "charge",
+        amount: 6027,
+        amount_refunded: 6027,
+        refunded: true,
+        invoice: invoiceId,
+        ...overrides,
+      });
+    }
+
+    async function access() {
+      const now = new Date();
+      const accessRows = (await rows()).map((r) => toSalonPurchaseAccessRow(r, testPlanSlug));
+      return { access: resolveSalonAccess(accessRows, now), block: purchaseBlock(accessRows, now) };
+    }
+
+    it("(r1) aktywny plan → canceled, tylko odczyt, zakup odblokowany; ponowione zdarzenie bez zmian", async () => {
+      const sub = `sub_it_${randomUUID().slice(0, 8)}`;
+      await paidRow(sub);
+
+      expect((await refund(sub)).status).toBe(200);
+
+      const [row] = await rows();
+      expect(row?.status).toBe("canceled");
+      expect(row!.currentPeriodEnd!.getTime()).toBeLessThanOrEqual(Date.now());
+      const { access: a, block } = await access();
+      expect(a).toEqual(expect.objectContaining({ mode: "read_only", state: "canceled" }));
+      expect(block).toBeNull();
+
+      expect((await refund(sub)).status).toBe(200);
+      expect(await rows()).toEqual([row]);
+    });
+
+    it("(r2) wiersz canceled z cancel_at_period_end → tylko odczyt, zakup odblokowany", async () => {
+      const sub = `sub_it_${randomUUID().slice(0, 8)}`;
+      await paidRow(sub);
+      setStripe(sub, "active", { cancel_at_period_end: true });
+      const canceledAt = new Date(Date.now() - DAY_MS);
+      await h!.db.update(salonSubscriptions).set({ status: "canceled", canceledAt }).where(eq(salonSubscriptions.salonId, salonId));
+      expect((await access()).block).not.toBeNull();
+
+      expect((await refund(sub)).status).toBe(200);
+
+      const { access: a, block } = await access();
+      expect(a).toEqual(expect.objectContaining({ mode: "read_only", state: "canceled" }));
+      expect(block).toBeNull();
+      expect((await rows()).map((r) => r.canceledAt)).toEqual([canceledAt]);
+    });
+
+    it("(r3) zwrot częściowy → okres i status bez zmian", async () => {
+      const sub = `sub_it_${randomUUID().slice(0, 8)}`;
+      const end = await paidRow(sub);
+
+      expect((await refund(sub, { amount_refunded: 2411, refunded: false })).status).toBe(200);
+
+      expect((await rows()).map((r) => [r.status, r.currentPeriodEnd])).toEqual([["active", end]]);
+    });
+
+    it("(r4) customer.subscription.deleted bez zwrotu → opłacony okres honorowany", async () => {
+      const sub = `sub_it_${randomUUID().slice(0, 8)}`;
+      const end = await paidRow(sub);
+      setStripe(sub, "canceled", { canceled_at: Math.floor(Date.now() / 1000) });
+
+      expect((await deliver("customer.subscription.deleted", { id: sub })).status).toBe(200);
+
+      expect((await rows()).map((r) => [r.status, r.currentPeriodEnd])).toEqual([["canceled", end]]);
+      expect((await access()).access).toEqual(expect.objectContaining({ mode: "full", state: "canceled", until: end }));
     });
   });
 

@@ -20,6 +20,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { POST as stripeWebhook } from "@/app/api/stripe/webhook/route";
 import { logger } from "@/lib/logger";
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
+import { purchaseBlock, resolveSalonAccess, type SalonPurchaseAccessRow } from "@/lib/subscription-predicates";
 
 const f = await vi.hoisted(async () =>
   (await import("./subscription-db-fake")).createSubscriptionDbFake()
@@ -102,6 +105,49 @@ async function deliver(object: Record<string, unknown>, type = "charge.refunded"
 }
 
 const subWrites = () => f.committed.filter((w) => w.table === "salon_subscriptions");
+
+const DAY_MS = 86_400_000;
+/** Koniec opłaconego okresu za ~3 tygodnie (salon odstępuje w 14 dni od zakupu). */
+const periodEnd = () => new Date(Date.now() + 21 * DAY_MS);
+
+type LocalRow = Omit<typeof LOCAL, "canceledAt"> & { currentPeriodEnd?: Date | null; canceledAt: Date | null };
+
+/**
+ * Wartość `currentPeriodEnd` z zapisu: Date albo SQL `least(current_period_end, $1::timestamp)`
+ * (refundedPeriodEndSql) policzony na zapisanym końcu okresu tak jak w Postgresie (`least` pomija NULL).
+ * Inny SQL → wyjątek, nie zgadywanie. Prawdziwy Postgres: __tests__/pg/subscription-locks.pg.test.ts (r1–r4).
+ */
+function periodEndValue(value: unknown, stored: Date | null | undefined): Date | null {
+  if (value === undefined) return stored ?? null;
+  if (value === null || value instanceof Date) return value;
+  const { sql, params } = new PgDialect().sqlToQuery(value as SQL);
+  if (!/^least\((?:"salon_subscriptions"\.)?"current_period_end", \$1::timestamp\)$/.test(sql)) {
+    throw new Error(`currentPeriodEnd: nieoczekiwany SQL ${sql}`);
+  }
+  const at = new Date(params[0] as string);
+  return stored && stored.getTime() < at.getTime() ? stored : at;
+}
+
+/** Wiersz po zapisach handlera (zatwierdzone UPDATE-y nałożone po kolei) → wiersz dostępu. */
+function accessAfter(row: LocalRow): SalonPurchaseAccessRow {
+  const merged = subWrites().reduce<Record<string, unknown>>(
+    (r, w) => ({
+      ...r,
+      ...w.values,
+      currentPeriodEnd: periodEndValue(w.values.currentPeriodEnd, r.currentPeriodEnd as Date | null | undefined),
+    }),
+    { ...row }
+  );
+  return {
+    status: merged.status as string,
+    planSlug: "basic",
+    trialEndsAt: null,
+    currentPeriodStart: null,
+    currentPeriodEnd: (merged.currentPeriodEnd as Date | null | undefined) ?? null,
+    createdAt: new Date(Date.now() - 7 * DAY_MS),
+    stripeSubscriptionId: row.stripeSubscriptionId,
+  };
+}
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -221,7 +267,8 @@ describe("webhook charge.refunded — bez anulowania, 200", () => {
 
   it("subskrypcja już canceled (np. podwójny zakup, powtórzone zdarzenie) → 200, bez drugiego anulowania", async () => {
     retrieveSubscription.mockResolvedValue(CANCELED);
-    f.selects.push([{ ...LOCAL, status: "canceled" }]);
+    // wiersz po wcześniejszym zakończeniu: canceled, okres już minął
+    f.selects.push([{ ...LOCAL, status: "canceled", currentPeriodEnd: new Date(Date.now() - 60_000) }]);
 
     expect((await deliver(charge())).status).toBe(200);
 
@@ -316,5 +363,114 @@ describe("webhook charge.refunded — 400/500", () => {
     const res = await stripeWebhook(new Request("http://localhost/api/stripe/webhook", { method: "POST", body: "{}" }));
     expect(res.status).toBe(400);
     expect(cancelSubscription).not.toHaveBeenCalled();
+  });
+});
+
+describe("webhook charge.refunded — pełny zwrot kończy dostęp od razu (B1 z recenzji #857)", () => {
+  it("(a) aktywny plan z opłaconym okresem → tylko odczyt, można kupić ponownie", async () => {
+    const row: LocalRow = { ...LOCAL, currentPeriodEnd: periodEnd() };
+    f.selects.push([row]);
+    // przed zwrotem: pełny dostęp
+    expect(resolveSalonAccess([accessAfter(row)], new Date()).mode).toBe("full");
+
+    expect((await deliver(charge())).status).toBe(200);
+
+    const after = accessAfter(row);
+    const now = new Date();
+    expect(after.currentPeriodEnd!.getTime()).toBeLessThanOrEqual(now.getTime());
+    expect(resolveSalonAccess([after], now)).toEqual(
+      expect.objectContaining({ mode: "read_only", state: "canceled" })
+    );
+    expect(purchaseBlock([after], now)).toBeNull();
+    expect(subWrites()).toHaveLength(1);
+    expect(subWrites()[0]!.values).toEqual(
+      expect.objectContaining({ status: "canceled", canceledAt: new Date(CANCELED.canceled_at * 1000) })
+    );
+  });
+
+  it("(b) wiersz już canceled z cancel_at_period_end → tylko odczyt, zakup odblokowany, canceledAt bez zmian", async () => {
+    const canceledAt = new Date(Date.now() - DAY_MS);
+    const row: LocalRow = { ...LOCAL, status: "canceled", canceledAt, currentPeriodEnd: periodEnd() };
+    retrieveSubscription.mockResolvedValue({ ...ACTIVE, cancel_at_period_end: true });
+    f.selects.push([row]);
+    // przed zwrotem: pełny dostęp do końca okresu i blokada zakupu
+    expect(purchaseBlock([accessAfter(row)], new Date())).not.toBeNull();
+
+    expect((await deliver(charge())).status).toBe(200);
+
+    expect(cancelSubscription).toHaveBeenCalledTimes(1);
+    const after = accessAfter(row);
+    const now = new Date();
+    expect(resolveSalonAccess([after], now)).toEqual(
+      expect.objectContaining({ mode: "read_only", state: "canceled" })
+    );
+    expect(purchaseBlock([after], now)).toBeNull();
+    expect(subWrites()).toHaveLength(1);
+    expect(subWrites()[0]!.values).toEqual(expect.objectContaining({ status: "canceled", canceledAt }));
+  });
+
+  it("(c) zwrot częściowy → currentPeriodEnd bez zmian, pełny dostęp zostaje", async () => {
+    const row: LocalRow = { ...LOCAL, currentPeriodEnd: periodEnd() };
+    f.selects.push([row]);
+
+    expect((await deliver(charge({ amount_refunded: 2411, refunded: false }))).status).toBe(200);
+
+    expect(subWrites()).toEqual([]);
+    expect(accessAfter(row).currentPeriodEnd).toEqual(row.currentPeriodEnd);
+    expect(resolveSalonAccess([accessAfter(row)], new Date()).mode).toBe("full");
+  });
+
+  it("subskrypcja zakończona w Stripe przed zwrotem, wiersz canceled z opłaconym okresem → okres ucięty, bez drugiego anulowania", async () => {
+    retrieveSubscription.mockResolvedValue(CANCELED);
+    const row: LocalRow = { ...LOCAL, status: "canceled", canceledAt: new Date(), currentPeriodEnd: periodEnd() };
+    f.selects.push([row]);
+
+    expect((await deliver(charge())).status).toBe(200);
+
+    expect(cancelSubscription).not.toHaveBeenCalled();
+    const now = new Date();
+    expect(resolveSalonAccess([accessAfter(row)], now).mode).toBe("read_only");
+    expect(purchaseBlock([accessAfter(row)], now)).toBeNull();
+  });
+
+  it("idempotencja: to samo zdarzenie drugi raz (wiersz po pierwszym zapisie) → bez zapisu, stan bez zmian", async () => {
+    const row: LocalRow = { ...LOCAL, currentPeriodEnd: periodEnd() };
+    f.selects.push([row]);
+    expect((await deliver(charge())).status).toBe(200);
+    const afterFirst = accessAfter(row);
+    expect(subWrites()).toHaveLength(1);
+
+    f.selects.push([{ ...row, ...subWrites()[0]!.values, currentPeriodEnd: afterFirst.currentPeriodEnd }]);
+    expect((await deliver(charge())).status).toBe(200);
+
+    expect(cancelSubscription).toHaveBeenCalledTimes(1);
+    expect(subWrites()).toHaveLength(1);
+    expect(accessAfter(row)).toEqual(afterFirst);
+  });
+
+  it("500: Stripe pod blokadą nie pokazuje końca subskrypcji → bez zapisu, error, Stripe ponowi", async () => {
+    cancelSubscription.mockResolvedValue(CANCELED); // odczyt dalej pokazuje active
+    f.selects.push([{ ...LOCAL, currentPeriodEnd: periodEnd() }]);
+
+    expect((await deliver(charge())).status).toBe(500);
+
+    expect(subWrites()).toEqual([]);
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.stringContaining("PLAN_REFUND_NOT_ENDED_UNDER_LOCK"),
+      expect.objectContaining({ stripeSubscriptionId: "sub_1", stripeStatus: "active" })
+    );
+  });
+
+  it("customer.subscription.deleted (anulowanie bez zwrotu) → okres honorowany, pełny dostęp do końca okresu", async () => {
+    retrieveSubscription.mockResolvedValue(CANCELED);
+    const row: LocalRow = { ...LOCAL, currentPeriodEnd: periodEnd() };
+    f.selects.push([row]);
+
+    expect((await deliver({ id: "sub_1", object: "subscription" }, "customer.subscription.deleted")).status).toBe(200);
+
+    expect(subWrites()).toHaveLength(1);
+    expect(subWrites()[0]!.values).not.toHaveProperty("currentPeriodEnd");
+    const access = resolveSalonAccess([accessAfter(row)], new Date());
+    expect(access).toEqual(expect.objectContaining({ mode: "full", state: "canceled", until: row.currentPeriodEnd }));
   });
 });

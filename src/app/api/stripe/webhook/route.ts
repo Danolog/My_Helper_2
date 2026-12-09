@@ -26,10 +26,11 @@ import {
   type SubscriptionCheckoutSession,
 } from "@/lib/subscription-confirmation";
 import { STRIPE_LOCKED_READ_OPTIONS, type SubscriptionTx } from "@/lib/subscription-locks";
-import { paidPeriodEndSql, paidPeriodStartSql } from "@/lib/subscription-paid-period";
+import { paidPeriodEndSql, paidPeriodStartSql, refundedPeriodEndSql } from "@/lib/subscription-paid-period";
 import { notifyOwnerOfFailedPayment } from "@/lib/subscription-payment-failed";
 import { hasRealStripeSubscription, pastDueGraceEndsAt } from "@/lib/subscription-predicates";
 import {
+  FINAL_LOCAL_STATUS,
   isStripeSubscriptionEnded,
   subscriptionStateFromStripe,
   withLockedStripeSubscriptionRow,
@@ -653,8 +654,9 @@ async function invoiceIdForCharge(stripe: Stripe, charge: RawChargeData): Promis
  * and the contract ends immediately. Support refunds the plan payment in the
  * Stripe dashboard; a FULL refund of a subscription invoice payment cancels the
  * subscription right away (`invoice_now: false`, `prorate: false`: no extra
- * invoice, credit or refund), then the local row is synced from Stripe under the
- * stripe_sub lock (the later customer.subscription.deleted finds it final).
+ * invoice, credit or refund), then the local row ends access at once under the
+ * stripe_sub lock (`endAccessAfterFullRefund`; the later
+ * customer.subscription.deleted finds it final and keeps it).
  *
  * - partial refund (e.g. 6.5/16.4 refund for the unused part) → warn, no cancel;
  * - payment without a subscription invoice (deposit, voucher) → skipped;
@@ -693,7 +695,67 @@ async function handleChargeRefunded(event: Stripe.Event, stripe: Stripe) {
 
   const outcome = await cancelRefundedPlanSubscription(stripe, planIds);
   if (outcome === "missing") return;
-  await syncSubscriptionFromStripe(event, stripe, stripeSubscriptionId);
+  await endAccessAfterFullRefund(event, stripe, planIds);
+}
+
+/**
+ * Pełny zwrot = koniec umowy od razu (regulamin 14.3), więc salon nie zachowuje
+ * opłaconego okresu: pod blokadą stripe_sub, gdy Stripe potwierdza subskrypcję
+ * jako zakończoną, wiersz dostaje `canceled` i `currentPeriodEnd =
+ * least(currentPeriodEnd, teraz)` (`refundedPeriodEndSql`, NULL → teraz).
+ * `resolveSalonAccess` daje wtedy tylko odczyt, a `purchaseBlock` nie blokuje nowego zakupu. Wartość
+ * liczy SQL przy zapisie; porównanie w JS decyduje tylko, czy zapis jest
+ * potrzebny (wiersz czytany pod blokadą stripe_sub, pod którą `invoice.paid`
+ * zapisuje okres).
+ *
+ * Tylko ta ścieżka skraca okres: `customer.subscription.deleted` (anulowanie
+ * bez zwrotu) dalej honoruje opłacony okres. Działa też dla wiersza już
+ * `canceled` z `cancel_at_period_end`, dla którego `subscriptionStateFromStripe`
+ * zwraca `null`. Ponowione zdarzenie: okres już ≤ teraz, status canceled → bez zapisu.
+ * Stripe pod blokadą nie pokazuje końca subskrypcji → wyjątek → 500 → ponowienie.
+ */
+async function endAccessAfterFullRefund(event: Stripe.Event, stripe: Stripe, planIds: RefundCancelIds) {
+  const { stripeSubscriptionId } = planIds;
+  const result = await withLockedStripeSubscriptionRow(stripe, stripeSubscriptionId, async (tx, sub, stripeSub) => {
+    if (!isStripeSubscriptionEnded(stripeSub.status)) {
+      logger.error("PLAN_REFUND_NOT_ENDED_UNDER_LOCK: refunded plan subscription not ended in Stripe — access kept, Stripe will retry the event", {
+        ...planIds,
+        subscriptionId: sub.id,
+        stripeStatus: stripeSub.status ?? null,
+      });
+      throw new Error("Refunded plan subscription not ended in Stripe");
+    }
+    const now = new Date();
+    const storedEnd = sub.currentPeriodEnd ? new Date(sub.currentPeriodEnd) : null;
+    // Wiersz czytany pod blokadą: zapis potrzebny, gdy status nie jest jeszcze końcowy albo okres trwa (lub go brak).
+    const periodCut = !storedEnd || storedEnd.getTime() > now.getTime();
+    const state = subscriptionStateFromStripe(sub, stripeSub);
+    if (!state && !periodCut) {
+      return { subscriptionId: sub.id, salonId: sub.salonId, written: false };
+    }
+    await tx
+      .update(salonSubscriptions)
+      .set({
+        status: FINAL_LOCAL_STATUS,
+        canceledAt: state?.canceledAt ?? sub.canceledAt ?? now,
+        currentPeriodEnd: refundedPeriodEndSql(now),
+      })
+      .where(eq(salonSubscriptions.id, sub.id));
+    return { subscriptionId: sub.id, salonId: sub.salonId, written: true };
+  });
+
+  if (!result.found) {
+    logNoLocalSubscription(event, stripeSubscriptionId);
+    return;
+  }
+  if (!result.value.written) {
+    logger.info("Plan payment fully refunded, salon access already ended", { ...planIds, ...result.value });
+    return;
+  }
+  logger.warn("PLAN_REFUND_ACCESS_ENDED: plan payment fully refunded — salon access ended now", {
+    ...planIds,
+    ...result.value,
+  });
 }
 
 type RefundCancelIds = { eventId: string; chargeId: string; invoiceId: string; stripeSubscriptionId: string };

@@ -202,20 +202,36 @@ describe("kontrakt: okres rozliczeniowy (currentPeriodStart/End) zapisują tylko
     expect(PERIOD_WRITERS.filter((file) => !periodFiles.includes(file))).toEqual([]);
   });
 
-  it("w webhooku i w trasie anulowania pole okresu w treści zapisu ma wartość tylko z paidPeriodStartSql( / paidPeriodEndSql(; w webhooku każdy zapis z polem okresu leży w handleInvoicePaid", () => {
+  it("w webhooku i w trasie anulowania pole okresu w treści zapisu ma wartość tylko z paidPeriodStartSql( / paidPeriodEndSql(; w webhooku każdy zapis z polem okresu leży w handleInvoicePaid, a wyjątkiem jest tylko currentPeriodEnd: refundedPeriodEndSql( w endAccessAfterFullRefund (pełny zwrot, #857)", () => {
     const text = readSource(WEBHOOK);
-    const fn = text.indexOf("async function handleInvoicePaid(");
-    expect(fn).toBeGreaterThan(-1);
-    const paramsOpen = text.indexOf("(", fn);
-    const bodyOpen = text.indexOf("{", paramsOpen + balanced(text, paramsOpen).length + 2);
-    const bodyEnd = bodyOpen + balanced(text, bodyOpen, "{}").length + 1;
+    const bodyOf = (name: string) => {
+      const fn = text.indexOf(`async function ${name}(`);
+      expect(fn, name).toBeGreaterThan(-1);
+      const paramsOpen = text.indexOf("(", fn);
+      const bodyOpen = text.indexOf("{", paramsOpen + balanced(text, paramsOpen).length + 2);
+      return { bodyOpen, bodyEnd: bodyOpen + balanced(text, bodyOpen, "{}").length + 1 };
+    };
+    const invoicePaid = bodyOf("handleInvoicePaid");
+    const refund = bodyOf("endAccessAfterFullRefund");
+    const inside = (w: SubscriptionWrite, b: { bodyOpen: number; bodyEnd: number }) =>
+      w.index >= b.bodyOpen && w.index <= b.bodyEnd;
 
     const webhookPeriodWrites = periodWrites.filter((w) => w.file === WEBHOOK);
     expect(webhookPeriodWrites.length).toBeGreaterThan(0);
-    const outside = webhookPeriodWrites.filter((w) => w.index < bodyOpen || w.index > bodyEnd);
+    const outside = webhookPeriodWrites.filter((w) => !inside(w, invoicePaid) && !inside(w, refund));
     expect(outside.map((w) => w.payload.trim())).toEqual([]);
 
-    const sqlValueWrites = periodWrites.filter((w) => w.file === WEBHOOK || w.file === CANCEL);
+    // Zapis po pełnym zwrocie: tylko koniec okresu i tylko z refundedPeriodEndSql( (least — okres nigdy się nie wydłuża).
+    const refundWrites = webhookPeriodWrites.filter((w) => inside(w, refund));
+    expect(refundWrites.length).toBeGreaterThan(0);
+    const badRefundValues = refundWrites.flatMap((w) =>
+      [...resolvedPayload(w).matchAll(/\bcurrentPeriod(?:Start|End)\b[^,\n}]*/g)]
+        .map((m) => m[0])
+        .filter((field) => !/^currentPeriodEnd\s*:\s*refundedPeriodEndSql\(/.test(field))
+    );
+    expect(badRefundValues).toEqual([]);
+
+    const sqlValueWrites = periodWrites.filter((w) => (w.file === WEBHOOK && !inside(w, refund)) || w.file === CANCEL);
     expect(sqlValueWrites.some((w) => w.file === CANCEL)).toBe(true);
     const badValues = sqlValueWrites.flatMap((w) =>
       [...resolvedPayload(w).matchAll(/\bcurrentPeriod(?:Start|End)\b[^,\n}]*/g)]
@@ -227,6 +243,22 @@ describe("kontrakt: okres rozliczeniowy (currentPeriodStart/End) zapisują tylko
         )
     );
     expect(badValues).toEqual([]);
+  });
+
+  it("refundedPeriodEndSql: jedna deklaracja function w src/lib/subscription-paid-period.ts, ciało zawiera least(; wywołanie tylko w webhooku", () => {
+    const declarations = sourceFiles(SRC).flatMap((path) =>
+      [...readSource(path).matchAll(/\bfunction refundedPeriodEndSql\b/g)].map(() => relative(ROOT, path))
+    );
+    expect(declarations).toEqual([PAID_PERIOD_MODULE]);
+    const text = readSource(PAID_PERIOD_MODULE);
+    const fn = text.indexOf("function refundedPeriodEndSql(");
+    const paramsOpen = text.indexOf("(", fn);
+    const bodyOpen = text.indexOf("{", paramsOpen + balanced(text, paramsOpen).length + 2);
+    expect(balanced(text, bodyOpen, "{}")).toContain("least(");
+    const callers = sourceFiles(SRC)
+      .map((p) => relative(ROOT, p))
+      .filter((file) => file !== PAID_PERIOD_MODULE && readSource(file).includes("refundedPeriodEndSql("));
+    expect(callers).toEqual([WEBHOOK]);
   });
 
   it("paidPeriodStartSql i paidPeriodEndSql: dokładnie jedna deklaracja function w src/, w src/lib/subscription-paid-period.ts; ciało paidPeriodEndSql zawiera greatest(", () => {

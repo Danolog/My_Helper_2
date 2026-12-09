@@ -71,6 +71,8 @@ Powód: bez któregoś z nich aplikacja nie dowie się o zdarzeniu. Na przykład
 
 Jeśli webhook jest już utworzony z ośmioma zdarzeniami, w jego ustawieniach w panelu Stripe dopisujemy `charge.refunded`. Sekret podpisu się nie zmienia, więc kroku 1g nie powtarzamy.
 
+Kolejność: najpierw wdrożenie zmiany #857 na produkcję, dopiero potem dopisanie `charge.refunded` w Stripe. Powód: wersja aplikacji sprzed #857 nie obsługuje tego zdarzenia i odpowiada na nie kodem 200, więc Stripe uznaje je za doręczone i już go nie ponawia. Pełny zwrot zrobiony w tym oknie nie zakończyłby subskrypcji i trzeba by ją anulować ręcznie.
+
 Po utworzeniu Stripe pokazuje sekret podpisu webhooka (zaczyna się od `whsec_`). Zostaje on w panelu do kroku 1g.
 
 ### 1g. Sekrety i zmienne repozytorium
