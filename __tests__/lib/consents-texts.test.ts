@@ -5,10 +5,13 @@ import { CONSENT_CONTENT_VERSION_PATTERN, PHOTO_CONSENT_PURPOSES } from "@/lib/c
 import {
   PHOTO_CONSENT_COMMON,
   PHOTO_CONSENT_VERSION,
+  PHOTO_PROCESSING_PRIVACY_HREF,
+  PhotoConsentSalonContactError,
   PhotoConsentSalonNameError,
   photoConsentScopeText,
   photoConsentText,
   photoProcessingInfo,
+  salonContactLine,
   SLOT_OFFERS_BOOKING_VERSION,
   SLOT_OFFERS_STAFF_VERSION,
   STAFF_CONSENT_VERSION,
@@ -105,16 +108,64 @@ describe("treści zgód na zdjęcie wizyty (A4b, poprawki T1–T6)", () => {
     for (const purpose of PHOTO_CONSENT_PURPOSES) {
       expect(() => photoConsentText(purpose, "  ")).toThrow(PhotoConsentSalonNameError);
     }
-    expect(() => photoProcessingInfo("")).toThrow(PhotoConsentSalonNameError);
+    expect(() => photoProcessingInfo("", "tel. 500 600 700")).toThrow(PhotoConsentSalonNameError);
     expect(photoConsentText("zdjecie_karta", " Salon Ania ")).toContain("żeby Salon Ania przechowywał");
   });
 
   it("W3: informacja o przetwarzaniu — administrator salon, MyHelper na zlecenie, okresy, prawa", () => {
-    const info = photoProcessingInfo("Salon Ania").join(" ");
+    const info = photoProcessingInfo("Salon Ania", "tel. 500 600 700").join(" ");
     expect(info).toContain("Administratorem Twoich danych, w tym zdjęcia, jest Salon Ania.");
     expect(info).toContain("na zlecenie salonu");
     expect(info).toContain("30 dni od dodania");
     expect(info).toContain("3 lata");
     expect(info).toContain("Prezesa Urzędu Ochrony Danych Osobowych");
+  });
+
+  it("informacja o przetwarzaniu: pięć akapitów w kolejności, z kontaktem, odbiorcą, podstawą, śladem i prawami", () => {
+    const info = photoProcessingInfo("Salon Ania", "e-mail: kontakt@salon.pl, tel. 500 600 700");
+    expect(info).toHaveLength(5);
+    expect(info[0]).toBe(
+      "Administratorem Twoich danych, w tym zdjęcia, jest Salon Ania. Kontakt z salonem: e-mail: kontakt@salon.pl, tel. 500 600 700."
+    );
+    expect(info[1]).toContain("Wiadomość z linkiem wysyłamy przez dostawcę poczty Resend (Plus Five Five, Inc., USA)");
+    expect(info[1]).toContain("decyzji Komisji (UE) 2023/1795 (EU-U.S. Data Privacy Framework)");
+    expect(info[2]).toContain("salon przechowuje je w tym czasie, żeby zapytać Cię o zgodę (prawnie uzasadniony interes salonu)");
+    expect(info[2]).toContain("Dłużej i poza salonem zdjęcie zostaje tylko na podstawie Twoich zgód z tej strony.");
+    expect(info[3]).toContain("a gdy salon wcześniej przestanie korzystać z MyHelper, do usunięcia jego danych");
+    expect(info[3]).toContain("MyHelper przez 365 dni przechowuje też ślad operacji na zdjęciu");
+    expect(info[3]).toContain(`Szczegóły: polityka prywatności MyHelper (${PHOTO_PROCESSING_PRIVACY_HREF}).`);
+    expect(PHOTO_PROCESSING_PRIVACY_HREF).toBe("/privacy");
+    expect(info[4]).toContain("ograniczenia przetwarzania i przeniesienia");
+    expect(info[4]).toContain("prawo sprzeciwu wobec przechowywania zdjęcia przed Twoją decyzją");
+    expect(info[4]).toContain("prawo skargi do Prezesa Urzędu Ochrony Danych Osobowych");
+    // Stare zdanie bez kontaktu i stara podstawa „na podstawie Twojej zgody” przed decyzją zniknęły.
+    expect(info.join(" ")).not.toContain("Z pytaniami o dane zwróć się do salonu.");
+    expect(info.join(" ")).not.toContain("Zdjęcie trafia do salonu na podstawie Twojej zgody.");
+  });
+
+  it("informacja o przetwarzaniu: pusty kontakt salonu daje błąd, nie stronę bez kontaktu", () => {
+    expect(() => photoProcessingInfo("Salon Ania", "")).toThrow(PhotoConsentSalonContactError);
+    expect(() => photoProcessingInfo("Salon Ania", "   ")).toThrow(PhotoConsentSalonContactError);
+  });
+
+  it("informacja przy wycofaniu, salon bez kontaktu w profilu (null): kontakt przez MyHelper", () => {
+    const info = photoProcessingInfo("Salon Ania", null);
+    expect(info).toHaveLength(5);
+    expect(info[0]).toBe(
+      "Administratorem Twoich danych, w tym zdjęcia, jest Salon Ania. Kontakt z salonem: przez MyHelper: napisz na kontakt@nordsignal.cc, a przekażemy Twoją wiadomość salonowi."
+    );
+  });
+
+  it("kontakt salonu z profilu: e-mail, telefon, adres w tej kolejności; co najmniej jedno pole", () => {
+    expect(
+      salonContactLine({ email: " kontakt@salon.pl ", phone: "500 600 700", address: "ul. Lipowa 1", city: "Szczecin" })
+    ).toBe("e-mail: kontakt@salon.pl, tel. 500 600 700, adres: ul. Lipowa 1, Szczecin");
+    expect(salonContactLine({ phone: "500 600 700" })).toBe("tel. 500 600 700");
+    expect(salonContactLine({ address: "ul. Lipowa 1, 70-001 Szczecin", city: "Szczecin" })).toBe(
+      "adres: ul. Lipowa 1, 70-001 Szczecin"
+    );
+    expect(salonContactLine({ city: "Szczecin" })).toBe("adres: Szczecin");
+    expect(() => salonContactLine({})).toThrow(PhotoConsentSalonContactError);
+    expect(() => salonContactLine({ email: " ", phone: null, address: "", city: null })).toThrow(PhotoConsentSalonContactError);
   });
 });

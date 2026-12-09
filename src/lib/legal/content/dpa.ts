@@ -4,7 +4,7 @@
  * Znaczniki `[DO UZUPEŁNIENIA: …]` wypełnia właściciel produktu. Dopóki
  * zostają w treści, test bramki publikacji nie pozwoli włączyć flagi.
  */
-export const DPA_CONTENT = `Wersja: 09.12.2026 · obowiązuje od: 09.12.2026
+export const DPA_CONTENT = `Wersja: 10.12.2026 · obowiązuje od: 10.12.2026
 
 ## § 1. Strony i zawarcie umowy
 
@@ -18,8 +18,8 @@ export const DPA_CONTENT = `Wersja: 09.12.2026 · obowiązuje od: 09.12.2026
 
 ## § 2. Przedmiot, charakter i cel przetwarzania
 
-1. Salon powierza MyHelper przetwarzanie danych osobowych w zakresie potrzebnym do świadczenia usługi opisanej w Regulaminie (pkt 3): kalendarz i rezerwacja wizyt, kartoteka klientów, powiadomienia SMS i e-mail, zadatki BLIK (obecnie niedostępne, Regulamin, pkt 8.2), lista oczekujących, opinie, bony podarunkowe sprzedawane przez Salon, pracownicy i moduły dodatkowe włączone przez Salon.
-2. Charakter przetwarzania: zbieranie przez formularze Aplikacji, przechowywanie, porządkowanie, wyświetlanie uprawnionym osobom Salonu, wysyłka powiadomień, usuwanie danych.
+1. Salon powierza MyHelper przetwarzanie danych osobowych w zakresie potrzebnym do świadczenia usługi opisanej w Regulaminie (pkt 3): kalendarz i rezerwacja wizyt, kartoteka klientów, powiadomienia SMS i e-mail, zadatki BLIK (obecnie niedostępne, Regulamin, pkt 8.2), lista oczekujących, opinie, bony podarunkowe sprzedawane przez Salon, zdjęcia pracy z wizyt i zgody klientów na ich zachowanie i pokazanie, wysyłka w imieniu Salonu wiadomości o wolnych terminach (informacji handlowej Salonu) do klientów, którzy wyrazili na nie zgodę, pracownicy i moduły dodatkowe włączone przez Salon.
+2. Charakter przetwarzania: zbieranie przez formularze Aplikacji, przechowywanie, porządkowanie, wyświetlanie uprawnionym osobom Salonu, wysyłka powiadomień i wiadomości w imieniu Salonu, publikacja zdjęć w galerii Salonu na podstawie zgody klienta, usuwanie danych.
 3. MyHelper nie przetwarza powierzonych danych do własnych celów, nie sprzedaje ich i nie łączy z danymi innych salonów.
 4. Funkcje AI przekazują podprocesorowi Google Cloud (usługa Vertex AI) dane wskazane dla każdej funkcji w wykazie podprocesorów, wyłącznie w celu wykonania funkcji wywołanej przez personel Salonu. Dane są przetwarzane w Unii Europejskiej i nie służą do trenowania modeli. Google może przechowywać zapytania do 90 dni w Unii Europejskiej w celu wykrywania nadużyć usługi, z możliwością przeglądu przez upoważnionych pracowników Google. Podsumowanie wizyty działa tylko wtedy, gdy właściciel Salonu włączy je w ustawieniach (§ 4 ust. 5–7).
 5. Czas przetwarzania: czas trwania umowy o korzystanie z Aplikacji, a po jej zakończeniu okres z § 12.
@@ -34,14 +34,16 @@ export const DPA_CONTENT = `Wersja: 09.12.2026 · obowiązuje od: 09.12.2026
 | Osoby rezerwujące (z kontem i bez) | termin, usługa, pracownik, status wizyty, kwota zadatku i informacja o wpłacie, treść i status wysłanych SMS-ów i e-maili |
 | Kupujący bony podarunkowe Salonu (zamówienie online albo w Salonie) | imię i nazwisko, adres e-mail, zamówiony bon (nazwa, wartość, rodzaj pod VAT), czas zamówienia, stan zamówienia i wpłaty, data ważności, historia zmian bonu (bez kodu bonu, przechowywanego tylko jako skrót), treść i status wysłanych e-maili, w tym e-maila z bonem w PDF |
 | Osoby obdarowane bonem | imię i dedykacja podane przez kupującego; trafiają tylko na bon w PDF |
+| Klienci Salonu na zdjęciach pracy z wizyt | zdjęcie bez metadanych, powiązanie z kartoteką i wizytą, skrót pliku, skrót adresu e-mail z kartoteki z chwili zrobienia zdjęcia, stan decyzji; zgody i odmowy (zakres, wersja treści, daty, źródło, skrót adresu, na który wysłano link, konto personelu, które wysłało prośbę, wersja jego oświadczenia); kopia zdjęcia w galerii Salonu, gdy klient się na to zgodził |
+| Klienci Salonu ze zgodą na wiadomości o wolnych terminach | zgoda (wersja treści, kanał, data udzielenia i wycofania, źródło, osoba z personelu, która ją zapisała, skrót kontaktu), wysłane wiadomości (kto i kiedy wysłał, wersja treści, zgoda, na której podstawie poszła), treść i status e-maili |
 | Osoby na liście oczekujących | dane z kartoteki założonej automatycznie przy zapisie (imię i nazwisko, e-mail, telefon z konta klienta), preferowane terminy |
 | Autorzy opinii | ocena, komentarz, powiązanie z wizytą, pracownikiem i Salonem, odpowiedź Salonu |
-| Pracownicy Salonu | dane wpisane przez Salon: imię i nazwisko, kontakt, grafik, usługi, tymczasowe uprawnienia, liczba wizyt i przychód z wizyt |
+| Pracownicy Salonu | dane wpisane przez Salon: imię i nazwisko, kontakt, grafik, usługi, tymczasowe uprawnienia, liczba wizyt i przychód z wizyt; konto przy zdjęciach pracy i oświadczenia złożone przy dodaniu zdjęcia i wysłaniu prośby o zgodę |
 | Właściciel Salonu | numer BLIK w treści wysłanych wcześniej SMS-ów zapisanych w historii powiadomień Salonu; nowe SMS-y go nie zawierają (§ 5) |
 
 Zadatki są obecnie niedostępne (Regulamin, pkt 8.2). Dopóki ich nie włączymy, Aplikacja nie przyjmuje nowych zadatków i nie wysyła SMS-ów z danymi wpłaty. Numer BLIK nie trafia do SMS-ów także po włączeniu zadatków. Kategorie dotyczące zadatku obejmują do tego czasu wyłącznie dane zapisane wcześniej.
 
-Dane kont użytkowników (logowanie, sesje), zapisy akceptacji dokumentów, dane techniczne ochrony przed nadużyciami (także te, które w imieniu MyHelper przetwarza Upstash, Inc.) i publiczne dane kontaktowe Salonu MyHelper przetwarza **jako administrator**, na zasadach Polityki prywatności. Ta umowa ich nie obejmuje.
+Dane kont użytkowników (logowanie, sesje), zapisy akceptacji dokumentów, ślad operacji na zdjęciach z wizyt (§ 12 ust. 5), dane techniczne ochrony przed nadużyciami (także te, które w imieniu MyHelper przetwarza Upstash, Inc.) i publiczne dane kontaktowe Salonu MyHelper przetwarza **jako administrator**, na zasadach Polityki prywatności. Ta umowa ich nie obejmuje.
 
 ## § 4. Informacje o zdrowiu w kartotece i w podsumowaniu wizyty
 
@@ -71,8 +73,10 @@ Zadatki są obecnie niedostępne (Regulamin, pkt 8.2). Dopóki ich nie włączym
    4. **kartoteka klienta:** do usunięcia przez Salon, najpóźniej do końca umowy (§ 12);
    5. **wpis na liście oczekujących:** do usunięcia przez klienta albo Salon, razem z kartoteką albo z kontem Salonu;
    6. **opinie i odpowiedzi:** do usunięcia przez Salon, najpóźniej do końca umowy;
-   7. **dane kupującego i osoby obdarowanej przy bonie podarunkowym:** 5 lat od końca roku kalendarzowego, w którym bon wygasł, został wykorzystany albo anulowany (także zamówienie anulowane po 72 godzinach bez wpłaty); po tym czasie MyHelper anonimizuje imiona, adres e-mail i dedykację, a zostają kwota, saldo i daty bonu.
-3. **Usunięcie klienta.** Gdy Salon usuwa klienta z kartoteki, MyHelper w tej samej operacji usuwa jego dane kontaktowe i wolny tekst powiązany z nim poza kartoteką: uwagi i dane kontaktowe w jego wizytach, treść powiadomień, komentarze opinii, notatki z zabiegów, a także powiązanie wizyt z kontem klienta w portalu. Zostają wyłącznie: data i godzina wizyty, usługa, wariant, pracownik, status, kwoty (cena, rabat, zadatek i jego status) i ocena w opinii, najdłużej przez okres z ust. 2 pkt 1. Operacja nie obejmuje rezerwacji gościa bez konta, które nie są połączone z kartoteką, bo dopasowanie po telefonie albo e-mailu groziłoby usunięciem danych innej osoby. Takie rezerwacje Salon wskazuje poleceniem z ust. 1.
+   7. **dane kupującego i osoby obdarowanej przy bonie podarunkowym:** 5 lat od końca roku kalendarzowego, w którym bon wygasł, został wykorzystany albo anulowany (także zamówienie anulowane po 72 godzinach bez wpłaty); po tym czasie MyHelper anonimizuje imiona, adres e-mail i dedykację, a zostają kwota, saldo i daty bonu;
+   8. **zdjęcie pracy z wizyty:** do decyzji klienta, najdłużej 30 dni od dodania; po odmowie zgody na zachowanie w kartotece MyHelper usuwa je od razu; ze zgodą na zachowanie w kartotece 30 dni od dodania; zdjęcie pokazane w galerii za zgodą klienta do wycofania zgody albo usunięcia przez Salon. Wycofanie zgody usuwa zdjęcie i jego kopię w galerii od razu;
+   9. **zgody klientów na zdjęcia i na wiadomości o wolnych terminach oraz zapis wysłanych wiadomości:** zgoda do wycofania, a potem 3 lata od końca roku kalendarzowego, w którym zgodę wycofano, zdjęcie usunięto albo wiadomość wysłano, najdłużej do końca umowy (§ 12).
+3. **Usunięcie klienta.** Gdy Salon usuwa klienta z kartoteki, MyHelper w tej samej operacji usuwa jego dane kontaktowe i wolny tekst powiązany z nim poza kartoteką: uwagi i dane kontaktowe w jego wizytach, treść powiadomień, komentarze opinii, notatki z zabiegów, a także powiązanie wizyt z kontem klienta w portalu. Zostają wyłącznie: data i godzina wizyty, usługa, wariant, pracownik, status, kwoty (cena, rabat, zadatek i jego status) i ocena w opinii, najdłużej przez okres z ust. 2 pkt 1. W tej samej operacji MyHelper usuwa zdjęcia pracy z kartoteki i wizyt klienta razem z kopiami w galerii. Zapisy zgód i wysłanych wiadomości zostają bez powiązania z kartoteką, przez okres z ust. 2 pkt 9. Operacja nie obejmuje rezerwacji gościa bez konta, które nie są połączone z kartoteką, bo dopasowanie po telefonie albo e-mailu groziłoby usunięciem danych innej osoby. Takie rezerwacje Salon wskazuje poleceniem z ust. 1.
 4. Gdy klient ma przyszłe wizyty albo wpłacony i niezwrócony zadatek, Aplikacja nie pozwala go usunąć, dopóki Salon nie odwoła wizyt albo nie rozliczy zadatku.
 5. MyHelper niezwłocznie informuje Salon, jeśli jego zdaniem polecenie narusza RODO albo inne przepisy o ochronie danych (art. 28 ust. 3 zd. 2 RODO), i może wstrzymać jego wykonanie do wyjaśnienia.
 
@@ -116,14 +120,16 @@ Zadatki są obecnie niedostępne (Regulamin, pkt 8.2). Dopóki ich nie włączym
 4. Salon nadaje pracownikom role i uprawnienia adekwatne do ich zadań i odbiera dostęp osobom, które przestały pracować w Salonie.
 5. Salon niezwłocznie przekazuje MyHelper polecenia potrzebne do realizacji żądań osób (§ 9 ust. 4).
 6. Salon odpowiada za prawdziwość danych kontaktowych klientów wpisanych do kartoteki oraz za zgody klientów, w tym zgody na zdjęcia, zbierane przez jego personel. Prośba o zgodę wysłana na adres, który nie należy do klienta, narusza Regulamin.
+7. Salon robi zdjęcia pracy tylko za wiedzą i zgodą klienta i przy ich robieniu informuje klienta o administratorze, celu, usunięciu zdjęcia bez zgody najpóźniej po 30 dniach i o linku z pytaniem o zgodę (art. 13 RODO). Salon nie używa tej funkcji do zdjęć, które pokazują stan zdrowia (art. 9 RODO). Zdjęcie w swoich mediach społecznościowych Salon pokazuje tylko za zgodą klienta i usuwa je stamtąd po wycofaniu zgody.
+8. Salon jest nadawcą wiadomości o wolnych terminach i odpowiada za ich treść oraz za to, że zgody zapisane przez jego personel pochodzą od klientów (art. 398 Prawa komunikacji elektronicznej, art. 7 ust. 1 RODO).
 
 ## § 12. Zakończenie umowy: zwrot i usunięcie danych
 
 1. Umowa trwa tak długo jak umowa o korzystanie z Aplikacji i kończy się razem z nią.
-2. **Zwrot.** Przez 30 dni od zakończenia umowy Salon może zażądać na kontakt@nordsignal.cc kopii swoich danych (kartoteka, wizyty, historia powiadomień) w formacie CSV. MyHelper przekazuje ją w ciągu 14 dni od żądania, bezpiecznym kanałem.
+2. **Zwrot.** Przez 30 dni od zakończenia umowy Salon może zażądać na kontakt@nordsignal.cc kopii swoich danych (m.in. kartoteka, wizyty, historia powiadomień i zapisy zgód) w formacie CSV. MyHelper przekazuje ją w ciągu 14 dni od żądania, bezpiecznym kanałem.
 3. **Usunięcie.** Po upływie okresu z ust. 2 MyHelper usuwa wszystkie powierzone dane w ciągu 30 dni. Z kopii zapasowych dane znikają najpóźniej po upływie okresu ich przechowywania (załącznik B pkt 9). Do tego czasu kopie zapasowe służą wyłącznie do odtworzenia po awarii.
 4. Na żądanie Salonu MyHelper potwierdza usunięcie e-mailem.
-5. Obowiązek usunięcia nie dotyczy danych, które MyHelper przechowuje jako administrator (zapis akceptacji tej umowy i korespondencja w jej sprawie, § 13 ust. 5), ani danych, których przechowywania wymaga prawo UE albo polskie.
+5. Obowiązek usunięcia nie dotyczy danych, które MyHelper przechowuje jako administrator: zapisu akceptacji tej umowy i korespondencji w jej sprawie (§ 13 ust. 5) oraz śladu operacji na zdjęciach z wizyt (rodzaj operacji, identyfikator zdjęcia, konto personelu, czas i skrót adresu odbiorcy prośby o zgodę, bez zdjęcia), przechowywanego 365 dni od zapisu w celu wykazania, kto miał dostęp do wizerunku, i obrony przed roszczeniami. Nie dotyczy też danych, których przechowywania wymaga prawo UE albo polskie.
 
 ## § 13. Postanowienia końcowe
 
@@ -135,7 +141,7 @@ Zadatki są obecnie niedostępne (Regulamin, pkt 8.2). Dopóki ich nie włączym
 
 ---
 
-## Załącznik A. Podprocesorzy (stan na 07.12.2026)
+## Załącznik A. Podprocesorzy (stan na 10.12.2026)
 
 Ci sami podprocesorzy są na stronie [/podprocesorzy](/podprocesorzy). Strona wymienia też Upstash, Inc., który przetwarza wyłącznie dane techniczne ochrony przed nadużyciami w imieniu MyHelper jako administratora (§ 3), a nie dane powierzone przez Salon.
 
@@ -145,7 +151,7 @@ Ci sami podprocesorzy są na stronie [/podprocesorzy](/podprocesorzy). Strona wy
 | Google Cloud (Google Cloud Poland sp. z o.o., Warszawa), usługa Vertex AI | Unia Europejska (wiele regionów w UE) | dane wskazane dla każdej funkcji AI na stronie [/podprocesorzy](/podprocesorzy) | funkcje AI: asystent, wyszukiwanie, opis usługi, podpis zdjęcia; podsumowanie wizyty, gdy Salon je włączył (§ 4 ust. 5) | brak transferu |
 | JustSend (Digital Virgo Polska sp. z o.o., Warszawa) | Europejski Obszar Gospodarczy | numer telefonu odbiorcy, treść SMS-a | wysyłka SMS (potwierdzenia, przypomnienia, zmiany i odwołania wizyt, lista oczekujących, a po włączeniu zadatków (obecnie niedostępne) także kwota i tytuł wpłaty) | brak transferu (transfer poza EOG tylko na pisemne polecenie MyHelper, którego nie wydano) |
 | SMSAPI (LINK Mobility Poland sp. z o.o., Gliwice) | Polska | numer telefonu odbiorcy, treść SMS-a | zapasowa wysyłka tych samych SMS-ów: tylko wtedy, gdy wysyłka przez JustSend jest wyłączona | brak transferu |
-| Resend (Plus Five Five, Inc.) | USA | adres e-mail odbiorcy, temat, treść wiadomości, a przy bonie podarunkowym także załącznik PDF z kodem bonu, imieniem osoby obdarowanej i dedykacją | e-maile z Aplikacji | EU-U.S. DPF (decyzja (UE) 2023/1795); odbiorca jest na oficjalnej liście (§ 8 ust. 3) |
+| Resend (Plus Five Five, Inc.) | USA | adres e-mail odbiorcy, temat, treść wiadomości (w tym link do decyzji o zdjęciu z wizyty i do wycofania tej zgody, który pokazuje to zdjęcie), a przy bonie podarunkowym także załącznik PDF z kodem bonu, imieniem osoby obdarowanej i dedykacją | e-maile z Aplikacji, w tym wiadomości o wolnych terminach wysyłane w imieniu Salonu | EU-U.S. DPF (decyzja (UE) 2023/1795); odbiorca jest na oficjalnej liście (§ 8 ust. 3) |
 
 Płatności kartą są wyłączone, więc ich dostawca nie przetwarza powierzonych danych. Ich włączenie wymaga zmiany listy w trybie § 7.
 

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { photoConsentUrl } from "@/lib/consents/links";
-import { PhotoConsentSalonNameError } from "@/lib/consents/texts";
+import { PhotoConsentSalonContactError, PhotoConsentSalonNameError } from "@/lib/consents/texts";
 import { isVisitPhotosEnabled } from "@/lib/features";
 import { logger } from "@/lib/logger";
 import { toErrorIdentity } from "@/lib/safe-error";
@@ -20,7 +20,7 @@ import { decidePhotoLink, openPhotoLink, withdrawPhotoLink } from "@/lib/visit-p
  * flaga, Origin, limit na IP, Zod (`src/lib/visit-photos/link-routes.ts`).
  *
  * Akcje (`action`):
- * - `open` — stan linku, nic nie zmienia: 200 `{ status }` (`pending`/`active` z nazwą salonu,
+ * - `open` — stan linku, nic nie zmienia: 200 `{ status }` (`pending`/`active` z nazwą i kontaktem salonu,
  *   `expired`, `withdrawn`, `invalid` — ten ostatni bez nazwy salonu);
  * - `decide` — decyzja linkiem decyzji: 200 z trwałym linkiem wycofania (gdy coś udzielono;
  *   wysyłany też e-mailem na adres z karty), 400 `CARD_REQUIRED` („social”/„galeria” bez „karta”,
@@ -34,7 +34,8 @@ import { decidePhotoLink, openPhotoLink, withdrawPhotoLink } from "@/lib/visit-p
  * (`active` z nazwą salonu i `preview: false` albo `withdrawn`), każdy inny link → 404;
  * `decide` → 404. Origin, limit na IP i Zod obowiązują także wtedy.
  *
- * Pozostałe: 400 zła treść, 403 obce Origin, 429 limit, 500 błąd (w tym pusta nazwa salonu, T6).
+ * Pozostałe: 400 zła treść, 403 obce Origin, 429 limit, 500 błąd (w tym pusta nazwa salonu, T6,
+ * i brak e-maila, telefonu i adresu salonu do informacji o przetwarzaniu).
  * Log bez tokenu.
  *
  * Tryb tylko do odczytu salonu nie blokuje (decyzja i wycofanie to prawa klientki, wpis
@@ -100,9 +101,10 @@ export async function POST(request: Request) {
     if (error instanceof PhotoConsentError && error.code === "CARD_REQUIRED") {
       return photoLinkJson({ success: false, code: "CARD_REQUIRED", error: CARD_REQUIRED_TEXT }, 400);
     }
-    // Bez tokenu w logu; pusta nazwa salonu (T6) jako osobna przyczyna dla dyżurnego.
+    // Bez tokenu w logu; pusta nazwa salonu (T6) i brak kontaktu jako osobne przyczyny dla dyżurnego.
     logger.error("[VisitPhotos] link action failed", {
       salonNameMissing: error instanceof PhotoConsentSalonNameError,
+      salonContactMissing: error instanceof PhotoConsentSalonContactError,
       ...toErrorIdentity(error),
     });
     return photoLinkError(500, ERROR_TEXT);

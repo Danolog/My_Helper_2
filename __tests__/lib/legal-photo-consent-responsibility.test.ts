@@ -31,15 +31,15 @@ describe("odpowiedzialność salonu za dane kontaktowe i zgody na zdjęcia", () 
     expect(p11).toContain(`8. ${RESPONSIBILITY} Prośba o zgodę wysłana na adres, który nie należy do klienta, narusza regulamin.`);
   });
 
-  it("wersja 09.12.2026 w treści i w rejestrze dokumentów", () => {
-    const header = "Wersja: 09.12.2026 · obowiązuje od: 09.12.2026\n";
+  it("wersja 10.12.2026 w treści i w rejestrze dokumentów", () => {
+    const header = "Wersja: 10.12.2026 · obowiązuje od: 10.12.2026\n";
     expect(DPA_CONTENT.startsWith(header)).toBe(true);
     expect(TERMS_CONTENT.startsWith(header)).toBe(true);
-    expect(LEGAL_DOCUMENTS.dpa.version).toBe("2026-12-09");
-    expect(LEGAL_DOCUMENTS.terms.version).toBe("2026-12-09");
+    expect(LEGAL_DOCUMENTS.dpa.version).toBe("2026-12-10");
+    expect(LEGAL_DOCUMENTS.terms.version).toBe("2026-12-10");
   });
 
-  it("polityka prywatności bez zmiany wersji", () => {
-    expect(LEGAL_DOCUMENTS.privacy.version).toBe("2026-12-08");
+  it("polityka prywatności w tej samej wersji (zdjęcia z wizyt i wiadomości o wolnych terminach)", () => {
+    expect(LEGAL_DOCUMENTS.privacy.version).toBe("2026-12-10");
   });
 });

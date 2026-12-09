@@ -259,3 +259,32 @@ describe("sendPhotoWithdrawnEmail (A6)", () => {
     expect(JSON.stringify([m.logger.warn.mock.calls, m.logger.error.mock.calls])).not.toMatch(/example\.pl/i);
   });
 });
+
+describe("wiadomości o zdjęciu bez treści handlowej", () => {
+  /**
+   * Słowa, które w wiadomości o zdjęciu oznaczałyby informację handlową (oferta salonu, zachęta do
+   * rezerwacji). Stopka układu („system rezerwacji dla salonów”) to podpis nadawcy, nie oferta.
+   */
+  const COMMERCIAL = /rabat|promocj|zniżk|ofert|wolny termin|wolne terminy|wolnych termin|zarezerwuj|umów się|newsletter/i;
+
+  function sentMessages(): Array<{ subject: string; html: string }> {
+    return m.sendEmail.mock.calls.map(([msg]) => msg as { subject: string; html: string });
+  }
+
+  it("prośba o zgodę, link wycofania i potwierdzenie wycofania: tylko sprawa zdjęcia, linki tylko do /zdjecie", async () => {
+    const recipientHash = consentContactHash("email", "ania@example.pl");
+    await sendPhotoConsentRequestEmail(SALON, PHOTO, ISSUER);
+    m.rows = [{ email: "ania@example.pl" }];
+    await sendPhotoWithdrawalLinkEmail({ salonId: SALON, clientId: "c1", salonName: "Salon Ania", withdrawalToken: TOKEN, recipientHash });
+    await sendPhotoWithdrawnEmail({ salonId: SALON, clientId: "c1", salonName: "Salon Ania", wasPublished: true, recipientHash });
+
+    const messages = sentMessages();
+    expect(messages).toHaveLength(3);
+    for (const msg of messages) {
+      expect(msg.subject).not.toMatch(COMMERCIAL);
+      expect(msg.html).not.toMatch(COMMERCIAL);
+      const hrefs = [...msg.html.matchAll(/href="([^"]*)"/g)].map((match) => match[1]);
+      for (const href of hrefs) expect(href).toMatch(/^https:\/\/app\.example\.pl\/zdjecie#/);
+    }
+  });
+});

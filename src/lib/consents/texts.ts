@@ -7,6 +7,7 @@
  * Plik bez zależności serwerowych: korzysta z niego strona rezerwacji,
  * karta klienta w panelu i trasy.
  */
+import { SUPPORT_CONTACT } from "@/lib/support-contact";
 import type { ClientConsentPurpose, PhotoConsentPurpose, StaffGrantableConsentPurpose } from "./constants";
 
 /** Znacznik nazwy salonu w tekstach (`{NAZWA_SALONU}` w dokumencie). */
@@ -90,6 +91,41 @@ export class PhotoConsentSalonNameError extends Error {
   }
 }
 
+/** Brak danych kontaktowych salonu w informacji o przetwarzaniu: błąd zamiast strony bez kontaktu (jak przy pustej nazwie). */
+export class PhotoConsentSalonContactError extends Error {
+  constructor() {
+    super("photo processing info: no salon contact");
+    this.name = "PhotoConsentSalonContactError";
+  }
+}
+
+/** Dane kontaktowe salonu z profilu (pola mogą być puste). */
+export type SalonContactFields = {
+  readonly email?: string | null;
+  readonly phone?: string | null;
+  readonly address?: string | null;
+  readonly city?: string | null;
+};
+
+/**
+ * Kontakt z salonem do informacji o przetwarzaniu (art. 13 ust. 1 lit. a RODO): e-mail, telefon,
+ * adres, w tej kolejności, tylko podane pola. Miasto dochodzi do adresu, gdy adres go nie zawiera.
+ * Pusty wynik → `PhotoConsentSalonContactError` (informacja bez kontaktu nie spełnia art. 13).
+ */
+export function salonContactLine(contact: SalonContactFields): string {
+  const email = contact.email?.trim();
+  const phone = contact.phone?.trim();
+  const street = contact.address?.trim();
+  const city = contact.city?.trim();
+  const address =
+    street && city && !street.toLowerCase().includes(city.toLowerCase()) ? `${street}, ${city}` : street || city;
+  const parts = [email && `e-mail: ${email}`, phone && `tel. ${phone}`, address && `adres: ${address}`].filter(
+    (part): part is string => Boolean(part)
+  );
+  if (parts.length === 0) throw new PhotoConsentSalonContactError();
+  return parts.join(", ");
+}
+
 /** Nazwa salonu do treści zgody na zdjęcie; pusta → `PhotoConsentSalonNameError` (bez słowa zastępczego). */
 function requireSalonName(salonName: string): string {
   const name = salonName.trim();
@@ -111,17 +147,34 @@ export function photoConsentScopeText(purpose: PhotoConsentPurpose, salonName: s
 export const PHOTO_CONSENT_COMMON = PHOTO_CONSENT_COMMON_TEXT;
 
 /**
- * Informacja o przetwarzaniu na stronie zdjęcia (art. 13 RODO, W3): administratorem jest salon,
- * MyHelper przetwarza na jego zlecenie; okresy przechowywania i prawa klientki. Akapity w kolejności.
+ * Droga do salonu bez danych kontaktowych w profilu — tylko przy wycofaniu zgody (art. 7 ust. 3:
+ * wycofanie nie może zależeć od profilu salonu). MyHelper przekazuje wiadomość salonowi tak jak
+ * żądania dotyczące danych salonu (polityka prywatności, pkt 1b).
  */
-export function photoProcessingInfo(salonName: string): readonly string[] {
+export const PHOTO_SALON_CONTACT_VIA_MYHELPER = `przez MyHelper: napisz na ${SUPPORT_CONTACT}, a przekażemy Twoją wiadomość salonowi`;
+
+/** Adres polityki prywatności w informacji o przetwarzaniu; strona zdjęcia pokazuje go jako odnośnik. */
+export const PHOTO_PROCESSING_PRIVACY_HREF = "/privacy";
+
+/**
+ * Informacja o przetwarzaniu na stronie zdjęcia (art. 13 RODO, W3): administratorem jest salon
+ * (z kontaktem z profilu salonu), MyHelper przetwarza na jego zlecenie; odbiorca poza EOG,
+ * podstawa przed decyzją, okresy przechowywania, ślad MyHelper (art. 14) i prawa klientki.
+ * Akapity w kolejności. Pusta nazwa → `PhotoConsentSalonNameError`, pusty napis kontaktu →
+ * `PhotoConsentSalonContactError` (strona decyzji). `null` = salon bez kontaktu w profilu przy
+ * wycofaniu zgody: kontakt przez MyHelper (`PHOTO_SALON_CONTACT_VIA_MYHELPER`). Nie jest treścią
+ * zgody: zmiana tekstu nie zmienia numerów `PHOTO_CONSENT_VERSION`.
+ */
+export function photoProcessingInfo(salonName: string, salonContact: string | null): readonly string[] {
   const name = requireSalonName(salonName);
+  const contact = salonContact === null ? PHOTO_SALON_CONTACT_VIA_MYHELPER : salonContact.trim();
+  if (!contact) throw new PhotoConsentSalonContactError();
   return [
-    `Administratorem Twoich danych, w tym zdjęcia, jest ${name}. Z pytaniami o dane zwróć się do salonu.`,
-    "MyHelper przechowuje zdjęcie i zapisuje Twoją decyzję na zlecenie salonu, na serwerach w Unii Europejskiej (Warszawa).",
-    "Zdjęcie trafia do salonu na podstawie Twojej zgody. Bez zgody na zachowanie w karcie zdjęcie jest usuwane od razu po Twojej decyzji. Zdjęcie w karcie jest usuwane automatycznie 30 dni od dodania. Zdjęcie w galerii i w mediach społecznościowych salonu zostaje do czasu, aż wycofasz zgodę.",
-    "Dowód Twojej decyzji (jakie zdjęcie, wersja treści zgody, daty, bez samego zdjęcia) przechowujemy 3 lata od końca roku, w którym zgoda została wycofana albo zdjęcie usunięte.",
-    "Masz prawo dostępu do danych, ich sprostowania, usunięcia i ograniczenia przetwarzania, prawo wycofania zgody w każdej chwili oraz prawo skargi do Prezesa Urzędu Ochrony Danych Osobowych.",
+    `Administratorem Twoich danych, w tym zdjęcia, jest ${name}. Kontakt z salonem: ${contact}.`,
+    "MyHelper przechowuje zdjęcie i zapisuje Twoją decyzję na zlecenie salonu, na serwerach w Unii Europejskiej (Warszawa). Wiadomość z linkiem wysyłamy przez dostawcę poczty Resend (Plus Five Five, Inc., USA), na podstawie decyzji Komisji (UE) 2023/1795 (EU-U.S. Data Privacy Framework).",
+    "Salon zrobił zdjęcie za Twoją wiedzą. Do Twojej decyzji, najdłużej 30 dni od dodania, widzi je tylko personel salonu: salon przechowuje je w tym czasie, żeby zapytać Cię o zgodę (prawnie uzasadniony interes salonu). Dłużej i poza salonem zdjęcie zostaje tylko na podstawie Twoich zgód z tej strony. Bez zgody na zachowanie w karcie zdjęcie jest usuwane od razu po Twojej decyzji. Zdjęcie w karcie jest usuwane automatycznie 30 dni od dodania. Zdjęcie w galerii i w mediach społecznościowych salonu zostaje do czasu, aż wycofasz zgodę.",
+    `Dowód Twojej decyzji (jakie zdjęcie, wersja treści zgody, daty, bez samego zdjęcia) przechowujemy 3 lata od końca roku, w którym zgoda została wycofana albo zdjęcie usunięte, a gdy salon wcześniej przestanie korzystać z MyHelper, do usunięcia jego danych. MyHelper przez 365 dni przechowuje też ślad operacji na zdjęciu (kto z personelu i kiedy je dodał, obejrzał, udostępnił albo usunął), bez zdjęcia, a zamiast Twojego adresu e-mail tylko jego skrót. Szczegóły: polityka prywatności MyHelper (${PHOTO_PROCESSING_PRIVACY_HREF}).`,
+    "Masz prawo dostępu do danych, ich sprostowania, usunięcia, ograniczenia przetwarzania i przeniesienia, prawo sprzeciwu wobec przechowywania zdjęcia przed Twoją decyzją, prawo wycofania zgody w każdej chwili oraz prawo skargi do Prezesa Urzędu Ochrony Danych Osobowych.",
   ];
 }
 

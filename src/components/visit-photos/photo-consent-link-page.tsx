@@ -6,7 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { mutationFetch } from "@/lib/api-client";
 import { PHOTO_CONSENT_PURPOSES, type PhotoConsentPurpose } from "@/lib/consents/constants";
-import { PHOTO_CONSENT_COMMON, photoConsentScopeText, photoProcessingInfo } from "@/lib/consents/texts";
+import {
+  PHOTO_CONSENT_COMMON,
+  PHOTO_PROCESSING_PRIVACY_HREF,
+  photoConsentScopeText,
+  photoProcessingInfo,
+} from "@/lib/consents/texts";
 
 /** Ścieżka strony bez fragmentu — po odczycie tokenu pasek adresu i historia nie trzymają linku. */
 const PAGE_PATH = "/zdjecie";
@@ -25,8 +30,8 @@ type View =
   | { kind: "loading" }
   | { kind: "message"; text: string }
   // Token przy widokach z formularzem: stan z jednego setView po odpowiedzi, bez setState w ciele efektu.
-  | { kind: "pending"; salonName: string; token: string }
-  | { kind: "active"; salonName: string; token: string; preview: boolean }
+  | { kind: "pending"; salonName: string; salonContact: string; token: string }
+  | { kind: "active"; salonName: string; salonContact: string | null; token: string; preview: boolean }
   | { kind: "decided"; photoDeleted: boolean; withdrawalUrl: string | null; withdrawalEmailed: boolean }
   | { kind: "withdrawnNow" };
 
@@ -87,21 +92,50 @@ function PhotoPreview({ token }: { token: string }) {
   return <img src={src} alt="Zdjęcie z Twojej wizyty" className="max-h-96 w-full rounded-lg object-contain" data-testid="photo-preview" />;
 }
 
+/** Akapit informacji z adresem polityki prywatności zamienionym na odnośnik. */
+function ProcessingParagraph({ text }: { text: string }) {
+  const parts = text.split(PHOTO_PROCESSING_PRIVACY_HREF);
+  return (
+    <p>
+      {parts.map((part, index) => (
+        <span key={index}>
+          {part}
+          {index < parts.length - 1 && (
+            <a href={PHOTO_PROCESSING_PRIVACY_HREF} className="underline" target="_blank" rel="noopener noreferrer">
+              {PHOTO_PROCESSING_PRIVACY_HREF}
+            </a>
+          )}
+        </span>
+      ))}
+    </p>
+  );
+}
+
 /** Informacja o przetwarzaniu (art. 13, W3) — rozwijana, przy polach zgody i przy wycofaniu. */
-function ProcessingInfo({ salonName }: { salonName: string }) {
+function ProcessingInfo({ salonName, salonContact }: { salonName: string; salonContact: string | null }) {
   return (
     <details className="rounded-lg border p-3 text-sm" data-testid="photo-processing-info">
       <summary className="cursor-pointer font-medium">Jak salon i MyHelper używają Twoich danych</summary>
       <div className="mt-2 flex flex-col gap-2">
-        {photoProcessingInfo(salonName).map((paragraph) => (
-          <p key={paragraph}>{paragraph}</p>
+        {photoProcessingInfo(salonName, salonContact).map((paragraph) => (
+          <ProcessingParagraph key={paragraph} text={paragraph} />
         ))}
       </div>
     </details>
   );
 }
 
-function DecisionForm({ token, salonName, onDone }: { token: string; salonName: string; onDone: (view: View) => void }) {
+function DecisionForm({
+  token,
+  salonName,
+  salonContact,
+  onDone,
+}: {
+  token: string;
+  salonName: string;
+  salonContact: string;
+  onDone: (view: View) => void;
+}) {
   const [granted, setGranted] = useState<ReadonlySet<PhotoConsentPurpose>>(new Set());
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -174,7 +208,7 @@ function DecisionForm({ token, salonName, onDone }: { token: string; salonName: 
         Bez zaznaczenia zgody na zachowanie zdjęcia w karcie zdjęcie zostanie od razu usunięte. Wycofanie zgody
         później usuwa całe zdjęcie, a nie pojedyncze miejsce.
       </p>
-      <ProcessingInfo salonName={salonName} />
+      <ProcessingInfo salonName={salonName} salonContact={salonContact} />
       {error && (
         <p className="text-destructive" role="alert">
           {error}
@@ -191,11 +225,14 @@ function DecisionForm({ token, salonName, onDone }: { token: string; salonName: 
 function WithdrawForm({
   token,
   salonName,
+  salonContact,
   preview,
   onDone,
 }: {
   token: string;
   salonName: string;
+  /** null: salon bez kontaktu w profilu — wycofanie działa, informacja kieruje przez MyHelper. */
+  salonContact: string | null;
   /** false przy wyłączonej funkcji zdjęć: wycofanie bez podglądu (miniatura jest za flagą). */
   preview: boolean;
   onDone: (view: View) => void;
@@ -227,7 +264,7 @@ function WithdrawForm({
         z galerii i z serwisu MyHelper. Salon usunie je też ze swoich profili w mediach społecznościowych.
       </p>
       {preview && <PhotoPreview token={token} />}
-      <ProcessingInfo salonName={salonName} />
+      <ProcessingInfo salonName={salonName} salonContact={salonContact} />
       {error && (
         <p className="text-destructive" role="alert">
           {error}
@@ -294,9 +331,13 @@ export function PhotoConsentLinkPage() {
           return;
         }
         const salonName = typeof data.salonName === "string" ? data.salonName : "";
-        if (data.status === "pending" && salonName) setView({ kind: "pending", salonName, token: found });
-        else if (data.status === "active" && salonName) {
-          setView({ kind: "active", salonName, token: found, preview: data.preview !== false });
+        const salonContact = typeof data.salonContact === "string" ? data.salonContact.trim() : "";
+        // Decyzja tylko z kontaktem do salonu (informacja art. 13 byłaby niepełna); wycofanie zawsze
+        // (art. 7 ust. 3) — bez kontaktu informacja kieruje do salonu przez MyHelper.
+        if (data.status === "pending" && salonName && salonContact) {
+          setView({ kind: "pending", salonName, salonContact, token: found });
+        } else if (data.status === "active" && salonName) {
+          setView({ kind: "active", salonName, salonContact: salonContact || null, token: found, preview: data.preview !== false });
         }
         else if (data.status === "expired") setView({ kind: "message", text: EXPIRED_TEXT });
         else if (data.status === "withdrawn") setView({ kind: "message", text: WITHDRAWN_TEXT });
@@ -315,8 +356,18 @@ export function PhotoConsentLinkPage() {
       <h1 className="text-2xl font-semibold">Zdjęcie z wizyty</h1>
       {view.kind === "loading" && <Loader2 className="h-6 w-6 animate-spin" role="status" aria-label="Wczytywanie" />}
       {view.kind === "message" && <Message text={view.text} />}
-      {view.kind === "pending" && <DecisionForm token={view.token} salonName={view.salonName} onDone={setView} />}
-      {view.kind === "active" && <WithdrawForm token={view.token} salonName={view.salonName} preview={view.preview} onDone={setView} />}
+      {view.kind === "pending" && (
+        <DecisionForm token={view.token} salonName={view.salonName} salonContact={view.salonContact} onDone={setView} />
+      )}
+      {view.kind === "active" && (
+        <WithdrawForm
+          token={view.token}
+          salonName={view.salonName}
+          salonContact={view.salonContact}
+          preview={view.preview}
+          onDone={setView}
+        />
+      )}
       {view.kind === "decided" && <DecidedMessage view={view} />}
       {view.kind === "withdrawnNow" && <Message text="Zgoda wycofana. Zdjęcie zostało usunięte." />}
     </main>

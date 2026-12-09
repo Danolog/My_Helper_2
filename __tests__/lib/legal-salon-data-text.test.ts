@@ -47,8 +47,8 @@ describe("polityka prywatności — dane salonu podawane przy zakładaniu salonu
     expect(salonDataItem()).not.toMatch(/branża podane w ustawieniach/);
   });
 
-  it("wersja dokumentu: 08.12.2026 (darmowe narzędzia bez konta)", () => {
-    expect(PRIVACY_CONTENT.startsWith("Wersja: 08.12.2026 · obowiązuje od: 08.12.2026\n")).toBe(true);
+  it("wersja dokumentu: 10.12.2026 (zdjęcia z wizyt i wiadomości o wolnych terminach)", () => {
+    expect(PRIVACY_CONTENT.startsWith("Wersja: 10.12.2026 · obowiązuje od: 10.12.2026\n")).toBe(true);
   });
 });
 

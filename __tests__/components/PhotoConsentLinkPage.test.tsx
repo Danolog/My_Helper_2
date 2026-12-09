@@ -12,6 +12,7 @@ vi.mock("@/lib/api-client", () => ({ mutationFetch: m.fetch }));
 import { PhotoConsentLinkPage } from "@/components/visit-photos/photo-consent-link-page";
 
 const TOKEN = "A".repeat(43);
+const CONTACT = "e-mail: kontakt@salon.pl, tel. 500 600 700";
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -45,7 +46,7 @@ afterEach(() => {
 
 describe("PhotoConsentLinkPage", () => {
   it("token z fragmentu: adres czyszczony, stan przez POST z tokenem w treści", async () => {
-    routeWith({ open: json({ success: true, data: { status: "pending", salonName: "Salon Ania" } }) });
+    routeWith({ open: json({ success: true, data: { status: "pending", salonName: "Salon Ania", salonContact: CONTACT } }) });
     render(<PhotoConsentLinkPage />);
     await screen.findByTestId("photo-decision");
     expect(window.history.replaceState).toHaveBeenCalledWith(null, "", "/zdjecie");
@@ -54,6 +55,30 @@ describe("PhotoConsentLinkPage", () => {
     expect(bodies()[0]).toEqual({ action: "open", token: TOKEN });
     expect(await screen.findByTestId("photo-preview")).toHaveAttribute("src", "blob:zdjecie");
     expect(screen.getByTestId("photo-processing-info")).toHaveTextContent("Administratorem Twoich danych");
+    expect(screen.getByTestId("photo-processing-info")).toHaveTextContent(`Kontakt z salonem: ${CONTACT}.`);
+    expect(screen.getByRole("link", { name: "/privacy" })).toHaveAttribute("href", "/privacy");
+  });
+
+  it("decyzja bez kontaktu do salonu: komunikat zamiast pól (informacja art. 13 bez kontaktu)", async () => {
+    routeWith({ open: json({ success: true, data: { status: "pending", salonName: "Salon Ania" } }) });
+    render(<PhotoConsentLinkPage />);
+    expect(await screen.findByTestId("photo-message")).toBeInTheDocument();
+    expect(screen.queryByTestId("photo-decision")).not.toBeInTheDocument();
+  });
+
+  it("wycofanie bez kontaktu do salonu: formularz działa, kontakt przez MyHelper (art. 7 ust. 3)", async () => {
+    routeWith({
+      open: json({ success: true, data: { status: "active", salonName: "Salon Ania", salonContact: null, preview: false } }),
+      withdraw: json({ success: true, data: { status: "withdrawn", salonName: "Salon Ania" } }),
+    });
+    render(<PhotoConsentLinkPage />);
+    await screen.findByTestId("photo-withdraw");
+    expect(screen.getByTestId("photo-processing-info")).toHaveTextContent(
+      "Kontakt z salonem: przez MyHelper: napisz na kontakt@nordsignal.cc, a przekażemy Twoją wiadomość salonowi."
+    );
+    fireEvent.click(screen.getByTestId("photo-withdraw-submit"));
+    expect(await screen.findByText("Zgoda wycofana. Zdjęcie zostało usunięte.")).toBeInTheDocument();
+    expect(bodies().at(-1)).toEqual({ action: "withdraw", token: TOKEN });
   });
 
   it("zły fragment: komunikat, żadnego żądania", async () => {
@@ -64,7 +89,7 @@ describe("PhotoConsentLinkPage", () => {
   });
 
   it("pola: nic zaznaczone z góry; social i galeria dopiero z kartą; odznaczenie karty czyści zależne", async () => {
-    routeWith({ open: json({ success: true, data: { status: "pending", salonName: "Salon Ania" } }) });
+    routeWith({ open: json({ success: true, data: { status: "pending", salonName: "Salon Ania", salonContact: CONTACT } }) });
     render(<PhotoConsentLinkPage />);
     const card = (await screen.findByTestId("photo-consent-zdjecie_karta")) as HTMLInputElement;
     const social = screen.getByTestId("photo-consent-zdjecie_social") as HTMLInputElement;
@@ -84,7 +109,7 @@ describe("PhotoConsentLinkPage", () => {
   it("decyzja po kliknięciu: wybrane zakresy, potem trwały link wycofania", async () => {
     const url = `http://localhost:3000/zdjecie#${"B".repeat(43)}`;
     routeWith({
-      open: json({ success: true, data: { status: "pending", salonName: "Salon Ania" } }),
+      open: json({ success: true, data: { status: "pending", salonName: "Salon Ania", salonContact: CONTACT } }),
       decide: json({ success: true, data: { status: "decided", photoDeleted: false, withdrawalUrl: url, withdrawalEmailed: true } }),
     });
     render(<PhotoConsentLinkPage />);
@@ -103,7 +128,7 @@ describe("PhotoConsentLinkPage", () => {
 
   it("błąd zapisu: komunikat z trasy, formularz zostaje", async () => {
     routeWith({
-      open: json({ success: true, data: { status: "pending", salonName: "Salon Ania" } }),
+      open: json({ success: true, data: { status: "pending", salonName: "Salon Ania", salonContact: CONTACT } }),
       decide: json({ success: false, error: "Ten link wygasł." }, 410),
     });
     render(<PhotoConsentLinkPage />);
@@ -113,7 +138,7 @@ describe("PhotoConsentLinkPage", () => {
 
   it("trwały link wycofania: jeden przycisk, wycofanie po kliknięciu", async () => {
     routeWith({
-      open: json({ success: true, data: { status: "active", salonName: "Salon Ania" } }),
+      open: json({ success: true, data: { status: "active", salonName: "Salon Ania", salonContact: CONTACT } }),
       withdraw: json({ success: true, data: { status: "withdrawn", salonName: "Salon Ania" } }),
     });
     render(<PhotoConsentLinkPage />);
@@ -125,7 +150,7 @@ describe("PhotoConsentLinkPage", () => {
 
   it("link wycofania bez podglądu (funkcja wyłączona): przycisk wycofania, bez miniatury i bez komunikatu o błędzie", async () => {
     routeWith({
-      open: json({ success: true, data: { status: "active", salonName: "Salon Ania", preview: false } }),
+      open: json({ success: true, data: { status: "active", salonName: "Salon Ania", salonContact: CONTACT, preview: false } }),
       withdraw: json({ success: true, data: { status: "withdrawn", salonName: "Salon Ania" } }),
     });
     render(<PhotoConsentLinkPage />);

@@ -106,7 +106,7 @@ function noticeRecipients(): string[] {
 suite("SEC-A4b-1: zmiana adresu na karcie przy zdjęciu czekającym na decyzję", () => {
   beforeAll(async () => {
     await h!.db.insert(user).values({ id: OWNER, name: "IT SEC A4b1", email: `${OWNER}@example.invalid` });
-    const [s] = await h!.db.insert(salons).values({ name: `IT SEC A4b1 ${RUN}`, ownerId: OWNER }).returning();
+    const [s] = await h!.db.insert(salons).values({ name: `IT SEC A4b1 ${RUN}`, ownerId: OWNER, phone: "500600700" }).returning();
     salonId = s!.id;
   });
 
