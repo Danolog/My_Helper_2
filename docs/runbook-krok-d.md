@@ -2412,6 +2412,47 @@ gcloud --project=my-helper-2-488419 monitoring uptime list-configs --filter='dis
 
 Oczekiwane: cztery polityki z `True`; uptime z `10s` i trzema regionami.
 
+### Alert na podwójny zakup planu
+
+Polityka `myhelper-duplicate-subscription-alert` (ten sam skrypt, ten sam kanał
+e-mail co pozostałe alerty) wysyła powiadomienie, gdy webhook Stripe zapisze w
+logach usługi jeden z dwóch wpisów:
+
+- ostrzeżenie `DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCELED`: salon opłacił drugą
+  subskrypcję planu, a aplikacja anulowała ją w Stripe. Regulamin obiecuje zwrot
+  tego samego dnia, więc zwrot całej kwoty, faktura i korekta do zera idą od razu;
+- błąd `DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCEL_FAILED`: anulowanie się nie
+  udało i Stripe ponawia zdarzenie. Gdy błąd trwa dłużej niż godzinę, anulujemy
+  tę subskrypcję w Stripe ręcznie ze skutkiem natychmiastowym.
+
+Postępowanie w obu przypadkach opisuje `docs/operations/fakturowanie-planow.md`,
+część „Druga opłacona subskrypcja (podwójny zakup)”; ten sam odnośnik jest w
+treści powiadomienia. Wpis zawiera same identyfikatory (zdarzenie Stripe, sesja
+płatności, salon, subskrypcja), bez danych osobowych.
+
+Filtr: `severity>=WARNING` (anulowanie to ostrzeżenie, próg ERROR by je pominął)
+i komunikat zaczynający się od kodu z dwukropkiem (`jsonPayload.msg=~"^KOD:"`).
+Wpis `DUPLICATE_SUBSCRIPTION_CHECKOUT_ALREADY_CANCELED` (powtórka zdarzenia już
+obsłużona, poziom info) nie wywołuje alertu. Limit powiadomień 10 minut: dwa
+podwójne zakupy w ciągu 10 minut dają jeden e-mail, więc po powiadomieniu
+przeglądamy w logach wszystkie wpisy z tym kodem, nie tylko pierwszy.
+Automatyczne zamknięcie po 30 minutach. Filtr przypina test
+`__tests__/lib/monitoring-config.test.ts` do komunikatów webhooka.
+
+Uruchomienie (Darek, z katalogu głównego repo, na `main` po scaleniu tego
+alertu i zmiany webhooka). `<PROJECT_ID>` to identyfikator projektu usługi
+`myhelper` (Cloud Console, wybór projektu u góry). Istniejące polityki zostają
+bez zmian, tworzona jest tylko brakująca:
+
+```bash
+infra/gcp/monitoring.sh --project=<PROJECT_ID>
+infra/gcp/monitoring.sh --project=<PROJECT_ID> --apply
+```
+
+Po `--apply`: w wyjściu jest utworzenie `myhelper-duplicate-subscription-alert`
+(albo `skip: … exists`), a w konsoli Monitoring → Alerting polityka jest
+włączona i ma kanał. Alert ma działać przed otwarciem sprzedaży planów.
+
 ### Krok ręczny: powiadomienia Error Reporting — POMINIĘTY
 
 Error Reporting wyłączony (decyzja 2026-11-22, niżej); krok wraca razem z nim.

@@ -48,6 +48,8 @@ const SMS_DELETIONS_FILTER =
   'resource.type="cloud_run_revision" AND resource.labels.service_name="myhelper" AND severity>=ERROR AND (jsonPayload.msg="SMS provider deletions overdue" OR jsonPayload.msg="SMS provider deletion requests unconfirmed" OR jsonPayload.msg="SMS provider deletions check failed" OR jsonPayload.msg="SMS notifications retention failed" OR jsonPayload.msg="SMS sent but history write failed")';
 const VISIT_PHOTOS_FILTER =
   'resource.type="cloud_run_revision" AND resource.labels.service_name="myhelper" AND severity>=WARNING AND (jsonPayload.code="VISIT_PHOTO_AUDIT_GUARD_OFF" OR jsonPayload.code="public_copy_sweep_incomplete" OR jsonPayload.code="public_copy_orphaned" OR jsonPayload.code="public_copy_delete_failed" OR jsonPayload.msg="[VisitPhotos] public copy not recognized" OR jsonPayload.msg="[VisitPhotos] public copy needs manual cleanup")';
+const DUPLICATE_SUBSCRIPTION_FILTER =
+  'resource.type="cloud_run_revision" AND resource.labels.service_name="myhelper" AND severity>=WARNING AND (jsonPayload.msg=~"^DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCELED:" OR jsonPayload.msg=~"^DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCEL_FAILED:")';
 const UPTIME_FILTER = `metric.type="monitoring.googleapis.com/uptime_check/check_passed" AND resource.type="uptime_url" AND resource.label.host="${RUN_HOST}"`;
 const NAMES = {
   errors: "myhelper-run-errors-alert",
@@ -59,6 +61,7 @@ const NAMES = {
   smsAbort: "myhelper-sms-reminders-aborted-alert",
   smsDeletions: "myhelper-sms-deletions-alert",
   visitPhotos: "myhelper-visit-photos-alert",
+  duplicateSubscription: "myhelper-duplicate-subscription-alert",
   channel: "myhelper-lb-owner-email",
 };
 
@@ -231,6 +234,7 @@ describe("monitoring: dry-run i parametry", () => {
       "alpha monitoring policies create",
       "alpha monitoring policies create",
       "alpha monitoring policies create",
+      "alpha monitoring policies create",
     ]);
     const order = lines
       .filter((l) => l.startsWith("  policy: "))
@@ -244,6 +248,7 @@ describe("monitoring: dry-run i parametry", () => {
       NAMES.smsAbort,
       NAMES.smsDeletions,
       NAMES.visitPhotos,
+      NAMES.duplicateSubscription,
     ]);
   });
 
@@ -280,6 +285,7 @@ describe("monitoring: kod skryptu", () => {
     expect(SOURCE).toContain(`SMS_ABORT_ALERT="${NAMES.smsAbort}"\n`);
     expect(SOURCE).toContain(`SMS_DELETIONS_ALERT="${NAMES.smsDeletions}"\n`);
     expect(SOURCE).toContain(`VISIT_PHOTOS_ALERT="${NAMES.visitPhotos}"\n`);
+    expect(SOURCE).toContain(`DUPLICATE_SUBSCRIPTION_ALERT="${NAMES.duplicateSubscription}"\n`);
   });
 
   it("dokładne filtry w kodzie", () => {
@@ -290,6 +296,7 @@ describe("monitoring: kod skryptu", () => {
     expect(SOURCE).toContain(`SMS_ABORT_FILTER='${SMS_ABORT_FILTER}'\n`);
     expect(SOURCE).toContain(`SMS_DELETIONS_FILTER='${SMS_DELETIONS_FILTER}'\n`);
     expect(SOURCE).toContain(`VISIT_PHOTOS_FILTER='${VISIT_PHOTOS_FILTER}'\n`);
+    expect(SOURCE).toContain(`DUPLICATE_SUBSCRIPTION_FILTER='${DUPLICATE_SUBSCRIPTION_FILTER}'\n`);
   });
 
   it("filtr błędów wyklucza log żądań Cloud Run (5xx pilnuje alert metryki)", () => {
@@ -330,18 +337,18 @@ describe("monitoring --apply: zasoby", () => {
     }
   });
 
-  it("stan pusty → 8 polityk i 1 uptime check; odczyty kanału i adresu przed pierwszą zmianą", () => {
+  it("stan pusty → 9 polityk i 1 uptime check; odczyty kanału i adresu przed pierwszą zmianą", () => {
     const r = mon(APPLY);
     expect(r.status, r.stderr).toBe(0);
     const calls = r.calls.map(strip);
     expect(calls[0]).toBe(`beta monitoring channels list --filter=displayName="${NAMES.channel}" --format=value(name)`);
     expect(calls[1]).toBe(`run services describe myhelper --region=${REGION} --format=value(status.url)`);
     const m = mutating(r);
-    expect(m.filter((c) => c.startsWith("alpha monitoring policies create "))).toHaveLength(8);
+    expect(m.filter((c) => c.startsWith("alpha monitoring policies create "))).toHaveLength(9);
     expect(m.filter((c) => c.startsWith("monitoring uptime create "))).toHaveLength(1);
-    expect(m).toHaveLength(9);
+    expect(m).toHaveLength(10);
     expect(Object.keys(policies(r.files)).sort()).toEqual(
-      [NAMES.errors, NAMES.http5xx, NAMES.scheduler, NAMES.uptimeAlert, NAMES.smsBalance, NAMES.smsAbort, NAMES.smsDeletions, NAMES.visitPhotos].sort(),
+      [NAMES.errors, NAMES.http5xx, NAMES.scheduler, NAMES.uptimeAlert, NAMES.smsBalance, NAMES.smsAbort, NAMES.smsDeletions, NAMES.visitPhotos, NAMES.duplicateSubscription].sort(),
     );
   });
 
@@ -428,6 +435,7 @@ describe("monitoring --apply: zasoby", () => {
       NAMES.smsAbort,
       NAMES.smsDeletions,
       NAMES.visitPhotos,
+      NAMES.duplicateSubscription,
     ]) {
       expect(r.stdout).toContain(`  skip: ${name} exists\n`);
     }
@@ -548,8 +556,80 @@ describe("monitoring: alert zdjęć wizyt (ślad retencji, sprzątanie kopii pub
   });
 });
 
+describe("monitoring: alert podwójnego zakupu planu (druga opłacona subskrypcja)", () => {
+  // Komunikaty webhooka Stripe: ostrzeżenie po anulowaniu drugiej subskrypcji
+  // i błąd, gdy anulowanie się nie udało. Oba zaczynają się od stałego kodu i dwukropka.
+  const CANCELED_MSG =
+    "DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCELED: second paid plan purchase canceled in Stripe — refund the full amount, invoice and correction to zero";
+  const CANCEL_FAILED_MSGS = [
+    "DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCEL_FAILED: Stripe cancel failed — Stripe will retry the event",
+    "DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCEL_FAILED: session without Stripe subscription — manual handling",
+  ];
+  /** Wzorce `jsonPayload.msg=~"…"` z filtra, jako wyrażenia JS (składnia RE2 w tym zakresie ta sama). */
+  const patterns = () => [...DUPLICATE_SUBSCRIPTION_FILTER.matchAll(/jsonPayload\.msg=~"([^"]+)"/g)].map((m) => new RegExp(m[1]!));
+  const matches = (msg: string) => patterns().some((re) => re.test(msg));
+
+  it("alert na logach usługi: dokładny filtr od WARNING, limit 10 min, autoClose 30 min, bez labelExtractors", () => {
+    const p = policies(mon(APPLY).files)[NAMES.duplicateSubscription]!;
+    expect(p.enabled).toBe(true);
+    expect(p.notificationChannels).toEqual([CHANNEL_ID]);
+    expect(p.conditions).toHaveLength(1);
+    expect(p.conditions[0]!.conditionMatchedLog).toEqual({ filter: DUPLICATE_SUBSCRIPTION_FILTER });
+    expect(JSON.stringify(p)).not.toMatch(/labelExtractors|stack_trace|textPayload/);
+    expect(seconds(p.alertStrategy!.notificationRateLimit!.period)).toBe(600);
+    expect(seconds(p.alertStrategy!.autoClose!)).toBe(1800);
+    expect(DUPLICATE_SUBSCRIPTION_FILTER).toContain('resource.labels.service_name="myhelper"');
+    // Anulowana druga subskrypcja to ostrzeżenie (WARNING): próg ERROR by je pominął.
+    expect(DUPLICATE_SUBSCRIPTION_FILTER).toContain("severity>=WARNING");
+    expect(DUPLICATE_SUBSCRIPTION_FILTER).not.toContain("severity>=ERROR");
+  });
+
+  it("opis alertu mówi, co zrobić: zwrot tego samego dnia, instrukcja fakturowania planów", () => {
+    const doc = policies(mon(APPLY).files)[NAMES.duplicateSubscription]!.documentation!.content;
+    expect(doc).toContain("docs/operations/fakturowanie-planow.md");
+    expect(doc).toContain("„Druga opłacona subskrypcja (podwójny zakup)”");
+    expect(doc).toContain("tego samego dnia");
+    expect(doc).toContain("DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCELED");
+    expect(doc).toContain("DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCEL_FAILED");
+    expect(doc).not.toMatch(/@/);
+  });
+
+  it("filtr łapie oba wpisy, a pomija już obsłużoną powtórkę i inne komunikaty zakupu", () => {
+    expect(patterns()).toHaveLength(2);
+    expect(matches(CANCELED_MSG)).toBe(true);
+    for (const msg of CANCEL_FAILED_MSGS) expect(matches(msg), msg).toBe(true);
+    for (const msg of [
+      "DUPLICATE_SUBSCRIPTION_CHECKOUT_ALREADY_CANCELED: duplicate plan purchase already canceled in Stripe — already handled",
+      "Subscription checkout NOT confirmed via webhook — manual handling",
+      "Webhook mentions DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCELED: later in text",
+      "duplicate_subscription_checkout_canceled: lower case",
+    ]) {
+      expect(matches(msg), msg).toBe(false);
+    }
+  });
+
+  const webhook = readFileSync(join(ROOT, "src/app/api/stripe/webhook/route.ts"), "utf8");
+  it(
+    "webhook loguje kody tak, jak filtr je dopasowuje (zmiana w kodzie bez zmiany filtra → czerwony)",
+    () => {
+      expect(webhook).toContain('logger.warn("DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCELED: ');
+      expect(webhook).toContain('logger.error("DUPLICATE_SUBSCRIPTION_CHECKOUT_CANCEL_FAILED: ');
+      expect(webhook).not.toMatch(/logger\.(debug|info)\("DUPLICATE_SUBSCRIPTION_CHECKOUT_(CANCELED|CANCEL_FAILED):/);
+      const runbook = readFileSync(join(ROOT, "docs/operations/fakturowanie-planow.md"), "utf8");
+      expect(runbook).toContain("### Druga opłacona subskrypcja (podwójny zakup)");
+    },
+  );
+
+  it("logger zapisuje komunikat w polu msg, a ostrzeżenie z ważnością WARNING", () => {
+    const logger = readFileSync(join(ROOT, "src/lib/logger.ts"), "utf8");
+    expect(logger).toMatch(/\bmsg: message,/);
+    expect(logger).toMatch(/warn: "WARNING",/);
+    expect(logger).toMatch(/error: "ERROR",/);
+  });
+});
+
 describe("monitoring --undo", () => {
-  it("dry-run: lista usunięć 8 polityk i uptime checku, bez kanału", () => {
+  it("dry-run: lista usunięć 9 polityk i uptime checku, bez kanału", () => {
     const r = mon([...P, "--undo"]);
     const plus = r.stdout
       .split("\n")
@@ -565,21 +645,23 @@ describe("monitoring --undo", () => {
       "alpha monitoring policies delete <name-from-list>",
       "alpha monitoring policies delete <name-from-list>",
       "alpha monitoring policies delete <name-from-list>",
+      "alpha monitoring policies delete <name-from-list>",
     ]);
     expect(r.stdout).toContain(`  skip: channel ${NAMES.channel} kept (owned by lb.sh)\n`);
   });
 
-  it("--apply przy istniejących zasobach: usuwa 9 zasobów skryptu, kanału nie dotyka", () => {
+  it("--apply przy istniejących zasobach: usuwa 10 zasobów skryptu, kanału nie dotyka", () => {
     const r = mon([...APPLY, "--undo"], { exists: true });
     expect(r.status, r.stderr).toBe(0);
     const m = mutating(r);
-    expect(m).toHaveLength(9);
+    expect(m).toHaveLength(10);
     expect(m.every((c) => / delete /.test(` ${c} `))).toBe(true);
     expect(r.calls.map(strip).filter((c) => / channels /.test(` ${c} `))).toEqual([]);
     const lists = r.calls.map(strip).filter((c) => / list /.test(` ${c} `) || / list-configs /.test(` ${c} `));
     expect(lists.map((c) => /displayName="([^"]+)"/.exec(c)?.[1])).toEqual([
       NAMES.uptimeAlert,
       NAMES.uptime,
+      NAMES.duplicateSubscription,
       NAMES.visitPhotos,
       NAMES.smsDeletions,
       NAMES.smsAbort,
@@ -676,5 +758,6 @@ describe("monitoring: alerty SMS (saldo JustSend, przerwana partia przypomnień,
     expect(names).not.toContain(NAMES.smsAbort);
     expect(names).not.toContain(NAMES.smsDeletions);
     expect(names).not.toContain(NAMES.visitPhotos);
+    expect(names).not.toContain(NAMES.duplicateSubscription);
   });
 });
