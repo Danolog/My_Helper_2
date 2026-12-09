@@ -1289,6 +1289,10 @@ export const depositConfirmSchema = z.object({
 // acceptedTermsVersion: wersja regulaminu z zaznaczonego pola zgody; trasa porownuje
 // ja z biezaca wersja z serwera (inna → 409 TERMS_VERSION_MISMATCH) i zapisuje
 // wersje z serwera, nie z body.
+// acceptedDpaVersion (opcjonalne): wersja umowy powierzenia z pola, ktore panel pokazuje
+// po 409 DPA_ACCEPTANCE_REQUIRED. Liczy sie tylko, gdy salon nie ma DPA w biezacej wersji:
+// rowna biezacej → trasa zapisuje DPA (wersja z serwera) razem ze zgoda na regulamin;
+// inna albo brak → 409 DPA_ACCEPTANCE_REQUIRED.
 export const CHECKOUT_PLAN_SLUGS = PLANS_ON_SALE;
 export type CheckoutPlanSlug = (typeof CHECKOUT_PLAN_SLUGS)[number];
 
@@ -1301,6 +1305,12 @@ export const subscriptionCheckoutSchema = z.object({
     .trim()
     .min(1, "Zaakceptuj regulamin")
     .max(64, "Nieprawidlowa wersja regulaminu"),
+  acceptedDpaVersion: z
+    .string({ message: "Zaakceptuj umowe powierzenia" })
+    .trim()
+    .min(1, "Zaakceptuj umowe powierzenia")
+    .max(64, "Nieprawidlowa wersja umowy powierzenia")
+    .optional(),
 });
 
 export const subscriptionConfirmSchema = z.object({

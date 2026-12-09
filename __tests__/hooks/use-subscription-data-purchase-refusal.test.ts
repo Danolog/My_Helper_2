@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { useSubscriptionData } from "@/app/dashboard/subscription/_hooks/use-subscription-data";
 import { mutationFetch } from "@/lib/api-client";
+import { DPA_ACCEPTANCE_REQUIRED_MESSAGE } from "@/lib/legal/checkout-consent";
 
 // Zakup planu w panelu: po odpowiedzi 409 trasy zakupu komunikat z tekstem
 // trasy i ponowne pobranie bieżącej subskrypcji; przy innych błędach
@@ -17,6 +18,7 @@ vi.mock("@/lib/api-client", () => ({
 }));
 
 const TERMS_VERSION = "2026-12-09";
+const DPA_VERSION = "2026-12-09";
 const FIRST_UNTIL = "2026-12-19T12:00:00.000Z";
 const SECOND_UNTIL = "2027-01-19T12:00:00.000Z";
 const ROUTE_ERROR = "Tekst odmowy z trasy zakupu.";
@@ -157,9 +159,44 @@ describe("useSubscriptionData — zakup planu a odpowiedź trasy zakupu", () => 
     });
   });
 
+  it("z wersją DPA z pola umowy powierzenia: żądanie wysyła też acceptedDpaVersion", async () => {
+    const { result } = await renderLoaded();
+    vi.mocked(mutationFetch).mockResolvedValueOnce(checkoutResponse(409, { success: false, error: ROUTE_ERROR }));
+
+    await act(async () => {
+      await result.current.handleChangePlan("pro", TERMS_VERSION, DPA_VERSION);
+    });
+
+    expect(mutationFetch).toHaveBeenCalledWith("/api/subscriptions/checkout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ planSlug: "pro", acceptedTermsVersion: TERMS_VERSION, acceptedDpaVersion: DPA_VERSION }),
+    });
+  });
+
+  it("409 DPA_ACCEPTANCE_REQUIRED: kod odmowy zwrócony panelowi (pokazuje pole umowy powierzenia)", async () => {
+    const { result } = await renderLoaded();
+    vi.mocked(mutationFetch).mockResolvedValueOnce(
+      checkoutResponse(409, {
+        success: false,
+        code: "DPA_ACCEPTANCE_REQUIRED",
+        dpaVersion: DPA_VERSION,
+        dpaHref: "/dpa",
+        error: DPA_ACCEPTANCE_REQUIRED_MESSAGE,
+      }),
+    );
+
+    let code: string | null = null;
+    await act(async () => {
+      code = await result.current.handleChangePlan("pro", TERMS_VERSION);
+    });
+
+    expect(code).toBe("DPA_ACCEPTANCE_REQUIRED");
+  });
+
   it.each([
     ["TERMS_VERSION_MISMATCH", "Regulamin zmienił się, gdy strona była otwarta."],
-    ["DPA_ACCEPTANCE_REQUIRED", "Zanim kupisz plan, potrzebujemy Twojej akceptacji."],
+    ["DPA_ACCEPTANCE_REQUIRED", DPA_ACCEPTANCE_REQUIRED_MESSAGE],
   ])("409 %s: komunikat trasy pokazany salonowi", async (code, error) => {
     const { result } = await renderLoaded();
     vi.mocked(mutationFetch).mockResolvedValueOnce(checkoutResponse(409, { success: false, code, error }));

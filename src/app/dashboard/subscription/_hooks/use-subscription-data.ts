@@ -170,15 +170,21 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
    * Change the plan (upgrade only).
    * Uses the checkout API which handles new subscriptions and upgrades.
    * `acceptedTermsVersion`: wersja regulaminu z zaznaczonego pola zgody.
+   * `acceptedDpaVersion`: wersja umowy powierzenia z pola, które panel pokazuje po
+   * 409 DPA_ACCEPTANCE_REQUIRED; bez niego pole nie trafia do żądania.
    */
   const handleChangePlan = useCallback(
-    async (targetSlug: string, acceptedTermsVersion: string): Promise<string | null> => {
+    async (targetSlug: string, acceptedTermsVersion: string, acceptedDpaVersion?: string): Promise<string | null> => {
       setChangePlanLoading(true);
       try {
         const res = await mutationFetch("/api/subscriptions/checkout", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ planSlug: targetSlug, acceptedTermsVersion }),
+          body: JSON.stringify(
+            acceptedDpaVersion === undefined
+              ? { planSlug: targetSlug, acceptedTermsVersion }
+              : { planSlug: targetSlug, acceptedTermsVersion, acceptedDpaVersion },
+          ),
         });
         const data = await res.json();
 
