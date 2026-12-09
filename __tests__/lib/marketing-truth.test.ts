@@ -555,9 +555,11 @@ describe("cena planu: cennik netto z gwiazdką i przypisem VAT, zakup brutto", (
   const HOME_PRICING_FILE = join("src", "app", "(site)", "dla-salonow", "_components", "DlaSalonowPricing.tsx");
   const CARD_FILE = join(SUBSCRIPTION_DIR, "current-plan-card.tsx");
   // Blok zakupu w panelu (okres próbny, brak subskrypcji, anulowana): kwota brutto
-  // nad polem zgody. trial-notice.tsx i no-subscription.tsx pokazują cenę tylko przez niego.
+  // nad polem zgody. trial-notice.tsx, no-subscription.tsx i plan-actions.tsx pokazują cenę tylko przez niego.
   const PANEL_PURCHASE_FILE = join(SUBSCRIPTION_DIR, "panel-purchase.tsx");
   const ACTIONS_FILE = join(SUBSCRIPTION_DIR, "plan-actions.tsx");
+  // Wybór planu w bloku zakupu: ceny netto z gwiazdką i przypis (własny albo karty planu).
+  const PLAN_CHOICE_FILE = join(SUBSCRIPTION_DIR, "plan-choice.tsx");
 
   /**
    * Plik pokazuje cenę, gdy renderuje komponent albo importuje jego nazwę.
@@ -580,10 +582,10 @@ describe("cena planu: cennik netto z gwiazdką i przypisem VAT, zakup brutto", (
   const GROSS_FOOTNOTE = /\{PRICE_VAT_FOOTNOTE\}|<PlanPriceFootnote\b/;
 
   /** Miejsca zakupu: pole zgody na regulamin i kwota brutto, którą pobierze płatność. */
-  const PURCHASE_FILES = [PANEL_PURCHASE_FILE, ACTIONS_FILE];
+  const PURCHASE_FILES = [PANEL_PURCHASE_FILE];
 
-  it("cena netto z gwiazdką jest na cenniku, stronie głównej i karcie planu w panelu (rejestracja bez cen)", () => {
-    expect(netFiles).toEqual(expect.arrayContaining([PRICING_FILE, HOME_PRICING_FILE, CARD_FILE]));
+  it("cena netto z gwiazdką jest na cenniku, stronie głównej, karcie planu i przy wyborze planu w panelu (rejestracja bez cen)", () => {
+    expect(netFiles).toEqual(expect.arrayContaining([PRICING_FILE, HOME_PRICING_FILE, CARD_FILE, PLAN_CHOICE_FILE]));
     expect(netFiles.filter((f) => f.includes(join("components", "auth")))).toEqual([]);
     expect(grossFiles.filter((f) => f.includes(join("components", "auth")))).toEqual([]);
   });
@@ -620,11 +622,17 @@ describe("cena planu: cennik netto z gwiazdką i przypisem VAT, zakup brutto", (
     }
   });
 
-  it("okno zmiany planu z kwotami brutto ma przypis o cenach brutto, nie o netto", () => {
+  it("akcje planu nie pokazują cen same: zakup z wyborem planu tylko przez blok zakupu", () => {
     const source = code(ACTIONS_FILE);
-    expect(source).toMatch(GROSS_FOOTNOTE);
-    expect(source).not.toMatch(NET_FOOTNOTE);
+    expect(showsGrossPrice(source)).toBe(false);
     expect(showsNetPrice(source)).toBe(false);
+    expect(source).toMatch(/<PanelPurchase\b/);
+  });
+
+  it("blok zakupu nie pokazuje ceny netto sam: ceny netto stoją przy wyborze planu", () => {
+    expect(showsNetPrice(code(PANEL_PURCHASE_FILE))).toBe(false);
+    expect(code(PANEL_PURCHASE_FILE)).toMatch(/<PlanChoice\b/);
+    expect(showsGrossPrice(code(PLAN_CHOICE_FILE))).toBe(false);
   });
 
   it("strażnik kwot łapie „49 zł/miesiąc” i przepuszcza „49 zł netto”", () => {

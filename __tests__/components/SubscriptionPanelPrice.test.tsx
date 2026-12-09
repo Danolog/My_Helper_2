@@ -3,22 +3,20 @@
  * Karta planu (nagłówek, „Cena po okresie próbnym”/„Kwota”, zaplanowane
  * obniżenie): cena netto z gwiazdką przez PlanNetPriceHeadline i jeden przypis
  * „* Ceny netto. Do ceny doliczamy 23% VAT.” na dole karty.
- * Zakup (komunikat okresu próbnego z polem zgody, okno zmiany planu): kwota
- * brutto z dopiskiem netto i VAT przez PlanPriceHeadline; w oknie przypis
- * o cenach brutto. Bez „PLN”.
+ * Zakup (komunikat okresu próbnego z wyborem planu i polem zgody): ceny przy
+ * wyborze netto z gwiazdką (ten sam przypis karty), kwota zakupu brutto
+ * z dopiskiem netto i VAT przez PlanPriceHeadline. Bez „PLN”.
  */
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { CurrentPlanCard } from "@/app/dashboard/subscription/_components/current-plan-card";
-import { PlanActions } from "@/app/dashboard/subscription/_components/plan-actions";
 import type {
   AllPlansMap,
   PlanData,
   ScheduledPlanData,
   SubscriptionData,
 } from "@/app/dashboard/subscription/_types";
-import { logger } from "@/lib/logger";
 
 const flags = vi.hoisted(() => ({ purchaseOpen: true, withPro: true }));
 
@@ -54,7 +52,6 @@ vi.mock("next/link", () => ({
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const FOOTNOTE = "* Ceny netto. Do ceny doliczamy 23% VAT.";
-const GROSS_FOOTNOTE = "Ceny brutto, zawierają 23% VAT.";
 const FORBIDDEN = /PLN/;
 const BASIC_PRICE = "60,27 zł/miesiąc brutto (49 zł netto + 23% VAT)";
 const PRO_PRICE = "97,17 zł/miesiąc brutto (79 zł netto + 23% VAT)";
@@ -119,28 +116,6 @@ function renderCard(
       onChangePlan={vi.fn()}
       onCancel={vi.fn()}
       onCancelDowngrade={vi.fn()}
-      onRefresh={vi.fn()}
-    />,
-  );
-}
-
-/**
- * Okna zmiany planu: przejście na Pro tylko w okresie próbnym (opłacony Basic
- * dostaje adres kontaktowy), obniżenie Pro → Basic tylko dla opłaconej subskrypcji.
- */
-function renderActions(plan: PlanData, allPlans: AllPlansMap) {
-  const status = plan.slug === "pro" ? "active" : "trialing";
-  render(
-    <PlanActions
-      subscription={subscription({ status, currentPeriodEnd: "2026-12-31T00:00:00.000Z" })}
-      plan={plan}
-      allPlans={allPlans}
-      purchaseBlockedUntil={null}
-      aiTier="none"
-      changePlanLoading={false}
-      cancelLoading={false}
-      onChangePlan={vi.fn()}
-      onCancel={vi.fn()}
       onRefresh={vi.fn()}
     />,
   );
@@ -243,78 +218,20 @@ describe("CurrentPlanCard — ceny karty netto z gwiazdką, kwota zakupu brutto"
   });
 });
 
-describe("PlanActions — ceny w oknie zakupu: brutto", () => {
-  it("upgrade Basic → Pro: obecny 60,27, nowy 97,17, różnica +36,90 brutto (30 netto), przypis w oknie, bez „PLN”", async () => {
+describe("CurrentPlanCard — wybór planu przy zakupie w okresie próbnym", () => {
+  it("ceny przy wyborze planu netto z gwiazdką (przypis karty), kwota zakupu brutto wybranego planu, bez „PLN”", async () => {
     const user = userEvent.setup();
-    renderActions(basic, { basic, pro });
+    renderCard(subscription(), basic, { basic, pro });
 
-    await user.click(screen.getByRole("button", { name: "Zmień na Pro" }));
-    const dialog = await screen.findByRole("alertdialog");
+    const trialNotice = screen.getByTestId("trial-notice");
+    expect(visibleText(within(trialNotice).getByTestId("plan-choice-price-basic"))).toBe(BASIC_NET);
+    expect(visibleText(within(trialNotice).getByTestId("plan-choice-price-pro"))).toBe(PRO_NET);
+    expect(visibleText(within(trialNotice).getByTestId("plan-price-gross"))).toBe(BASIC_PRICE);
 
-    expect(visibleText(within(dialog).getByTestId("plan-price-current"))).toBe(BASIC_PRICE);
-    expect(visibleText(within(dialog).getByTestId("plan-price-new"))).toBe(PRO_PRICE);
-    expect(visibleText(within(dialog).getByTestId("plan-price-difference"))).toBe("36,90 zł/miesiąc brutto (30 zł netto + 23% VAT)");
-    expect(dialog.textContent).toContain("+36,90 zł/miesiąc");
-    expect(within(dialog).getByTestId("plan-price-gross-footnote")).toHaveTextContent(GROSS_FOOTNOTE);
-    expect(within(dialog).queryByTestId("plan-price-footnote")).toBeNull();
-    expect(dialog.textContent).not.toContain("zł*");
-    expect(dialog.textContent).not.toMatch(FORBIDDEN);
-  });
-
-  it("upgrade bez wiersza Pro na liście: cena Pro z kodu (PLANS), brutto z dopiskiem i przypisem", async () => {
-    const user = userEvent.setup();
-    renderActions(basic, { basic });
-
-    await user.click(screen.getByRole("button", { name: "Zmień na Pro" }));
-    const dialog = await screen.findByRole("alertdialog");
-
-    expect(visibleText(within(dialog).getByTestId("plan-price-new"))).toMatch(/^\d+,\d{2} zł\/miesiąc brutto \(\d+ zł netto \+ 23% VAT\)$/);
-    expect(within(dialog).getByTestId("plan-price-gross-footnote")).toBeInTheDocument();
-  });
-
-  it("upgrade z planu droższego niż Pro: bez wiersza różnicy zamiast ujemnej kwoty", async () => {
-    const user = userEvent.setup();
-    renderActions({ ...basic, priceMonthly: "99.00" }, { basic, pro });
-
-    await user.click(screen.getByRole("button", { name: "Zmień na Pro" }));
-    const dialog = await screen.findByRole("alertdialog");
-
-    expect(within(dialog).queryByTestId("plan-price-difference")).toBeNull();
-    // Bez pola zgody: wersja regulaminu to data (np. 2026-12-09), nie kwota.
-    const withoutConsent = dialog.cloneNode(true) as HTMLElement;
-    const consentField = withoutConsent.querySelector('[data-testid="checkout-terms-consent"]');
-    // Pole zgody musi być w oknie: bez niego usunięcie niczego nie sprawdza.
-    expect(consentField).not.toBeNull();
-    consentField!.remove();
-    expect(withoutConsent.textContent).not.toMatch(/-\d/);
-  });
-
-  it("upgrade przy cenie obecnego planu w złym formacie: okno się otwiera, bez kwoty obecnego planu i wiersza różnicy, ostrzeżenie w logu", async () => {
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
-    const user = userEvent.setup();
-    renderActions({ ...basic, priceMonthly: "49,00" }, { basic, pro });
-
-    await user.click(screen.getByRole("button", { name: "Zmień na Pro" }));
-    const dialog = await screen.findByRole("alertdialog");
-
-    expect(within(dialog).queryByTestId("plan-price-current")).toBeNull();
-    expect(within(dialog).queryByTestId("plan-price-difference")).toBeNull();
-    expect(visibleText(within(dialog).getByTestId("plan-price-new"))).toBe(PRO_PRICE);
-    expect(within(dialog).getByRole("button", { name: "Potwierdź upgrade do Pro" })).toBeInTheDocument();
-    expect(warn).toHaveBeenCalledWith(
-      "Nieprawidłowa cena planu w oknie zmiany planu",
-      expect.objectContaining({ dialog: "upgrade", plan: "basic", price: "49,00" })
-    );
-  });
-
-  it("poprawne ceny: brak ostrzeżenia w logu", async () => {
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
-    const user = userEvent.setup();
-    renderActions(basic, { basic, pro });
-
-    await user.click(screen.getByRole("button", { name: "Zmień na Pro" }));
-    await screen.findByRole("alertdialog");
-
-    expect(warn).not.toHaveBeenCalled();
+    await user.click(within(trialNotice).getByRole("radio", { name: /^Pro\b/ }));
+    expect(visibleText(within(trialNotice).getByTestId("plan-price-gross"))).toBe(PRO_PRICE);
+    expect(screen.getAllByTestId("plan-price-footnote")).toHaveLength(1);
+    expect(screen.queryByTestId("plan-price-gross-footnote")).toBeNull();
+    expect(document.body.textContent).not.toMatch(FORBIDDEN);
   });
 });

@@ -68,8 +68,8 @@ interface CurrentPlanCardProps {
   /** End of the period in which the purchase route refuses a new purchase (from the server), or null. */
   purchaseBlockedUntil: string | null;
   /**
-   * Poziom AI z serwera (aiTier); steruje opisem AI w dialogach zmiany planu
-   * i zastrzeżeniem przy wierszach AI listy funkcji (`none` = AI nie działa).
+   * Poziom AI z serwera (aiTier); steruje zastrzeżeniem przy wierszach AI
+   * listy funkcji (`none` = AI nie działa).
    */
   aiTier: AITier;
   changePlanLoading: boolean;
@@ -174,6 +174,7 @@ export function CurrentPlanCard({
           allPlans={allPlans}
           changePlanLoading={changePlanLoading}
           onChangePlan={onChangePlan}
+          footnoteId={footnoteId}
         />
 
         {/* Canceled notice */}
@@ -249,16 +250,16 @@ export function CurrentPlanCard({
           plan={plan}
           allPlans={allPlans}
           purchaseBlockedUntil={purchaseBlockedUntil}
-          aiTier={aiTier}
           changePlanLoading={changePlanLoading}
           cancelLoading={cancelLoading}
           onChangePlan={onChangePlan}
           onCancel={onCancel}
           onRefresh={onRefresh}
+          footnoteId={footnoteId}
         />
 
-        {/* Przypis do cen netto z gwiazdką w tej karcie (także w zaplanowanym obniżeniu planu).
-            Kwota zakupu w TrialNotice jest brutto i mówi to sama. */}
+        {/* Przypis do cen netto z gwiazdką w tej karcie (także w zaplanowanym obniżeniu planu
+            i przy wyborze planu w bloku zakupu). Kwota zakupu jest brutto i mówi to sama. */}
         <PlanNetPriceFootnote id={footnoteId} />
       </CardContent>
     </Card>

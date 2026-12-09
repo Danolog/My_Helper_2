@@ -4,7 +4,7 @@
  * Panel zakupu (PanelPurchase) pokazuje drugie pole wyboru „Akceptuję umowę powierzenia
  * w wersji X” dopiero po odmowie 409 DPA_ACCEPTANCE_REQUIRED. Od tej chwili przycisk
  * działa tylko przy obu zaznaczonych polach, a kolejne żądanie wysyła obie wersje.
- * Salon z DPA w bieżącej wersji pola nie widzi. To samo w oknie zmiany planu (PlanActions).
+ * Salon z DPA w bieżącej wersji pola nie widzi.
  */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -46,7 +46,7 @@ function renderPanel(onChangePlan: ChangePlanMock) {
   return render(
     <PanelPurchase
       id="test-accept-terms"
-      price={PRICE}
+      allPlans={{ [SOLD_PLAN_SLUG]: { id: "plan-sold", name: "Basic", slug: SOLD_PLAN_SLUG, priceMonthly: PRICE, features: [], isActive: true } }}
       changePlanLoading={false}
       onChangePlan={onChangePlan}
       trialActive={false}

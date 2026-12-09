@@ -4,7 +4,6 @@ import { AlertTriangle, Timer } from "lucide-react";
 import { trialTone } from "@/components/subscription/trial-tone";
 import { isPlanPurchaseOpen } from "@/lib/features";
 import { trialForfeitApplies } from "@/lib/legal/checkout-consent";
-import { planOnSaleOr } from "@/lib/plan-catalog";
 import {
   READ_ONLY_BANNER_TEXT,
   READ_ONLY_PURCHASE_TEXT,
@@ -23,6 +22,8 @@ interface TrialNoticeProps {
   allPlans: AllPlansMap;
   changePlanLoading: boolean;
   onChangePlan: ChangePlanHandler;
+  /** Id przypisu o cenach netto karty planu: wskazuje go wybór planu w bloku zakupu. */
+  footnoteId?: string | undefined;
 }
 
 export function TrialNotice({
@@ -31,6 +32,7 @@ export function TrialNotice({
   allPlans,
   changePlanLoading,
   onChangePlan,
+  footnoteId,
 }: TrialNoticeProps) {
   if (subscription.status !== "trialing" || !subscription.trialEndsAt) {
     return null;
@@ -49,7 +51,6 @@ export function TrialNotice({
   const trialEnded = trialEnd.getTime() <= now.getTime();
   const isNearEnd = daysRemaining <= 3;
   const tone = trialTone(isNearEnd);
-  const soldSlug = planOnSaleOr(plan.slug);
   const purchaseOpen = isPlanPurchaseOpen();
   // Zakup zawsze pobiera płatność od razu (regulamin 12.3): kwota bez dopisku „po okresie próbnym”.
   const forfeitApplies = trialForfeitApplies(subscription.status, subscription.trialEndsAt, now);
@@ -115,12 +116,13 @@ export function TrialNotice({
         </div>
       </div>
 
-      {/* Zakup planu (kwota, zgoda, przycisk) — przy zamkniętym zakupie zdanie kontaktowe */}
+      {/* Zakup planu (wybór planu, kwota, zgoda, przycisk) — przy zamkniętym zakupie zdanie kontaktowe */}
       <PanelPurchase
         id="trial-accept-terms"
         className="mt-1"
-        price={allPlans[soldSlug]?.priceMonthly}
-        planSlug={soldSlug}
+        allPlans={allPlans}
+        defaultPlanSlug={plan.slug}
+        footnoteId={footnoteId}
         changePlanLoading={changePlanLoading}
         onChangePlan={onChangePlan}
         trialActive={forfeitApplies}

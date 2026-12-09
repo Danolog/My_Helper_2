@@ -1,7 +1,6 @@
 "use client";
 
 import { Suspense } from "react";
-import { SOLD_PLAN_SLUG } from "@/lib/plan-catalog";
 import { ActivationToast } from "./_components/activation-toast";
 import { CurrentPlanCard } from "./_components/current-plan-card";
 import { ErrorState } from "./_components/error-state";
@@ -65,7 +64,7 @@ export default function SubscriptionPage() {
       {/* Lista planów ładuje się razem z subskrypcją, także gdy wiersza subskrypcji nie ma. */}
       {!loading && !error && !subscription && (
         <NoSubscription
-          price={allPlans[SOLD_PLAN_SLUG]?.priceMonthly}
+          allPlans={allPlans}
           changePlanLoading={changePlanLoading}
           onChangePlan={handleChangePlan}
         />

@@ -51,6 +51,10 @@ vi.mock("next/link", () => ({
   ),
 }));
 
+const ALL_PLANS = {
+  basic: { id: "plan-basic", name: "Basic", slug: "basic", priceMonthly: "49.00", features: [], isActive: true },
+};
+
 const READ_ONLY_TEXT =
   "Po zakończeniu okresu próbnego panel przejdzie w tryb tylko do odczytu.";
 
@@ -110,7 +114,7 @@ describe("zakup zamknięty (wartość z modułu)", () => {
   });
 
   it("brak subskrypcji: zdanie kontaktowe zamiast „Wybierz plan”, brak odnośnika do cennika", () => {
-    render(<NoSubscription price="49.00" changePlanLoading={false} onChangePlan={vi.fn()} />);
+    render(<NoSubscription allPlans={ALL_PLANS} changePlanLoading={false} onChangePlan={vi.fn()} />);
 
     expect(screen.getByText(PURCHASE_CLOSED_CONTACT_TEXT)).toBeInTheDocument();
     expect(screen.queryAllByRole("button")).toHaveLength(0);
@@ -138,7 +142,7 @@ describe("zakup otwarty (atrapa)", () => {
   });
 
   it("brak subskrypcji: przycisk „Wykup subskrypcję” w panelu, bez odnośnika do cennika i bez zdania kontaktowego", () => {
-    render(<NoSubscription price="49.00" changePlanLoading={false} onChangePlan={vi.fn()} />);
+    render(<NoSubscription allPlans={ALL_PLANS} changePlanLoading={false} onChangePlan={vi.fn()} />);
 
     expect(screen.getByRole("button", { name: /Wykup subskrypcję/ })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Wybierz plan/ })).toBeNull();

@@ -351,7 +351,8 @@ describe("TrialNotice — zakup otwarty (atrapa)", () => {
     });
 
     expect(screen.queryByText(/PLN/)).toBeNull();
-    expect(document.body.textContent).not.toMatch(/\b49 zł(?! netto \+ 23% VAT)/);
+    // Cena netto stoi tylko z gwiazdką (wybór planu) albo w dopisku „netto + 23% VAT” kwoty brutto.
+    expect(document.body.textContent).not.toMatch(/\b49 zł(?!\*| netto \+ 23% VAT)/);
     expect(document.body.textContent).toContain("60,27 zł/miesiąc brutto");
   });
 });
