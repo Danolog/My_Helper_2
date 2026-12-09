@@ -365,7 +365,7 @@ export function isPlanPurchaseOpen(): boolean {
  * `PAID_TERMS_PUBLISHED`: obie wartości muszą być równe, inaczej pada
  * `__tests__/lib/plan-purchase-paid-terms.test.ts`.
  */
-export const PLAN_PURCHASE_SWITCH: boolean = false;
+export const PLAN_PURCHASE_SWITCH: boolean = true;
 
 /** Reguła otwarcia zakupu: przełącznik i opublikowane płatne wersje dokumentów naraz. */
 export function planPurchaseOpenFor(purchaseSwitch: boolean, paidTermsPublished: boolean): boolean {
@@ -389,6 +389,12 @@ export const PURCHASE_CLOSED_MESSAGE =
  */
 export const PURCHASE_CLOSED_NO_CHARGE_TEXT =
   "Zakup planu nie jest jeszcze dostępny. Nie pobieramy żadnych opłat.";
+
+/**
+ * Zdanie pod cenami na cenniku `/pricing` (PricingPlans), gdy zakup planu jest
+ * otwarty (`isPlanPurchaseOpen()`), w miejscu `PURCHASE_CLOSED_NO_CHARGE_TEXT`.
+ */
+export const PLAN_BILLING_OPEN_TEXT = "Płatność kartą co miesiąc.";
 
 /** Wartość `AI_IN_PLAN`, przy której funkcje AI są w cenie planu. */
 export const AI_IN_PLAN_OPEN_VALUE = "on";

@@ -6,8 +6,14 @@
  */
 import { describe, expect, it } from "vitest";
 import { DPA_CONTENT } from "@/lib/legal/content/dpa";
-import { TERMS_CONTENT } from "@/lib/legal/content/terms";
-import { LEGAL_DOCUMENTS } from "@/lib/legal/documents";
+import { PRIVACY_CONTENT_WITHOUT_PAYMENTS } from "@/lib/legal/content/privacy";
+import { TERMS_CONTENT, TERMS_CONTENT_WITHOUT_PAYMENTS } from "@/lib/legal/content/terms";
+import {
+  LEGAL_DOCUMENTS,
+  PAID_DOCS_VERSION,
+  PRIVACY_VERSION_WITHOUT_PAYMENTS,
+  TERMS_VERSION_WITHOUT_PAYMENTS,
+} from "@/lib/legal/documents";
 
 const RESPONSIBILITY =
   "Salon odpowiada za prawdziwość danych kontaktowych klientów wpisanych do kartoteki oraz za zgody klientów, w tym zgody na zdjęcia, zbierane przez jego personel.";
@@ -31,15 +37,22 @@ describe("odpowiedzialność salonu za dane kontaktowe i zgody na zdjęcia", () 
     expect(p11).toContain(`8. ${RESPONSIBILITY} Prośba o zgodę wysłana na adres, który nie należy do klienta, narusza regulamin.`);
   });
 
-  it("wersja 10.12.2026 w treści i w rejestrze dokumentów", () => {
+  // Od PR5 obowiązuje wersja płatna regulaminu i polityki (PAID_DOCS_VERSION,
+  // nagłówki sprawdza legal-paid-terms.test.ts). Zdanie 11.8 wprowadziła wersja
+  // 10.12.2026, która zostaje wersją bez płatności (wycofanie przełącznika).
+  it("wersja 10.12.2026 w umowie powierzenia i w regulaminie bez płatności; obowiązuje wersja płatna", () => {
     const header = "Wersja: 10.12.2026 · obowiązuje od: 10.12.2026\n";
     expect(DPA_CONTENT.startsWith(header)).toBe(true);
-    expect(TERMS_CONTENT.startsWith(header)).toBe(true);
+    expect(TERMS_CONTENT_WITHOUT_PAYMENTS.startsWith(header)).toBe(true);
     expect(LEGAL_DOCUMENTS.dpa.version).toBe("2026-12-10");
-    expect(LEGAL_DOCUMENTS.terms.version).toBe("2026-12-10");
+    expect(TERMS_VERSION_WITHOUT_PAYMENTS).toBe("2026-12-10");
+    expect(LEGAL_DOCUMENTS.terms.version).toBe(PAID_DOCS_VERSION);
+    expect(TERMS_CONTENT_WITHOUT_PAYMENTS).toContain(`8. ${RESPONSIBILITY}`);
   });
 
-  it("polityka prywatności w tej samej wersji (zdjęcia z wizyt i wiadomości o wolnych terminach)", () => {
-    expect(LEGAL_DOCUMENTS.privacy.version).toBe("2026-12-10");
+  it("polityka prywatności: wersja bez płatności 10.12.2026 (zdjęcia z wizyt i wiadomości o wolnych terminach), obowiązuje wersja płatna", () => {
+    expect(PRIVACY_VERSION_WITHOUT_PAYMENTS).toBe("2026-12-10");
+    expect(PRIVACY_CONTENT_WITHOUT_PAYMENTS.startsWith("Wersja: 10.12.2026 · obowiązuje od: 10.12.2026\n")).toBe(true);
+    expect(LEGAL_DOCUMENTS.privacy.version).toBe(PAID_DOCS_VERSION);
   });
 });

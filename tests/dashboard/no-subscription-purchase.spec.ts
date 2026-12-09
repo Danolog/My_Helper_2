@@ -12,9 +12,9 @@ import { test, expect, type Page } from '../fixtures';
 // stronie trasy sprawdza test jednostkowy trasy
 // (__tests__/api/subscriptions-checkout.test.ts).
 //
-// Przy zamkniętym zakupie planu (isPlanPurchaseOpen() = false) panel pokazuje
-// zdanie kontaktowe (data-testid no-subscription-purchase-closed) i test jest
-// pomijany: nie ma czego kliknąć. Warunek opiera się na znaczniku, nie na tekście.
+// Zakup planu jest otwarty (isPlanPurchaseOpen() = true, stała w kodzie): test
+// nie jest pomijany. Zdanie kontaktowe zamkniętego zakupu
+// (data-testid no-subscription-purchase-closed) nie może się pojawić.
 // ---------------------------------------------------------------------------
 
 const CONSENT = /Akceptuję regulamin w wersji/;
@@ -51,12 +51,8 @@ test.describe('Zakup planu z panelu bez subskrypcji', () => {
     await expect(page.getByText('Brak aktywnej subskrypcji')).toBeVisible({ timeout: 15000 });
 
     const purchase = page.getByTestId('panel-purchase');
-    const closed = page.getByTestId('no-subscription-purchase-closed');
-    await expect(purchase.or(closed)).toBeVisible({ timeout: 15000 });
-    test.skip(
-      await closed.isVisible(),
-      'Zakup planu zamknięty (isPlanPurchaseOpen() = false): zdanie kontaktowe zamiast zakupu.',
-    );
+    await expect(purchase).toBeVisible({ timeout: 15000 });
+    await expect(page.getByTestId('no-subscription-purchase-closed')).toHaveCount(0);
 
     // Panel nie prowadzi na cennik (pętla /pricing → panel).
     await expect(page.locator('main a[href^="/pricing"]')).toHaveCount(0);

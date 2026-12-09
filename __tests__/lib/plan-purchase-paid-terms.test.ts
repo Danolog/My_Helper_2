@@ -21,9 +21,13 @@ describe("zakup planu a płatne wersje dokumentów", () => {
     expect(isPlanPurchaseOpen()).toBe(PAID_TERMS_PUBLISHED);
   });
 
-  it("dziś zakup zamknięty i dokumenty w wersji bez płatności", () => {
-    expect(isPlanPurchaseOpen()).toBe(false);
-    expect(PAID_TERMS_PUBLISHED).toBe(false);
+  // Celowy wyzwalacz (PR5, otwarcie zakupu): zaczerwieni się, gdy ktoś zamknie
+  // zakup albo zdejmie płatne dokumenty. Wycofanie = świadoma zmiana tego testu
+  // w pełnym procesie płatności, obie flagi naraz.
+  it("zakup otwarty i dokumenty w wersji płatnej (PR5)", () => {
+    expect(isPlanPurchaseOpen()).toBe(true);
+    expect(PLAN_PURCHASE_SWITCH).toBe(true);
+    expect(PAID_TERMS_PUBLISHED).toBe(true);
   });
 
   it.each([
