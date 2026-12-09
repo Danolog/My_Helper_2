@@ -42,6 +42,7 @@ import { logger } from "@/lib/logger";
 import { SOLD_PLAN_SLUG } from "@/lib/plan-catalog";
 import { SUPPORT_CONTACT } from "@/lib/support-contact";
 import { resolveSalonAccess } from "@/lib/subscription-predicates";
+import { SUBSCRIPTION_LOCK_NAMESPACE } from "@/lib/subscription-lock-namespace";
 import { STRIPE_LOCKED_READ_OPTIONS } from "@/lib/subscription-locks";
 
 const {
@@ -61,6 +62,9 @@ const {
   mockSessionsCreate,
   mockSubscriptionsRetrieve,
   mockPricesRetrieve,
+  mockSessionsList,
+  mockSessionsExpire,
+  checkoutLock,
   mockRateLimitCheck,
   billing,
   salonWheres,
@@ -87,6 +91,11 @@ const {
   mockSessionsCreate: vi.fn(),
   mockSubscriptionsRetrieve: vi.fn(),
   mockPricesRetrieve: vi.fn(),
+  mockSessionsList: vi.fn(),
+  mockSessionsExpire: vi.fn(),
+  // `tx.execute(...)` w `forSalon(...).raw` (limit czekania i blokada zakupu salonu):
+  // `queries` = wykonane zapytania, `failure` = błąd rzucany przy blokadzie (np. 55P03).
+  checkoutLock: { queries: [] as unknown[], failure: null as Error | null },
   mockRateLimitCheck: vi.fn(),
   // Odczyt danych firmy salonu (`from(salons)` w `forSalon(...).raw`): wynik
   // z `billing.rows` (domyślnie komplet danych do faktury), bez kolejki.
@@ -228,14 +237,24 @@ vi.mock("@/lib/server/repository", () => {
       },
     };
   };
-  const tx = { select: () => txChain(), insert };
+  const execute = (query: unknown) => {
+    checkoutLock.queries.push(query);
+    const text = JSON.stringify((query as { queryChunks?: unknown[] }).queryChunks ?? []);
+    if (text.includes("pg_advisory_xact_lock") && checkoutLock.failure) {
+      return Promise.reject(checkoutLock.failure);
+    }
+    return Promise.resolve([]);
+  };
+  // Nowy obiekt transakcji przy każdym `raw` (jak w prawdziwym repozytorium):
+  // kontrola kolejności blokad subskrypcji pamięta blokady per transakcja.
+  const newTx = () => ({ select: () => txChain(), insert, execute });
   return {
     forSalon: (salonId: string) => {
       mockForSalon(salonId);
       return {
-        raw: (fn: (t: typeof tx) => unknown) => {
+        raw: (fn: (t: ReturnType<typeof newTx>) => unknown) => {
           mockRaw(salonId);
-          return fn(tx);
+          return fn(newTx());
         },
         salonId,
       };
@@ -344,7 +363,7 @@ function checkoutRequest(planSlug: string) {
 
 function stripeClient() {
   return {
-    checkout: { sessions: { create: mockSessionsCreate } },
+    checkout: { sessions: { create: mockSessionsCreate, list: mockSessionsList, expire: mockSessionsExpire } },
     subscriptions: { retrieve: mockSubscriptionsRetrieve },
     prices: { retrieve: mockPricesRetrieve },
   };
@@ -413,6 +432,11 @@ describe("POST /api/subscriptions/checkout", () => {
     });
     // Bez odpowiedzi ustawionej w przypadku odczyt subskrypcji Stripe jest odrzucany.
     mockSubscriptionsRetrieve.mockReset().mockRejectedValue(new Error("unexpected subscriptions.retrieve"));
+    // Otwarte sesje Checkout: domyślnie żadnej; wygaszenie bez ustawionej odpowiedzi jest odrzucane.
+    mockSessionsList.mockReset().mockResolvedValue({ object: "list", data: [], has_more: false });
+    mockSessionsExpire.mockReset().mockRejectedValue(new Error("unexpected checkout.sessions.expire"));
+    checkoutLock.queries.length = 0;
+    checkoutLock.failure = null;
     // Cena z konfiguracji: domyślnie zgodna z planem; nieznany identyfikator = odrzucony odczyt.
     mockPricesRetrieve.mockReset().mockImplementation(async (id: string) => {
       const amount = CONFIGURED_PRICE_AMOUNTS[id];
@@ -761,6 +785,23 @@ describe("POST /api/subscriptions/checkout", () => {
       expect(mockSessionsCreate).not.toHaveBeenCalled();
       expectNoWrites();
     });
+
+    it("błąd bazy w końcowym catch: w logu tylko nazwa i kod błędu, bez komunikatu z danymi", async () => {
+      accessQueue.push(
+        Object.assign(new Error("Failed query: select ...\nparams: KOMUNIKAT_BAZY_Z_DANYMI"), {
+          cause: { code: "57P01" },
+        }),
+      );
+
+      const res = await POST(checkoutRequest("pro"));
+
+      expect(res.status).toBe(500);
+      expect(logger.error).toHaveBeenCalledWith("Subscription checkout error", {
+        errorName: "Error",
+        errorCode: "57P01",
+      });
+      expect(JSON.stringify(vi.mocked(logger.error).mock.calls)).not.toContain("KOMUNIKAT_BAZY_Z_DANYMI");
+    });
   });
 
   describe("(b) Stripe nieskonfigurowany", () => {
@@ -805,6 +846,26 @@ describe("POST /api/subscriptions/checkout", () => {
       // Treść błędu Stripe nie wycieka do klienta.
       expect(JSON.stringify(body)).not.toMatch(/API Key/);
       expectNoWrites();
+    });
+
+    it("checkout.sessions.create pada: w logu tylko nazwa i kod błędu, bez komunikatu Stripe", async () => {
+      mockGetStripe.mockReturnValue(stripeClient());
+      mockSessionsCreate.mockRejectedValue(
+        Object.assign(new Error("Invalid customer_email: KOMUNIKAT_STRIPE_Z_DANYMI"), {
+          type: "StripeInvalidRequestError",
+          code: "email_invalid",
+        }),
+      );
+      selectQueue.push([PLAN_PRO], []);
+
+      const res = await POST(checkoutRequest("pro"));
+
+      expect(res.status).toBe(502);
+      expect(logger.error).toHaveBeenCalledWith(
+        "Stripe Checkout creation failed",
+        expect.objectContaining({ errorName: "Error", errorCode: "email_invalid", planSlug: "pro" }),
+      );
+      expect(JSON.stringify(vi.mocked(logger.error).mock.calls)).not.toContain("KOMUNIKAT_STRIPE_Z_DANYMI");
     });
   });
 
@@ -914,9 +975,10 @@ describe("POST /api/subscriptions/checkout", () => {
       const params = mockSessionsCreate.mock.calls[0]![0];
       expect(params.metadata.salonId).toBe("salon-1");
       expectNoWrites();
-      // Każdy odczyt przez forSalon salonu z sesji, nigdy z body.
-      expect(mockForSalon.mock.calls).toEqual([["salon-1"]]);
-      expect(mockRaw.mock.calls).toEqual([["salon-1"], ["salon-1"], ["salon-1"], ["salon-1"], ["salon-1"]]);
+      // Każdy odczyt przez forSalon salonu z sesji, nigdy z body; drugi forSalon
+      // to transakcja blokady zakupu salonu (wygaszenie i utworzenie sesji).
+      expect(mockForSalon.mock.calls).toEqual([["salon-1"], ["salon-1"]]);
+      expect(mockRaw.mock.calls).toEqual([["salon-1"], ["salon-1"], ["salon-1"], ["salon-1"], ["salon-1"], ["salon-1"]]);
     });
 
     it("salon z sesji inny niż w body: forSalon, filtry wierszy i metadata z salonu z sesji", async () => {
@@ -927,8 +989,15 @@ describe("POST /api/subscriptions/checkout", () => {
       const res = await POST(rawCheckoutRequest({ planSlug: "pro", acceptedTermsVersion: TERMS_VERSION, salonId: "salon-body" }));
 
       expect(res.status).toBe(200);
-      expect(mockForSalon.mock.calls).toEqual([["salon-session"]]);
-      expect(mockRaw.mock.calls).toEqual([["salon-session"], ["salon-session"], ["salon-session"], ["salon-session"], ["salon-session"]]);
+      expect(mockForSalon.mock.calls).toEqual([["salon-session"], ["salon-session"]]);
+      expect(mockRaw.mock.calls).toEqual([
+        ["salon-session"], ["salon-session"], ["salon-session"], ["salon-session"], ["salon-session"], ["salon-session"],
+      ]);
+      // Blokada zakupu na salon z sesji, nie z body.
+      const lockQuery = checkoutLock.queries
+        .map((q) => new PgDialect().sqlToQuery(q as SQL))
+        .find((r) => r.sql.includes("pg_advisory_xact_lock"));
+      expect(lockQuery?.params).toEqual(["salon-session"]);
       // Zgoda: salon z sesji w filtrze DPA i w zapisie, nigdy z body.
       expect(new PgDialect().sqlToQuery(consent.dpaWheres[0] as SQL).params).toEqual(["salon-session", "dpa", DPA_VERSION]);
       expect(consent.inserts).toEqual([
@@ -2511,6 +2580,258 @@ describe("POST /api/subscriptions/checkout", () => {
       expect(mockSubscriptionsRetrieve).toHaveBeenCalledTimes(1);
       expect(mockSessionsCreate).toHaveBeenCalledTimes(1);
       expectNoWrites();
+    });
+  });
+
+  // Ryzyko z recenzji #845: salon otwiera Checkout jednego planu, wraca i otwiera
+  // drugi; opłacone obie dałyby drugą subskrypcję w Stripe. Nowa sesja zakupu
+  // powstaje dopiero po wygaszeniu otwartych sesji zakupu planu tego salonu,
+  // pod blokadą zakupu salonu (dwa równoczesne żądania nie zostawią dwóch sesji).
+  describe("(o) jedna otwarta sesja zakupu planu na salon", () => {
+    function openSession(id: string, overrides: Record<string, unknown> = {}) {
+      return {
+        id,
+        object: "checkout.session",
+        status: "open",
+        mode: "subscription",
+        metadata: { salonId: "salon-1", planId: PLAN_BASIC.id, planSlug: "basic" },
+        ...overrides,
+      };
+    }
+
+    function purchaseFromTrial(bought = PLAN_PRO) {
+      mockGetStripe.mockReturnValue(stripeClient());
+      selectQueue.push([bought], [subscriptionRow({ status: "trialing", stripeSubscriptionId: null })]);
+    }
+
+    it("poprzednia otwarta sesja salonu (Basic) jest wygaszana przed utworzeniem nowej (Pro)", async () => {
+      purchaseFromTrial();
+      mockSessionsList.mockResolvedValue({ object: "list", data: [openSession("cs_old_basic")], has_more: false });
+      mockSessionsExpire.mockResolvedValue(openSession("cs_old_basic", { status: "expired" }));
+
+      const res = await POST(checkoutRequest("pro"));
+
+      expect(res.status).toBe(200);
+      expect(mockSessionsList).toHaveBeenCalledWith(
+        expect.objectContaining({ status: "open" }),
+        expect.objectContaining({ timeout: expect.any(Number) }),
+      );
+      expect(mockSessionsExpire).toHaveBeenCalledTimes(1);
+      expect(mockSessionsExpire.mock.calls[0]![0]).toBe("cs_old_basic");
+      expect(mockSessionsCreate).toHaveBeenCalledTimes(1);
+      expect(mockSessionsExpire.mock.invocationCallOrder[0]!).toBeLessThan(
+        mockSessionsCreate.mock.invocationCallOrder[0]!,
+      );
+      expectNoWrites();
+    });
+
+    it("wygasza tylko sesje zakupu planu tego salonu: nie cudzego salonu, nie zadatku, nie zamkniętej", async () => {
+      purchaseFromTrial();
+      mockSessionsList.mockResolvedValue({
+        object: "list",
+        data: [
+          openSession("cs_other_salon", { metadata: { salonId: "salon-2", planId: PLAN_BASIC.id } }),
+          openSession("cs_deposit", { mode: "payment", metadata: { kind: "deposit", salonId: "salon-1" } }),
+          openSession("cs_no_metadata", { metadata: null }),
+          openSession("cs_already_complete", { status: "complete" }),
+          openSession("cs_mine"),
+        ],
+        has_more: false,
+      });
+      mockSessionsExpire.mockResolvedValue(openSession("cs_mine", { status: "expired" }));
+
+      const res = await POST(checkoutRequest("pro"));
+
+      expect(res.status).toBe(200);
+      expect(mockSessionsExpire.mock.calls.map((c) => c[0])).toEqual(["cs_mine"]);
+      expect(mockSessionsCreate).toHaveBeenCalledTimes(1);
+    });
+
+    it("lista otwartych sesji na kilku stronach: czyta kolejne strony (starting_after) i wygasza sesję z drugiej", async () => {
+      purchaseFromTrial();
+      mockSessionsList
+        .mockResolvedValueOnce({
+          object: "list",
+          data: [openSession("cs_other_1", { metadata: { salonId: "salon-2" } })],
+          has_more: true,
+        })
+        .mockResolvedValueOnce({ object: "list", data: [openSession("cs_mine_page_2")], has_more: false });
+      mockSessionsExpire.mockResolvedValue(openSession("cs_mine_page_2", { status: "expired" }));
+
+      const res = await POST(checkoutRequest("pro"));
+
+      expect(res.status).toBe(200);
+      expect(mockSessionsList).toHaveBeenCalledTimes(2);
+      expect(mockSessionsList.mock.calls[1]![0]).toEqual(expect.objectContaining({ starting_after: "cs_other_1" }));
+      expect(mockSessionsExpire.mock.calls.map((c) => c[0])).toEqual(["cs_mine_page_2"]);
+    });
+
+    it("brak otwartych sesji: bez wygaszania, nowa sesja (200)", async () => {
+      purchaseFromTrial();
+
+      const res = await POST(checkoutRequest("pro"));
+
+      expect(res.status).toBe(200);
+      expect(mockSessionsList).toHaveBeenCalledTimes(1);
+      expect(mockSessionsExpire).not.toHaveBeenCalled();
+      expect(mockSessionsCreate).toHaveBeenCalledTimes(1);
+    });
+
+    it("błąd wygaszania poprzedniej sesji: 503, nowej sesji nie ma, „Nic nie zostało pobrane”, log z samymi id", async () => {
+      purchaseFromTrial();
+      mockSessionsList.mockResolvedValue({ object: "list", data: [openSession("cs_old_basic")], has_more: false });
+      mockSessionsExpire.mockRejectedValue(
+        Object.assign(new Error("Stripe API unavailable"), { type: "StripeConnectionError" }),
+      );
+
+      const res = await POST(checkoutRequest("pro"));
+      const body = await res.json();
+
+      expect(res.status).toBe(503);
+      expect(body.success).toBe(false);
+      expect(body.code).toBe("PREVIOUS_CHECKOUT_NOT_EXPIRED");
+      expect(body.error).toContain("Nic nie zostało pobrane");
+      expect(mockSessionsCreate).not.toHaveBeenCalled();
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.stringContaining("previous checkout session not expired"),
+        expect.objectContaining({ sessionId: "cs_old_basic", planSlug: "pro", termsAcceptanceId: "terms-acceptance-1" }),
+      );
+      expectNoWrites();
+    });
+
+    it("błąd odczytu otwartych sesji: 503, nowej sesji nie ma", async () => {
+      purchaseFromTrial();
+      mockSessionsList.mockRejectedValue(new Error("Stripe API unavailable"));
+
+      const res = await POST(checkoutRequest("pro"));
+      const body = await res.json();
+
+      expect(res.status).toBe(503);
+      expect(body.code).toBe("PREVIOUS_CHECKOUT_NOT_EXPIRED");
+      expect(body.error).toContain("Nic nie zostało pobrane");
+      expect(mockSessionsExpire).not.toHaveBeenCalled();
+      expect(mockSessionsCreate).not.toHaveBeenCalled();
+    });
+
+    it("odczyt, wygaszenie i utworzenie sesji pod blokadą zakupu salonu (przestrzeń checkout, klucz = salon z sesji)", async () => {
+      purchaseFromTrial();
+
+      await POST(checkoutRequest("pro"));
+
+      const rendered = checkoutLock.queries.map((q) => new PgDialect().sqlToQuery(q as SQL));
+      expect(rendered.some((r) => r.sql.includes("lock_timeout"))).toBe(true);
+      const lock = rendered.find((r) => r.sql.includes("pg_advisory_xact_lock"));
+      expect(lock?.sql).toContain(String(SUBSCRIPTION_LOCK_NAMESPACE.checkout));
+      expect(lock?.params).toEqual(["salon-1"]);
+      expect(mockSessionsCreate).toHaveBeenCalledTimes(1);
+    });
+
+    it("blokada zakupu zajęta (drugie równoczesne żądanie, lock_timeout 55P03): 503, bez odczytu sesji i bez nowej sesji", async () => {
+      purchaseFromTrial();
+      checkoutLock.failure = Object.assign(new Error("canceling statement due to lock timeout"), { code: "55P03" });
+
+      const res = await POST(checkoutRequest("pro"));
+      const body = await res.json();
+
+      expect(res.status).toBe(503);
+      expect(body.code).toBe("CHECKOUT_IN_PROGRESS");
+      expect(body.error).toContain("Nic nie zostało pobrane");
+      expect(mockSessionsList).not.toHaveBeenCalled();
+      expect(mockSessionsCreate).not.toHaveBeenCalled();
+    });
+
+    it("odmowa przed Stripe (ten sam plan aktywny, 409) nie wygasza otwartych sesji", async () => {
+      mockGetStripe.mockReturnValue(stripeClient());
+      selectQueue.push([PLAN_BASIC], [subscriptionRow()]);
+      mockSessionsList.mockResolvedValue({ object: "list", data: [openSession("cs_old_basic")], has_more: false });
+
+      const res = await POST(checkoutRequest("basic"));
+
+      expect(res.status).toBe(409);
+      expect(mockSessionsList).not.toHaveBeenCalled();
+      expect(mockSessionsExpire).not.toHaveBeenCalled();
+    });
+
+    describe("łączny limit czasu sekcji pod blokadą i zawężona lista", () => {
+      // Zegar trasy (Date.now) przesuwany przez atrapy Stripe: `clock.advance(ms)` = wolna odpowiedź.
+      const START_MS = Date.UTC(2026, 10, 19, 10, 0, 0);
+      let nowMs = START_MS;
+      const clock = { advance: (ms: number) => { nowMs += ms; } };
+
+      beforeEach(() => {
+        nowMs = START_MS;
+        vi.spyOn(Date, "now").mockImplementation(() => nowMs);
+      });
+
+      afterEach(() => {
+        vi.mocked(Date.now).mockRestore();
+      });
+
+      it("lista otwartych sesji tylko z created.gte = teraz − (czas życia sesji 2100 s + 60 s)", async () => {
+        purchaseFromTrial();
+
+        const res = await POST(checkoutRequest("pro"));
+
+        expect(res.status).toBe(200);
+        expect(mockSessionsList).toHaveBeenCalledWith(
+          expect.objectContaining({ status: "open", created: { gte: Math.floor(START_MS / 1000) - 2160 } }),
+          expect.anything(),
+        );
+      });
+
+      it("wywołania Stripe pod blokadą: limit nie dłuższy niż pozostały budżet 20 s i bez ponowień SDK", async () => {
+        purchaseFromTrial();
+        mockSessionsList.mockImplementation(async () => {
+          clock.advance(15_000);
+          return { object: "list", data: [], has_more: false };
+        });
+
+        const res = await POST(checkoutRequest("pro"));
+
+        expect(res.status).toBe(200);
+        expect(mockSessionsList.mock.calls[0]![1]).toEqual({ timeout: 8_000, maxNetworkRetries: 0 });
+        expect(mockSessionsCreate.mock.calls[0]![1]).toEqual({ timeout: 5_000, maxNetworkRetries: 0 });
+      });
+
+      it("budżet 20 s wyczerpany przy odczycie stron: 503 CHECKOUT_TIMEOUT, bez kolejnej strony, wygaszania i nowej sesji", async () => {
+        purchaseFromTrial();
+        mockSessionsList.mockImplementation(async () => {
+          clock.advance(21_000);
+          return { object: "list", data: [openSession("cs_other", { metadata: { salonId: "salon-2" } })], has_more: true };
+        });
+
+        const res = await POST(checkoutRequest("pro"));
+        const body = await res.json();
+
+        expect(res.status).toBe(503);
+        expect(body.code).toBe("CHECKOUT_TIMEOUT");
+        expect(body.error).toContain("Nic nie zostało pobrane");
+        expect(mockSessionsList).toHaveBeenCalledTimes(1);
+        expect(mockSessionsExpire).not.toHaveBeenCalled();
+        expect(mockSessionsCreate).not.toHaveBeenCalled();
+        expect(logger.error).toHaveBeenCalledWith(
+          expect.stringContaining("time budget"),
+          expect.objectContaining({ planSlug: "pro", termsAcceptanceId: "terms-acceptance-1" }),
+        );
+        expectNoWrites();
+      });
+
+      it("budżet wyczerpany po wygaszeniu poprzedniej sesji: 503 CHECKOUT_TIMEOUT, sessions.create niewołane", async () => {
+        purchaseFromTrial();
+        mockSessionsList.mockResolvedValue({ object: "list", data: [openSession("cs_old_basic")], has_more: false });
+        mockSessionsExpire.mockImplementation(async () => {
+          clock.advance(20_000);
+          return openSession("cs_old_basic", { status: "expired" });
+        });
+
+        const res = await POST(checkoutRequest("pro"));
+        const body = await res.json();
+
+        expect(res.status).toBe(503);
+        expect(body.code).toBe("CHECKOUT_TIMEOUT");
+        expect(mockSessionsExpire).toHaveBeenCalledTimes(1);
+        expect(mockSessionsCreate).not.toHaveBeenCalled();
+      });
     });
   });
 });
