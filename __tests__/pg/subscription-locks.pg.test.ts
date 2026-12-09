@@ -208,6 +208,9 @@ const fakeStripe = {
   checkout: {
     sessions: {
       create: vi.fn(async () => ({ id: "cs_it_checkout", url: "https://checkout.example.invalid/cs_it_checkout" })),
+      // Trasa przed utworzeniem sesji wygasza otwarte sesje salonu: w tym teście nie ma żadnej.
+      list: vi.fn(async () => ({ data: [], has_more: false })),
+      expire: vi.fn(async (id: string) => ({ id, status: "expired" })),
     },
   },
 };

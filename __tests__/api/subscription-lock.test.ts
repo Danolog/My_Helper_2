@@ -19,6 +19,7 @@ import { POST as stripeWebhook } from "@/app/api/stripe/webhook/route";
 import { POST as confirmRoute } from "@/app/api/subscriptions/confirm/route";
 import { salonSubscriptions } from "@/lib/schema";
 import {
+  lockSalonCheckout,
   lockSalonSubscriptions,
   lockStripeSubscription,
   withSalonSubscriptionLock,
@@ -283,6 +284,42 @@ describe("reguły blokad pilnowane w kodzie", () => {
         await lockSalonSubscriptions(tx as LockTx, "salon-2");
       })
     ).rejects.toThrow(/second salon lock/);
+  });
+
+  // Blokada zakupu planu (`checkout`) zawsze sama w transakcji: trzyma połączenie
+  // przez wywołania Stripe, więc połączona ze stripe_sub albo salon tworzyłaby cykl oczekiwania.
+  it.each([
+    ["checkout, potem stripe_sub", ["checkout", "stripeSub"]],
+    ["checkout, potem salon", ["checkout", "salon"]],
+    ["stripe_sub, potem checkout", ["stripeSub", "checkout"]],
+    ["salon, potem checkout", ["salon", "checkout"]],
+  ] as const)("%s w jednej transakcji → błąd", async (_name, order) => {
+    const take = {
+      checkout: (tx: LockTx) => lockSalonCheckout(tx, "salon-1"),
+      stripeSub: (tx: LockTx) => lockStripeSubscription(tx, "sub_1"),
+      salon: (tx: LockTx) => lockSalonSubscriptions(tx, "salon-1"),
+    };
+    await expect(
+      f.db.transaction(async (tx: unknown) => {
+        for (const ns of order) await take[ns](tx as LockTx);
+      })
+    ).rejects.toThrow(/checkout lock combined with another subscription lock/);
+  });
+
+  it("druga blokada checkout w jednej transakcji → błąd", async () => {
+    await expect(
+      f.db.transaction(async (tx: unknown) => {
+        await lockSalonCheckout(tx as LockTx, "salon-1");
+        await lockSalonCheckout(tx as LockTx, "salon-2");
+      })
+    ).rejects.toThrow(/second checkout lock/);
+  });
+
+  it("sama blokada checkout → bez błędu, commit", async () => {
+    await f.db.transaction(async (tx: unknown) => {
+      await lockSalonCheckout(tx as LockTx, "salon-1");
+    });
+    expect(f.log.at(-1)).toBe("commit");
   });
 });
 

@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { CheckoutTermsConsentField } from "@/components/subscription/checkout-terms-consent";
 import { TRIAL_FORFEIT_ON_PURCHASE_TEXT, trialForfeitApplies } from "@/lib/legal/checkout-consent";
 import { TERMS_CONTENT_WITH_PAYMENTS } from "@/lib/legal/content/terms";
+import { resolveSalonAccess } from "@/lib/subscription-predicates";
 
 const NOW = new Date("2026-12-08T12:00:00.000Z");
 const FUTURE = "2026-12-15T12:00:00.000Z";
@@ -39,8 +40,36 @@ describe("trialForfeitApplies", () => {
     expect(trialForfeitApplies("trialing", NOW.toISOString(), NOW)).toBe(false);
   });
 
-  it("trialing bez daty końca: tak", () => {
-    expect(trialForfeitApplies("trialing", null, NOW)).toBe(true);
+  it("trialing bez daty końca: nie (dostęp liczy taki okres jako wygasły)", () => {
+    expect(trialForfeitApplies("trialing", null, NOW)).toBe(false);
+  });
+
+  it("nieprawidłowa data końca: nie", () => {
+    expect(trialForfeitApplies("trialing", "nie-data", NOW)).toBe(false);
+  });
+
+  // Zdanie o przepadających dniach pokazujemy dokładnie wtedy, gdy dostęp
+  // salonu jest w trwającym okresie próbnym — jedna reguła w obu miejscach.
+  it.each([
+    ["po terminie", PAST],
+    ["dokładnie teraz", NOW.toISOString()],
+    ["przed terminem", FUTURE],
+    ["bez daty końca", null],
+  ])("zgodne z resolveSalonAccess: %s", (_label, trialEndsAt) => {
+    const access = resolveSalonAccess(
+      [
+        {
+          status: "trialing",
+          planSlug: "basic",
+          trialEndsAt: trialEndsAt === null ? null : new Date(trialEndsAt),
+          currentPeriodStart: null,
+          currentPeriodEnd: null,
+          createdAt: new Date("2026-11-24T12:00:00.000Z"),
+        },
+      ],
+      NOW,
+    );
+    expect(trialForfeitApplies("trialing", trialEndsAt, NOW)).toBe(access.state === "trialing");
   });
 
   it.each(["active", "expired", "past_due", "canceled", "incomplete", ""])("status %s: nie", (status) => {
@@ -59,6 +88,7 @@ describe("CheckoutTermsConsentField — zdanie o okresie próbnym", () => {
     ["active", trialForfeitApplies("active", null, NOW)],
     ["expired", trialForfeitApplies("expired", null, NOW)],
     ["okres próbny po terminie", trialForfeitApplies("trialing", PAST, NOW)],
+    ["okres próbny bez daty końca", trialForfeitApplies("trialing", null, NOW)],
   ])("%s: zdania nie ma", (_label, trialActive) => {
     renderField(trialActive);
     expect(screen.getByTestId("checkout-terms-consent")).toBeInTheDocument();

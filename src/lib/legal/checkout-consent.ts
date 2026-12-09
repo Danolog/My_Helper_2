@@ -13,7 +13,7 @@ import {
   isLegalPagePublished,
   type LegalDocuments,
 } from "@/lib/legal/documents";
-import { PAST_DUE_GRACE_DAYS } from "@/lib/subscription-predicates";
+import { PAST_DUE_GRACE_DAYS, isTrialRunning } from "@/lib/subscription-predicates";
 
 /** 409: wersja regulaminu z żądania różni się od bieżącej (np. strona otwarta przed zmianą regulaminu). */
 export const TERMS_VERSION_MISMATCH_CODE = "TERMS_VERSION_MISMATCH";
@@ -49,17 +49,16 @@ export const TRIAL_FORFEIT_ON_PURCHASE_TEXT =
 
 /**
  * Czy pokazać `TRIAL_FORFEIT_ON_PURCHASE_TEXT`: status "trialing" i okres
- * próbny jeszcze trwa (ta sama reguła co `resolveSalonAccess`: do
- * `trialEndsAt`, wyłącznie). Brak daty końca przy "trialing" = okres trwa.
+ * próbny jeszcze trwa (`isTrialRunning`, ta sama reguła co `resolveSalonAccess`).
+ * Brak daty końca = okres nie trwa: salon i tak jest wtedy tylko do odczytu,
+ * więc nie ma dni, które mogłyby przepaść.
  */
 export function trialForfeitApplies(
   status: string,
   trialEndsAt: string | Date | null,
   now: Date = new Date(),
 ): boolean {
-  if (status !== "trialing") return false;
-  if (trialEndsAt === null) return true;
-  return new Date(trialEndsAt).getTime() > now.getTime();
+  return status === "trialing" && isTrialRunning(trialEndsAt, now);
 }
 
 /** Pole wyboru zgody: odnośnik do regulaminu i wersja, którą formularz wyśle jako `acceptedTermsVersion`. */
