@@ -18,3 +18,15 @@ export function paidPeriodStartSql(period: BillingPeriod) {
   const storedEnd = salonSubscriptions.currentPeriodEnd;
   return sql`case when ${storedEnd} is null or ${end} > ${storedEnd} then ${period.start.toISOString()}::timestamp else ${salonSubscriptions.currentPeriodStart} end`;
 }
+
+/**
+ * Koniec okresu po pełnym zwrocie płatności za plan (`charge.refunded`, regulamin
+ * 14.3: umowa kończy się od razu): `least(stored, at)` — okres nigdy się nie
+ * wydłuża, opłacony okres w przyszłości kończy się w chwili `at`, a NULL daje
+ * `at` (`least` pomija NULL). Liczone w SQL przy zapisie, jak wyżej. Używa
+ * tego wyłącznie obsługa pełnego zwrotu w webhooku; anulowanie bez zwrotu
+ * (`customer.subscription.deleted`, panel) zostawia opłacony okres.
+ */
+export function refundedPeriodEndSql(at: Date) {
+  return sql`least(${salonSubscriptions.currentPeriodEnd}, ${at.toISOString()}::timestamp)`;
+}
