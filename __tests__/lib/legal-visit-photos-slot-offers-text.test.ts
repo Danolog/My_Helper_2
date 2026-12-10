@@ -19,6 +19,8 @@ const PRIVACY = PRIVACY_CONTENT_WITHOUT_PAYMENTS;
 const TERMS = TERMS_CONTENT_WITHOUT_PAYMENTS;
 const SUBPROCESSORS = SUBPROCESSORS_CONTENT_WITHOUT_PAYMENTS;
 const HEADER = "Wersja: 10.12.2026 · obowiązuje od: 10.12.2026\n";
+/** Polityka i wykaz podprocesorów mają nowszą wersję 11.12.2026 (pilotaż, Google Cloud Poland). */
+const PRIVACY_HEADER = "Wersja: 11.12.2026 · obowiązuje od: 11.12.2026\n";
 
 /** Fragment od nagłówka do następnego nagłówka podanego prefiksu. */
 function section(content: string, heading: string, nextPrefix: string): string {
@@ -29,13 +31,13 @@ function section(content: string, heading: string, nextPrefix: string): string {
 }
 
 describe("wersje pakietu", () => {
-  it("regulamin, polityka i umowa powierzenia: 10.12.2026 w nagłówku i w rejestrze; wykaz: stan na 10.12.2026", () => {
+  it("regulamin i umowa powierzenia: 10.12.2026; polityka: 11.12.2026; wykaz: stan na 11.12.2026", () => {
     expect(TERMS.startsWith(HEADER)).toBe(true);
-    expect(PRIVACY.startsWith(HEADER)).toBe(true);
+    expect(PRIVACY.startsWith(PRIVACY_HEADER)).toBe(true);
     expect(DPA_CONTENT.startsWith(HEADER)).toBe(true);
-    expect(SUBPROCESSORS.startsWith("Stan na: 10.12.2026\n")).toBe(true);
+    expect(SUBPROCESSORS.startsWith("Stan na: 11.12.2026\n")).toBe(true);
     expect(TERMS_VERSION_WITHOUT_PAYMENTS).toBe("2026-12-10");
-    expect(PRIVACY_VERSION_WITHOUT_PAYMENTS).toBe("2026-12-10");
+    expect(PRIVACY_VERSION_WITHOUT_PAYMENTS).toBe("2026-12-11");
     expect(LEGAL_DOCUMENTS.dpa.version).toBe("2026-12-10");
     expect(DPA_CONTENT).toContain("## Załącznik A. Podprocesorzy (stan na 10.12.2026)");
   });

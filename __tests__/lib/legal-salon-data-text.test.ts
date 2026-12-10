@@ -48,9 +48,9 @@ describe("polityka prywatności — dane salonu podawane przy zakładaniu salonu
   });
 
   // Od PR5 obowiązuje wersja płatna (nagłówek sprawdza legal-paid-terms.test.ts);
-  // 10.12.2026 zostaje wersją bez płatności.
-  it("wersja bez płatności: 10.12.2026 (zdjęcia z wizyt i wiadomości o wolnych terminach)", () => {
-    expect(PRIVACY_CONTENT_WITHOUT_PAYMENTS.startsWith("Wersja: 10.12.2026 · obowiązuje od: 10.12.2026\n")).toBe(true);
+  // 11.12.2026 (pilotaż, Google Cloud Poland) jest też wersją bez płatności.
+  it("wersja bez płatności: 11.12.2026", () => {
+    expect(PRIVACY_CONTENT_WITHOUT_PAYMENTS.startsWith("Wersja: 11.12.2026 · obowiązuje od: 11.12.2026\n")).toBe(true);
   });
 });
 
