@@ -139,6 +139,26 @@ describe("pomoc: SMS zgodnie z regulaminem", () => {
   });
 });
 
+describe("pomoc: rezerwacja z wizytówki Google Maps", () => {
+  const entry = helpManual(false).find((item) => item.id === "rezerwacja-z-google-maps");
+
+  it("instrukcja prowadzi do strony z linkiem do rezerwacji i jest w obu wersjach flagi", () => {
+    expect(entry?.link?.href).toBe("/dashboard/settings/booking-link");
+    expect(helpManual(true).find((item) => item.id === "rezerwacja-z-google-maps")).toEqual(entry);
+  });
+
+  it("zaczyna od skopiowania linku w MyHelper i kończy zapisem w Google", () => {
+    expect(entry?.steps[0]).toContain("„Kopiuj”");
+    expect(entry?.steps.some((step) => step.includes("„Dodaj link”") && step.includes("„Zapisz”"))).toBe(true);
+  });
+
+  it("nie obiecuje integracji z Google: MyHelper nie jest partnerem rezerwacji", () => {
+    const texts = collectStrings(entry);
+    expect(texts.some((text) => text.includes("MyHelper nie jest takim partnerem"))).toBe(true);
+    expect(texts.some((text) => /integracj|synchroniz/i.test(text))).toBe(false);
+  });
+});
+
 describe("pomoc: adresy e-mail", () => {
   const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
 
