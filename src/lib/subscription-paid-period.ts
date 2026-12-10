@@ -20,6 +20,26 @@ export function paidPeriodStartSql(period: BillingPeriod) {
 }
 
 /**
+ * Opłacony okres faktury dla wiersza końcowego, ucięty do chwili zakończenia
+ * subskrypcji w Stripe: gdy subskrypcja jest zakończona anulowaniem po pełnym
+ * zwrocie (`ended` — wołający sprawdza też znacznik w `cancellation_details`) i Stripe
+ * podaje `endedAt`, koniec = min(koniec okresu, endedAt), a początek nie
+ * przekracza końca. Spóźnione albo ponowione `invoice.paid` odnowienia
+ * zwróconego w całości (anulowanie od razu, `ended_at` = chwila anulowania)
+ * nie przywraca wtedy okresu uciętego przez `refundedPeriodEndSql`. Naturalny
+ * koniec (`ended_at` = koniec okresu) i brak `endedAt` → okres bez zmian.
+ * Wynik idzie dalej do `paidPeriodEndSql` (`greatest`), więc zapisany okres
+ * nigdy się nie skraca.
+ */
+export function paidPeriodCappedAtEnd(period: BillingPeriod, ended: boolean, endedAt: number | null | undefined): BillingPeriod {
+  if (!ended || typeof endedAt !== "number") return period;
+  const endedAtMs = endedAt * 1000;
+  if (period.end.getTime() <= endedAtMs) return period;
+  const end = new Date(endedAtMs);
+  return { start: period.start.getTime() > endedAtMs ? end : period.start, end };
+}
+
+/**
  * Koniec okresu po pełnym zwrocie płatności za plan (`charge.refunded`, regulamin
  * 14.3: umowa kończy się od razu): `least(stored, at)` — okres nigdy się nie
  * wydłuża, opłacony okres w przyszłości kończy się w chwili `at`, a NULL daje

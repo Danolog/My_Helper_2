@@ -140,6 +140,8 @@ interface FakeStripeSub {
   id: string;
   status: string;
   canceled_at?: number | null;
+  ended_at?: number | null;
+  cancellation_details?: { comment?: string | null } | null;
   cancel_at_period_end?: boolean;
   trial_end?: number | null;
   items: { data: Array<{ current_period_start: number; current_period_end: number }> };
@@ -193,10 +195,19 @@ const fakeStripe = {
       if (!snapshot) throw new Error(`no such subscription: ${id}`);
       return snapshot;
     }),
-    cancel: vi.fn(async (id: string) => {
+    cancel: vi.fn(async (id: string, params?: { cancellation_details?: { comment?: string | null } }) => {
       const current = stripeState.get(id);
       if (!current) throw new Error(`no such subscription: ${id}`);
-      const next = { ...current, status: "canceled", canceled_at: Math.floor(Date.now() / 1000) };
+      // Anulowanie od razu: Stripe ustawia canceled_at i ended_at na chwilę anulowania,
+      // a cancellation_details zapisuje z wywołania (znacznik pełnego zwrotu).
+      const at = Math.floor(Date.now() / 1000);
+      const next = {
+        ...current,
+        status: "canceled",
+        canceled_at: at,
+        ended_at: at,
+        cancellation_details: { comment: params?.cancellation_details?.comment ?? null },
+      };
       stripeState.set(id, next);
       return structuredClone(next);
     }),
@@ -975,6 +986,48 @@ suite("blokady subskrypcji — prawdziwy Postgres", () => {
 
       expect((await rows()).map((r) => [r.status, r.currentPeriodEnd])).toEqual([["canceled", end]]);
       expect((await access()).access).toEqual(expect.objectContaining({ mode: "full", state: "canceled", until: end }));
+    });
+
+    /** Okres faktury odnowienia kończący się razem z wierszem z paidRow (sekundy, jak w Stripe). */
+    const renewalLine = (end: Date) => ({ start: Math.floor(end.getTime() / 1000) - 30 * DAY, end: Math.floor(end.getTime() / 1000) });
+
+    it("(r5) zwrot odnowienia, potem spóźnione i ponowione invoice.paid tej faktury → okres nie wraca, tylko odczyt", async () => {
+      const sub = `sub_it_${randomUUID().slice(0, 8)}`;
+      const end = await paidRow(sub);
+      expect((await refund(sub)).status).toBe(200);
+      const [refunded] = await rows();
+      expect(refunded?.status).toBe("canceled");
+
+      const late = invoicePaid(sub, [renewalLine(end)]);
+      expect((await deliver("invoice.paid", late)).status).toBe(200);
+      expect((await deliver("invoice.paid", late)).status).toBe(200);
+
+      const [after] = await rows();
+      expect(after?.status).toBe("canceled");
+      expect(after!.currentPeriodEnd!.getTime()).toBeLessThanOrEqual(refunded!.currentPeriodEnd!.getTime());
+      const { access: a, block } = await access();
+      expect(a).toEqual(expect.objectContaining({ mode: "read_only", state: "canceled" }));
+      expect(block).toBeNull();
+      expect((await payments()).filter((p) => p.stripePaymentIntentId === late.payment_intent)).toHaveLength(1);
+    });
+
+    it("(r6) kontrola: cancel_at_period_end (bez zwrotu) + spóźnione invoice.paid → pełny opłacony okres", async () => {
+      const sub = `sub_it_${randomUUID().slice(0, 8)}`;
+      const end = await paidRow(sub);
+      const line = renewalLine(new Date(end.getTime() + 30 * DAY_MS));
+      const resignedAt = new Date(Date.now() - DAY_MS);
+      setStripe(sub, "active", { cancel_at_period_end: true, canceled_at: Math.floor(resignedAt.getTime() / 1000), ended_at: null });
+      await h!.db
+        .update(salonSubscriptions)
+        .set({ status: "canceled", canceledAt: resignedAt })
+        .where(eq(salonSubscriptions.salonId, salonId));
+
+      expect((await deliver("invoice.paid", invoicePaid(sub, [line]))).status).toBe(200);
+
+      expect((await rows()).map((r) => [r.status, r.currentPeriodEnd])).toEqual([["canceled", at(line.end)]]);
+      expect((await access()).access).toEqual(
+        expect.objectContaining({ mode: "full", state: "canceled", until: at(line.end) })
+      );
     });
   });
 
