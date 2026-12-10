@@ -39,6 +39,12 @@ export interface StripeSubscriptionState {
   status?: string | null;
   canceled_at?: number | null;
   cancel_at_period_end?: boolean | null;
+  /**
+   * Chwila zakończenia subskrypcji w Stripe (natychmiastowe anulowanie albo
+   * naturalny koniec okresu); null, dopóki trwa. Inaczej niż `canceled_at`
+   * (przy `cancel_at_period_end` to data rezygnacji, nie koniec dostępu).
+   */
+  ended_at?: number | null;
   trial_end?: number | null;
 }
 

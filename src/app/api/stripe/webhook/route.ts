@@ -26,7 +26,12 @@ import {
   type SubscriptionCheckoutSession,
 } from "@/lib/subscription-confirmation";
 import { STRIPE_LOCKED_READ_OPTIONS, type SubscriptionTx } from "@/lib/subscription-locks";
-import { paidPeriodEndSql, paidPeriodStartSql, refundedPeriodEndSql } from "@/lib/subscription-paid-period";
+import {
+  paidPeriodCappedAtEnd,
+  paidPeriodEndSql,
+  paidPeriodStartSql,
+  refundedPeriodEndSql,
+} from "@/lib/subscription-paid-period";
 import { notifyOwnerOfFailedPayment } from "@/lib/subscription-payment-failed";
 import { hasRealStripeSubscription, pastDueGraceEndsAt } from "@/lib/subscription-predicates";
 import {
@@ -457,11 +462,17 @@ async function handleInvoicePaid(event: Stripe.Event, stripe: Stripe) {
         .where(eq(salonSubscriptions.id, sub.id));
     } else if (paidPeriod || dropScheduled) {
       // Final row (canceled, confirmed by Stripe): only the paid period, no revival.
+      // A subscription ended in Stripe gives no period past its ended_at: a late or
+      // retried invoice.paid of a fully refunded renewal must not undo the cut
+      // (canceled_at is not used — with cancel_at_period_end it is the resignation date).
+      const finalPeriod = paidPeriod
+        ? paidPeriodCappedAtEnd(paidPeriod, isStripeSubscriptionEnded(stripeSub.status), stripeSub.ended_at)
+        : null;
       await tx
         .update(salonSubscriptions)
         .set({
-          ...(paidPeriod
-            ? { currentPeriodStart: paidPeriodStartSql(paidPeriod), currentPeriodEnd: paidPeriodEndSql(paidPeriod) }
+          ...(finalPeriod
+            ? { currentPeriodStart: paidPeriodStartSql(finalPeriod), currentPeriodEnd: paidPeriodEndSql(finalPeriod) }
             : {}),
           ...(dropScheduled ? clearScheduled : {}),
         })
