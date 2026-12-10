@@ -31,7 +31,7 @@ import { Switch } from "@/components/ui/switch";
 import { useTabSync } from "@/hooks/use-tab-sync";
 import { mutationFetch } from "@/lib/api-client";
 import { useSession } from "@/lib/auth-client";
-import { isServiceProviderRole } from "@/lib/employee-roles";
+import { RECEPTION_ROLE, addEmployeeHref, isServiceProviderRole } from "@/lib/employee-roles";
 import { employeeChangeRefusal } from "@/lib/plan-refusal";
 
 interface Employee {
@@ -227,7 +227,7 @@ function AddEmployeeAction({ atLimit, limit }: { atLimit: boolean; limit: number
       </p>
       <div className="flex flex-wrap justify-end gap-2">
         <Button variant="outline" size="sm" asChild>
-          <Link href="/dashboard/employees/add">Dodaj recepcję</Link>
+          <Link href={addEmployeeHref(RECEPTION_ROLE)}>Dodaj recepcję</Link>
         </Button>
         <PlanProAction />
       </div>

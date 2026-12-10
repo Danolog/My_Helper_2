@@ -12,10 +12,14 @@ import { useSalonRole } from "@/components/dashboard/role-provider";
 import { mutationFetch } from "@/lib/api-client";
 import { CLIENT_AUTO_BLOCKED_TOAST, isNoShowClientAutoBlocked } from "@/lib/client-block";
 import { getStartOfWeek, getEndOfWeek } from "@/lib/date-utils";
+import { RECEPTION_TAKES_NO_BOOKINGS_MESSAGE, refusesBookings } from "@/lib/employee-roles";
 import { NO_SHOW_LABEL, canMarkNoShow, noShowErrorToastMessage } from "@/lib/no-show";
 import type { CalendarEvent, CalendarView, Employee, TimeBlock } from "@/types/calendar";
 
 const NO_SHOW_GENERIC_ERROR = "Nie udało się oznaczyć wizyty";
+
+/** Id komunikatu „Recepcja nie przyjmuje wizyt”: kolejne kliknięcia podmieniają go zamiast mnożyć. */
+const RECEPTION_TOAST_ID = "calendar-reception-takes-no-bookings";
 
 /** Values a clicked free slot hands to the new-appointment dialog. */
 export interface NewAppointmentDefaults {
@@ -37,6 +41,13 @@ interface CalendarNavigationOptions {
    * odtwarza `handleEventClick` (memo wizyt w siatce) przy każdym renderze.
    */
   appointmentsChangedRef?: RefObject<(() => void) | null>;
+  /**
+   * Osoby z kolumn kalendarza (z rolą). Ref z tego samego powodu co wyżej: lista
+   * powstaje po tym hooku. Klik w kolumnę i upuszczenie wizyty u osoby, która
+   * nie przyjmuje wizyt (recepcja przy włączonym przełączniku planów), kończą
+   * się komunikatem zamiast okna. Bez refa: bez tej kontroli (decyduje serwer).
+   */
+  employeesRef?: RefObject<readonly Employee[] | null>;
   /**
    * Phone (below md): the week grid (7 × columns) is unreadable there, so the
    * view is always "day". The chosen view is kept and comes back on a wide screen.
@@ -79,7 +90,7 @@ async function markNoShowFromCalendar(
 }
 
 export function useCalendarNavigation(options: CalendarNavigationOptions = {}) {
-  const { appointmentsChangedRef, forceDayView = false } = options;
+  const { appointmentsChangedRef, employeesRef, forceDayView = false } = options;
   const role = useSalonRole();
   // Magazyn jest w planie Pro: na Basic okno zakończenia nie pyta o materiały.
   const inventoryAvailable = usePlanFeatureState("inventory") === "available";
@@ -182,11 +193,25 @@ export function useCalendarNavigation(options: CalendarNavigationOptions = {}) {
     }
   }, [rescheduleDialogOpen]);
 
+  // Kolumna osoby, która nie przyjmuje wizyt (recepcja): okno wizyty proponowałoby
+  // ją jako wykonawcę, a serwer odmówiłby ogólnym komunikatem.
+  const columnRefusesBookings = useCallback(
+    (employeeId: string | undefined) => refusesBookings(employeesRef?.current ?? [], employeeId),
+    [employeesRef]
+  );
+
   const handleDrop = useCallback((employeeId: string, time: Date) => {
     setDraggedEvent((current) => {
       if (!current) return current;
       // Dropped back where it started (a short drag over its own card): nothing to move
       if (current.employeeId === employeeId && new Date(current.start).getTime() === time.getTime()) {
+        return null;
+      }
+      // Na kolumnę recepcji nie przenosimy. Wizyta umówiona u niej wcześniej może
+      // zmienić godzinę we własnej kolumnie (edycja też zostawia obecnego wykonawcę).
+      if (current.employeeId !== employeeId && columnRefusesBookings(employeeId)) {
+        // Stałe id: updater w trybie StrictMode biegnie dwa razy, komunikat ma być jeden.
+        toast.info(RECEPTION_TAKES_NO_BOOKINGS_MESSAGE, { id: RECEPTION_TOAST_ID });
         return null;
       }
       setPendingReschedule({
@@ -197,7 +222,7 @@ export function useCalendarNavigation(options: CalendarNavigationOptions = {}) {
       setRescheduleDialogOpen(true);
       return current;
     });
-  }, []);
+  }, [columnRefusesBookings]);
 
   // Toolbar "Nowa wizyta": empty form, as before quick add existed
   const openNewAppointment = useCallback(() => {
@@ -207,10 +232,14 @@ export function useCalendarNavigation(options: CalendarNavigationOptions = {}) {
 
   // Free slot clicked in the grid: open the dialog pre-filled with its date, time and employee
   const handleSlotClick = useCallback((time: Date, employeeId?: string) => {
+    if (columnRefusesBookings(employeeId)) {
+      toast.info(RECEPTION_TAKES_NO_BOOKINGS_MESSAGE, { id: RECEPTION_TOAST_ID });
+      return;
+    }
     setScheduleNextData(null);
     setNewAppointmentDefaults({ date: time, time: formatSlotTime(time), employeeId });
     setNewAppointmentDialogOpen(true);
-  }, []);
+  }, [columnRefusesBookings]);
 
   // Handle opening cancel dialog
   const handleCancelAppointment = useCallback((appointmentId: string) => {

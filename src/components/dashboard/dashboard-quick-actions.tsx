@@ -2,10 +2,18 @@
 
 import Link from "next/link";
 import { CalendarPlus, Contact, Scissors, Users, BarChart3, Package, Zap } from "lucide-react";
+import { useModules } from "@/components/dashboard/modules-provider";
+import { usePlanScope } from "@/components/dashboard/plan-scope-provider";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { isRouteEnabledForModules } from "@/lib/features";
+
+const INVENTORY_HREF = "/dashboard/products";
 
 export function DashboardQuickActions() {
+  // Ten sam filtr co menu: skrót do magazynu tylko przy włączonym module
+  // i planie, który daje magazyn (na Basic nie poleca karty planu Pro).
+  const showInventory = isRouteEnabledForModules(INVENTORY_HREF, useModules(), usePlanScope());
   return (
     <Card className="mb-6" data-testid="quick-actions">
       <CardHeader className="pb-3">
@@ -46,12 +54,14 @@ export function DashboardQuickActions() {
               Raporty
             </Link>
           </Button>
-          <Button variant="outline" asChild>
-            <Link href="/dashboard/products">
-              <Package className="h-4 w-4 mr-2" />
-              Magazyn
-            </Link>
-          </Button>
+          {showInventory && (
+            <Button variant="outline" asChild>
+              <Link href={INVENTORY_HREF}>
+                <Package className="h-4 w-4 mr-2" />
+                Magazyn
+              </Link>
+            </Button>
+          )}
         </div>
       </CardContent>
     </Card>

@@ -17,8 +17,8 @@ import {
   documentVersionFromResponse,
   type CheckoutTermsConsent,
 } from "@/lib/legal/checkout-consent";
+import { EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN_CODE, employeeLimitExceededForPlanMessage } from "@/lib/plan-access";
 import { PLANS_ON_SALE, planOnSaleOr, type PlanOnSale } from "@/lib/plan-catalog";
-import { EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN_CODE, basicPlanStaffBlockText } from "@/lib/plan-refusal";
 import { hasRealStripeSubscription } from "@/lib/subscription-predicates";
 import { SUPPORT_CONTACT } from "@/lib/support-contact";
 import { cn } from "@/lib/utils";
@@ -155,7 +155,7 @@ export function PanelPurchase({
   // Basic zablokowany limitem osób → wybór na Pro (bez Pro w sprzedaży zakup stoi z wyjaśnieniem).
   const selectedSlug: PlanOnSale = basicBlocked && planSlug === "basic" && proOnSale ? "pro" : planSlug;
   const selectedBlocked = basicBlocked && selectedSlug === "basic";
-  const basicBlockText = basicBlocked ? basicPlanStaffBlockText(staffOverBasicLimit?.staff ?? null) : null;
+  const basicBlockText = basicBlocked ? employeeLimitExceededForPlanMessage(staffOverBasicLimit?.staff ?? null) : null;
   const termsAccepted = termsAcceptedFor === selectedSlug;
   const validPrice = validPriceOrNull(allPlans[selectedSlug]?.priceMonthly);
   function choosePlan(slug: PlanOnSale) {
