@@ -51,9 +51,10 @@ const GATES: Record<string, readonly string[]> = {
   // Ta sama bramka AI re-eksportowana bez zmiany nazwy (`export { … } from "@/lib/ai/gate"`);
   // z tego modułu importują ją trasy /api/ai/*.
   "@/lib/ai/helpers": ["requireProAI", "requireProPlan"],
-  // Bramka trasy zapisu z planem: odmawia trybu tylko do odczytu tą samą odpowiedzią
-  // co requireWritableSalon, a dopiero potem sprawdza plan (jeden odczyt subskrypcji).
-  "@/lib/server/plan-gate": ["requireWritablePlanFeature"],
+  // Bramki trasy zapisu z planem: odmawiają trybu tylko do odczytu tą samą odpowiedzią
+  // co requireWritableSalon (jeden odczyt subskrypcji); requireWritablePlanFeature potem
+  // sprawdza plan, requireWritableSalonPlanScope oddaje zakres dla kroku zależnego od planu.
+  "@/lib/server/plan-gate": ["requireWritablePlanFeature", "requireWritableSalonPlanScope"],
 };
 
 const CANCEL_OWN_VISIT =

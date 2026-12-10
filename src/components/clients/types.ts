@@ -59,7 +59,6 @@ export interface MaterialProduct {
   id: string;
   name: string;
   category: string | null;
-  quantity: string | null;
   unit: string | null;
   pricePerUnit: string | null;
 }

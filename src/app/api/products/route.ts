@@ -5,8 +5,8 @@ import { createProductSchema } from "@/lib/api-validation";
 import { logger } from "@/lib/logger";
 import { apiRateLimit } from "@/lib/rate-limit";
 import { requireSalonStaff } from "@/lib/salon-context";
-import { requireWritableSalon } from "@/lib/salon-write-access";
 import { products, notifications } from "@/lib/schema";
+import { requirePlanFeature, requireWritablePlanFeature } from "@/lib/server/plan-gate";
 import { forSalon } from "@/lib/server/repository";
 import type { z } from "zod";
 /**
@@ -87,6 +87,8 @@ export const GET = withApiHandler(
     });
     if (guard.error) return guard.error;
     const salonId = guard.ctx.salonId;
+    const planRefusal = await requirePlanFeature(salonId, "inventory");
+    if (planRefusal) return planRefusal;
 
     // Select only the columns needed by the inventory UI
     const productColumns = {
@@ -141,8 +143,8 @@ export const POST = withApiHandler(
       requestedSalonId: body.salonId,
     });
     if (guard.error) return guard.error;
-    const salonReadOnly = await requireWritableSalon(guard.ctx.salonId);
-    if (salonReadOnly) return salonReadOnly;
+    const salonRefusal = await requireWritablePlanFeature(guard.ctx.salonId, "inventory");
+    if (salonRefusal) return salonRefusal;
     const salonId = guard.ctx.salonId;
 
     const { name, category, quantity, minQuantity, unit, pricePerUnit } = body;

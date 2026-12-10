@@ -4,6 +4,7 @@ import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
 import { appointmentMaterials, products, appointments, clients, employees, services } from "@/lib/schema";
+import { requirePlanFeature } from "@/lib/server/plan-gate";
 import { forSalon } from "@/lib/server/repository";
 import { isValidUuid } from "@/lib/validations";
 // GET /api/products/[id]/usage-history - Get usage history for a product
@@ -22,6 +23,8 @@ export async function GET(
         { status: 404 }
       );
     }
+    const planRefusal = await requirePlanFeature(salonId, "inventory");
+    if (planRefusal) return planRefusal;
 
     const { id } = await params;
 
