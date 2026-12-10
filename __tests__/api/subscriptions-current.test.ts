@@ -67,6 +67,19 @@ vi.mock("@/lib/logger", () => ({
   logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() },
 }));
 
+// Przełącznik planów według wielkości salonu: domyślnie prawdziwa wartość
+// (wyłączony); blok „planScope” sprawdza też stan po wdrożeniu.
+const { planTiers } = vi.hoisted(() => ({ planTiers: { enforced: null as boolean | null } }));
+vi.mock("@/lib/plan-access", async (importActual) => {
+  const actual = await importActual<typeof import("@/lib/plan-access")>();
+  return {
+    ...actual,
+    get PLAN_TIERS_ENFORCED() {
+      return planTiers.enforced ?? actual.PLAN_TIERS_ENFORCED;
+    },
+  };
+});
+
 const dialect = new PgDialect();
 
 /**
@@ -184,6 +197,7 @@ beforeEach(() => {
   mockRequireAuth.mockReset().mockResolvedValue({ user: { id: "user-1" } });
   mockIsAuthError.mockReset().mockReturnValue(false);
   mockGetUserSalonId.mockReset().mockResolvedValue("salon-1");
+  planTiers.enforced = null;
 });
 
 afterEach(() => {
@@ -330,6 +344,9 @@ describe("GET /api/subscriptions/current — wiersz karty i access", () => {
       access: { state: "none", mode: "read_only", planSlug: null, until: null },
       aiAvailable: false,
       aiTier: "none",
+      // Przełącznik wyłączony (dziś): zakres pro w każdym stanie.
+      planScope: "pro",
+      employeeLimit: null,
       purchaseBlockedUntil: null,
     });
   });
@@ -552,12 +569,24 @@ describe("GET /api/subscriptions/current — scheduledPlan z wybranego wiersza",
 });
 
 describe("GET /api/subscriptions/current — kształt odpowiedzi", () => {
-  it("klucze dokładnie dotychczasowe + access + purchaseBlockedUntil; until jako ISO", async () => {
+  it("klucze dokładnie dotychczasowe + access + purchaseBlockedUntil + planScope + employeeLimit; until jako ISO", async () => {
     const end = new Date(NOW.getTime() + 20 * DAY);
     queue.push([row({ currentPeriodEnd: end })]);
     const b = await body();
     expect(Object.keys(b).sort()).toEqual(
-      ["access", "aiAvailable", "aiTier", "effectivePlanSlug", "plan", "purchaseBlockedUntil", "scheduledPlan", "subscription", "success"].sort(),
+      [
+        "access",
+        "aiAvailable",
+        "aiTier",
+        "effectivePlanSlug",
+        "employeeLimit",
+        "plan",
+        "planScope",
+        "purchaseBlockedUntil",
+        "scheduledPlan",
+        "subscription",
+        "success",
+      ].sort(),
     );
     expect(Object.keys(b.subscription).sort()).toEqual(Object.keys(subscriptionRow()).sort());
     expect(Object.keys(b.plan).sort()).toEqual(["features", "id", "isActive", "name", "priceMonthly", "slug"]);
@@ -572,7 +601,9 @@ describe("GET /api/subscriptions/current — kształt odpowiedzi", () => {
       "aiAvailable",
       "aiTier",
       "effectivePlanSlug",
+      "employeeLimit",
       "plan",
+      "planScope",
       "purchaseBlockedUntil",
       "subscription",
       "success",
@@ -743,5 +774,71 @@ describe("GET /api/subscriptions/current — purchaseBlockedUntil", () => {
     const b = await body();
     expect(b).toHaveProperty("purchaseBlockedUntil");
     expect(b.purchaseBlockedUntil).toBeNull();
+  });
+});
+
+describe("GET /api/subscriptions/current — planScope i employeeLimit (ta sama reguła co bramka planu)", () => {
+  const future = new Date(NOW.getTime() + 7 * DAY);
+  const past = new Date(NOW.getTime() - DAY);
+
+  it("przełącznik wyłączony (dziś): pełny dostęp na Basic → pro bez limitu osób", async () => {
+    queue.push([row({ planId: "plan-basic" }, "basic")]);
+    const b = await body();
+    expect(b.planScope).toBe("pro");
+    expect(b.employeeLimit).toBeNull();
+  });
+
+  it("przełącznik wyłączony: okres próbny po terminie (tylko do odczytu) → pro bez limitu (zachowanie sprzed planów)", async () => {
+    queue.push([row({ status: "trialing", trialEndsAt: past, planId: "plan-basic" }, "basic")]);
+    const b = await body();
+    expect(b.access.mode).toBe("read_only");
+    expect(b.planScope).toBe("pro");
+    expect(b.employeeLimit).toBeNull();
+  });
+
+  it("przełącznik włączony: okres próbny po terminie (tylko do odczytu) → basic, limit 2", async () => {
+    planTiers.enforced = true;
+    queue.push([row({ status: "trialing", trialEndsAt: past, planId: "plan-basic" }, "basic")]);
+    const b = await body();
+    expect(b.access.mode).toBe("read_only");
+    expect(b.planScope).toBe("basic");
+    expect(b.employeeLimit).toBe(2);
+  });
+
+  it("przełącznik wyłączony: brak subskrypcji → pro bez limitu", async () => {
+    const b = await body();
+    expect(b.subscription).toBeNull();
+    expect(b.planScope).toBe("pro");
+    expect(b.employeeLimit).toBeNull();
+  });
+
+  it("przełącznik włączony: brak subskrypcji → basic, limit 2", async () => {
+    planTiers.enforced = true;
+    const b = await body();
+    expect(b.subscription).toBeNull();
+    expect(b.planScope).toBe("basic");
+    expect(b.employeeLimit).toBe(2);
+  });
+
+  it.each([
+    ["okres próbny na wierszu basic", { status: "trialing", trialEndsAt: future, planId: "plan-basic" }, "basic", "pro", null],
+    ["Basic opłacony", { planId: "plan-basic" }, "basic", "basic", 2],
+    ["Pro opłacony", {}, "pro", "pro", null],
+    ["Pro anulowany przed końcem okresu", { status: "canceled", currentPeriodEnd: future }, "pro", "pro", null],
+    ["Pro anulowany po końcu okresu", { status: "canceled", currentPeriodEnd: past }, "pro", "basic", 2],
+    ["nieznany plan", { planId: "plan-gold" }, "gold", "basic", 2],
+  ] as const)("przełącznik włączony: %s", async (_name, overrides, slug, scope, limit) => {
+    planTiers.enforced = true;
+    queue.push([row(overrides, slug)]);
+    const b = await body();
+    expect(b.planScope).toBe(scope);
+    expect(b.employeeLimit).toBe(limit);
+  });
+
+  it("błąd odczytu → 500 bez pól zakresu", async () => {
+    queue.push(new Error("db down"));
+    const res = await GET();
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual(ERROR_BODY);
   });
 });
