@@ -39,6 +39,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useModules } from "@/components/dashboard/modules-provider";
+import { usePlanScope } from "@/components/dashboard/plan-scope-provider";
 import { useSalonRole } from "@/components/dashboard/role-provider";
 import {
   CommandDialog,
@@ -158,6 +159,9 @@ export function CommandPalette() {
   const modules = useModules();
   const role = useSalonRole();
   const subscription = useSubscription();
+  // Zakres planu z jednego odczytu panelu; pozycje Pro (magazyn, rabaty,
+  // raporty zaawansowane) znikają dopiero przy znanym zakresie Basic.
+  const planScope = usePlanScope();
   // Linia znika tylko, gdy serwer potwierdził brak dostępu do AI: wtedy
   // wyszukiwanie AI kończy się na bramce i tekst nie trafia do Google.
   // Ładowanie albo błąd odczytu = linia zostaje (ostrzeżenie na wyrost jest
@@ -167,7 +171,7 @@ export function CommandPalette() {
 
   const isPageVisible = (page: CommandPage) => {
     if (!isRouteAllowedForRole(page.href, role)) return false;
-    return isRouteEnabledForModules(page.href, modules);
+    return isRouteEnabledForModules(page.href, modules, planScope);
   };
   const visibleNavPages = NAV_PAGES.filter(isPageVisible);
   const visibleReportPages = REPORT_PAGES.filter((page) => {

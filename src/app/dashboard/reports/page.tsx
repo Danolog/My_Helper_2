@@ -17,8 +17,10 @@ import {
 } from "lucide-react";
 import { BACK_TARGETS } from "@/components/dashboard/back-link";
 import { useModuleEnabled } from "@/components/dashboard/modules-provider";
+import { usePlanFeatureState } from "@/components/dashboard/plan-scope-provider";
 import { RoleGate } from "@/components/dashboard/role-gate";
 import { PageShell } from "@/components/layout/page-shell";
+import { PlanProCard } from "@/components/subscription/plan-feature-gate";
 import { BASIC_REPORT_SLUGS } from "@/lib/features";
 
 const REPORT_GROUPS = [
@@ -131,7 +133,11 @@ export default function ReportsHubPage() {
 }
 
 function ReportsHubPageInner() {
-  const reportsAdvanced = useModuleEnabled("reportsAdvanced");
+  // Raporty zaawansowane: plan daje funkcję ORAZ moduł jest włączony. Na Basic
+  // zamiast nich karta „Dostępne w planie Pro” (ukrycie dopiero przy znanym planie).
+  const advancedPlanState = usePlanFeatureState("reportsAdvanced");
+  const advancedProOnly = advancedPlanState === "pro-only";
+  const reportsAdvanced = useModuleEnabled("reportsAdvanced") && !advancedProOnly;
   const groups = reportsAdvanced
     ? REPORT_GROUPS
     : REPORT_GROUPS.map((group) => ({
@@ -178,6 +184,7 @@ function ReportsHubPageInner() {
             </div>
           </div>
         ))}
+        {advancedProOnly && <PlanProCard feature="reportsAdvanced" variant="inline" />}
       </div>
     </PageShell>
   );

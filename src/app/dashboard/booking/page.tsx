@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Lock, CalendarPlus } from "lucide-react";
+import { usePlanFeatureState } from "@/components/dashboard/plan-scope-provider";
 import { RoleGate } from "@/components/dashboard/role-gate";
 import { PageSkeleton } from "@/components/skeletons";
 import { useSalonId } from "@/hooks/use-salon-id";
@@ -30,6 +31,9 @@ function BookingPageInner() {
   const { data: session, isPending } = useSession();
   const { salonId } = useSalonId();
   const [bookingMode, setBookingMode] = useState<"service" | "package">("service");
+  // Kody rabatowe są w planie Pro: na Basic pola nie ma (trasa wizyty i tak
+  // odmówiłaby kodu). Ukrycie dopiero przy znanym planie — bez migania.
+  const showPromoCode = usePlanFeatureState("promotions") !== "pro-only";
 
   const serviceBooking = useServiceBooking({ salonId });
   const packageBooking = usePackageBooking({
@@ -154,16 +158,18 @@ function BookingPageInner() {
             onTimeSlotSelect={serviceBooking.setSelectedTimeSlot}
           />
 
-          <PromoCodeCard
-            promoCodeInput={serviceBooking.promoCodeInput}
-            promoCodeValidation={serviceBooking.promoCodeValidation}
-            validatingPromoCode={serviceBooking.validatingPromoCode}
-            selectedServiceId={serviceBooking.selectedServiceId}
-            onPromoCodeInputChange={serviceBooking.setPromoCodeInput}
-            onValidatePromoCode={serviceBooking.handleValidatePromoCode}
-            onClearPromoCode={serviceBooking.handleClearPromoCode}
-            getPromoCodeDiscount={serviceBooking.getPromoCodeDiscount}
-          />
+          {showPromoCode && (
+            <PromoCodeCard
+              promoCodeInput={serviceBooking.promoCodeInput}
+              promoCodeValidation={serviceBooking.promoCodeValidation}
+              validatingPromoCode={serviceBooking.validatingPromoCode}
+              selectedServiceId={serviceBooking.selectedServiceId}
+              onPromoCodeInputChange={serviceBooking.setPromoCodeInput}
+              onValidatePromoCode={serviceBooking.handleValidatePromoCode}
+              onClearPromoCode={serviceBooking.handleClearPromoCode}
+              getPromoCodeDiscount={serviceBooking.getPromoCodeDiscount}
+            />
+          )}
 
           {serviceBooking.canBook && serviceBooking.selectedService && (
             <BookingSummaryCard

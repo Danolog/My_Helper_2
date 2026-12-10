@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { useSalonId } from "@/hooks/use-salon-id";
 import { useSession } from "@/lib/auth-client";
 import { generateReportPDF } from "@/lib/pdf-export";
+import { reportErrorMessage, throwIfPlanUpgradeRequired } from "@/lib/plan-refusal";
 import { METRIC_CONFIGS, getMetricValue } from "../_components/YearlyComparisonChart";
 import type { ComparisonData } from "../_types";
 
@@ -35,6 +36,8 @@ export function useYearlyComparisonData() {
         `/api/reports/yearly-comparison?${params.toString()}`
       );
       if (!res.ok) {
+        // Raport zaawansowany na Basic: 403 PLAN_UPGRADE_REQUIRED, ponowienie nic nie zmieni.
+        await throwIfPlanUpgradeRequired(res);
         throw new Error("Nie udało się pobrać porównania");
       }
       const json = await res.json();
@@ -42,8 +45,8 @@ export function useYearlyComparisonData() {
         throw new Error("Nie udało się pobrać porównania. Spróbuj ponownie później.");
       }
       setComparisonData(json.data as ComparisonData);
-    } catch {
-      const message = "Nie udało się załadować porównania. Spróbuj ponownie później.";
+    } catch (err) {
+      const message = reportErrorMessage(err, "Nie udało się załadować porównania. Spróbuj ponownie później.");
       setError(message);
       toast.error(message);
     } finally {

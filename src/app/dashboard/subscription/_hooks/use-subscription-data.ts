@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import { toast } from "sonner";
 import { parseAITier, type AITier } from "@/lib/ai/plan-ai-limits";
 import { mutationFetch } from "@/lib/api-client";
+import { parseStaffOverBasicLimit, type StaffOverBasicLimit } from "../_components/basic-plan-staff";
 import { cancelSuccessDescription } from "../_types";
 import type {
   AccessData,
@@ -28,6 +29,8 @@ interface UseSubscriptionDataReturn {
    * inna wartość, sprzeczne pola albo błąd odczytu = `none` (fail-closed).
    */
   aiTier: AITier;
+  /** Więcej osób przyjmujących klientów, niż obejmuje Basic (z serwera); null = Basic do wyboru. */
+  staffOverBasicLimit: StaffOverBasicLimit | null;
   loading: boolean;
   error: string | null;
   expirationData: ExpirationData | null;
@@ -54,6 +57,7 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
     string | null
   >(null);
   const [aiTier, setAiTier] = useState<AITier>("none");
+  const [staffOverBasicLimit, setStaffOverBasicLimit] = useState<StaffOverBasicLimit | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [cancelLoading, setCancelLoading] = useState(false);
@@ -105,6 +109,7 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
         setAccess(subData.access ?? null);
         setPurchaseBlockedUntil(subData.purchaseBlockedUntil ?? null);
         setAiTier(subData.aiAvailable === true ? parseAITier(subData.aiTier) : "none");
+        setStaffOverBasicLimit(parseStaffOverBasicLimit(subData.staffOverBasicLimit));
 
         // Build a map of all plans by slug for price comparison
         if (plansData.success && Array.isArray(plansData.data)) {
@@ -254,6 +259,7 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
     access,
     purchaseBlockedUntil,
     aiTier,
+    staffOverBasicLimit,
     loading,
     error,
     expirationData,

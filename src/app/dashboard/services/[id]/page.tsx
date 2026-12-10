@@ -49,6 +49,7 @@ function ServiceDetailPageInner() {
     allEmployees,
     serviceProductLinks,
     allProducts,
+    inventoryAvailable,
     galleryPhotos,
     refetchService,
     refetchEmployeePrices,
@@ -174,20 +175,23 @@ function ServiceDetailPageInner() {
         handleDeleteEmployeePrice={empPricing.handleDeleteEmployeePrice}
       />
 
-      <LinkedProductsCard
-        serviceProductLinks={serviceProductLinks}
-        allProducts={allProducts}
-        productLinkDialogOpen={productLinks.productLinkDialogOpen}
-        setProductLinkDialogOpen={productLinks.setProductLinkDialogOpen}
-        productLinkProductId={productLinks.productLinkProductId}
-        setProductLinkProductId={productLinks.setProductLinkProductId}
-        productLinkQuantity={productLinks.productLinkQuantity}
-        setProductLinkQuantity={productLinks.setProductLinkQuantity}
-        savingProductLink={productLinks.savingProductLink}
-        resetProductLinkForm={productLinks.resetProductLinkForm}
-        handleSaveProductLink={productLinks.handleSaveProductLink}
-        handleDeleteProductLink={productLinks.handleDeleteProductLink}
-      />
+      {/* Produkty przypięte do usługi to magazyn — tylko w planie Pro. */}
+      {inventoryAvailable && (
+        <LinkedProductsCard
+          serviceProductLinks={serviceProductLinks}
+          allProducts={allProducts}
+          productLinkDialogOpen={productLinks.productLinkDialogOpen}
+          setProductLinkDialogOpen={productLinks.setProductLinkDialogOpen}
+          productLinkProductId={productLinks.productLinkProductId}
+          setProductLinkProductId={productLinks.setProductLinkProductId}
+          productLinkQuantity={productLinks.productLinkQuantity}
+          setProductLinkQuantity={productLinks.setProductLinkQuantity}
+          savingProductLink={productLinks.savingProductLink}
+          resetProductLinkForm={productLinks.resetProductLinkForm}
+          handleSaveProductLink={productLinks.handleSaveProductLink}
+          handleDeleteProductLink={productLinks.handleDeleteProductLink}
+        />
+      )}
 
       <GalleryPhotosCard galleryPhotos={galleryPhotos} />
 

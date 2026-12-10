@@ -1,16 +1,18 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useId } from "react";
 import Link from "next/link";
 import { Lock, Users, Clock, UserPlus, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { BACK_TARGETS } from "@/components/dashboard/back-link";
-import { EmptyCell, ResponsiveList, ResponsiveListSkeleton } from "@/components/data-list/responsive-list";
-import type { ResponsiveListColumn } from "@/components/data-list/responsive-list";
+import { usePlanScopeState } from "@/components/dashboard/plan-scope-provider";
 import { RoleGate } from "@/components/dashboard/role-gate";
 import { useSalonRole } from "@/components/dashboard/role-provider";
+import type { ResponsiveListColumn } from "@/components/data-list/responsive-list";
+import { EmptyCell, ResponsiveList, ResponsiveListSkeleton } from "@/components/data-list/responsive-list";
 import { PageShell } from "@/components/layout/page-shell";
 import { FormSkeleton, PageSkeleton } from "@/components/skeletons";
+import { PlanProAction } from "@/components/subscription/plan-feature-gate";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -29,6 +31,8 @@ import { Switch } from "@/components/ui/switch";
 import { useTabSync } from "@/hooks/use-tab-sync";
 import { mutationFetch } from "@/lib/api-client";
 import { useSession } from "@/lib/auth-client";
+import { isServiceProviderRole } from "@/lib/employee-roles";
+import { employeeChangeRefusal } from "@/lib/plan-refusal";
 
 interface Employee {
   id: string;
@@ -186,6 +190,51 @@ export default function EmployeesPage() {
   );
 }
 
+/**
+ * Osoby liczone do limitu planu Basic: aktywne, z rolą przyjmującą klientów
+ * (bez recepcji) — ta sama reguła co serwer (`countBookableStaff`).
+ */
+function countBookableStaff(employees: ReadonlyArray<Pick<Employee, "isActive" | "role">>): number {
+  return employees.filter((emp) => emp.isActive && isServiceProviderRole(emp.role)).length;
+}
+
+/**
+ * Przycisk „Dodaj pracownika”. Przy komplecie osób w planie Basic nieaktywny,
+ * z wyjaśnieniem (`aria-describedby`), odnośnikiem do planu Pro i do dodania
+ * recepcji, której limit nie dotyczy.
+ */
+function AddEmployeeAction({ atLimit, limit }: { atLimit: boolean; limit: number | null }) {
+  const reasonId = useId();
+  if (!atLimit) {
+    return (
+      <Button asChild>
+        <Link href="/dashboard/employees/add">
+          <UserPlus className="h-4 w-4 mr-2" />
+          Dodaj pracownika
+        </Link>
+      </Button>
+    );
+  }
+  return (
+    <div className="flex flex-col items-end gap-2">
+      <Button disabled aria-describedby={reasonId}>
+        <UserPlus className="h-4 w-4 mr-2" />
+        Dodaj pracownika
+      </Button>
+      <p id={reasonId} className="max-w-xs text-right text-sm text-muted-foreground" data-testid="employee-limit-reason">
+        Plan Basic obejmuje najwyżej {limit} osoby przyjmujące klientów. Recepcję możesz dodać bez limitu. Więcej osób
+        daje plan Pro.
+      </p>
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button variant="outline" size="sm" asChild>
+          <Link href="/dashboard/employees/add">Dodaj recepcję</Link>
+        </Button>
+        <PlanProAction />
+      </div>
+    </div>
+  );
+}
+
 function EmployeesPageInner() {
   const { data: session, isPending } = useSession();
   const salonRole = useSalonRole();
@@ -204,6 +253,11 @@ function EmployeesPageInner() {
   const [selectedServiceIds, setSelectedServiceIds] = useState<Set<string>>(
     new Set()
   );
+  // Limit osób planu z serwera (`employeeLimit`); tylko przy znanym planie.
+  const plan = usePlanScopeState();
+  const employeeLimit = plan.status === "known" ? plan.employeeLimit : null;
+  const bookableStaff = countBookableStaff(employees);
+  const atEmployeeLimit = employeeLimit !== null && !loading && bookableStaff >= employeeLimit;
 
   // Fetch the user's salon
   useEffect(() => {
@@ -330,7 +384,14 @@ function EmployeesPageInner() {
         setEditOpen(false);
         fetchEmployees();
       } else {
-        toast.error(data.error || "Nie udało się zapisać zmian");
+        // Przywrócenie albo zmiana roli z recepcji ponad limit planu Basic (403)
+        // albo równoległa zmiana zespołu (503) — powód zamiast ogólnego błędu.
+        const refusal = employeeChangeRefusal(res.status, data);
+        if (refusal) {
+          toast.error(refusal.title, { description: refusal.description });
+        } else {
+          toast.error(data.error || "Nie udało się zapisać zmian");
+        }
       }
     } catch {
       toast.error("Błąd połączenia");
@@ -410,15 +471,13 @@ function EmployeesPageInner() {
       description="Zarządzaj zespołem i harmonogramem pracy"
       icon={Users}
       width="narrow"
-      actions={
-        <Button asChild>
-          <Link href="/dashboard/employees/add">
-            <UserPlus className="h-4 w-4 mr-2" />
-            Dodaj pracownika
-          </Link>
-        </Button>
-      }
+      actions={<AddEmployeeAction atLimit={atEmployeeLimit} limit={employeeLimit} />}
     >
+      {employeeLimit !== null && !loading && (
+        <p className="mb-4 text-sm text-muted-foreground" data-testid="employee-limit-counter">
+          Osoby przyjmujące klientów: {bookableStaff} z {employeeLimit} w planie Basic
+        </p>
+      )}
       {loading ? (
         <ResponsiveListSkeleton label="Ładowanie pracowników…" columns={4} />
       ) : employees.length === 0 ? (

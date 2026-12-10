@@ -21,6 +21,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useSalonId } from "@/hooks/use-salon-id";
 import { useSession } from "@/lib/auth-client";
 import { generateReportPDF } from "@/lib/pdf-export";
+import { reportErrorMessage, throwIfPlanUpgradeRequired } from "@/lib/plan-refusal";
 
 interface EmployeeOccupancy {
   employeeId: string;
@@ -104,6 +105,8 @@ function EmployeeOccupancyReportPageInner() {
         `/api/reports/employee-occupancy?${params.toString()}`
       );
       if (!res.ok) {
+        // Raport zaawansowany na Basic: 403 PLAN_UPGRADE_REQUIRED, ponowienie nic nie zmieni.
+        await throwIfPlanUpgradeRequired(res);
         throw new Error("Failed to fetch report");
       }
       const json = await res.json();
@@ -111,8 +114,8 @@ function EmployeeOccupancyReportPageInner() {
         throw new Error(json.error || "Failed to fetch report");
       }
       setReportData(json.data);
-    } catch {
-      setError("Nie udało się załadować raportu. Spróbuj ponownie później.");
+    } catch (err) {
+      setError(reportErrorMessage(err, "Nie udało się załadować raportu. Spróbuj ponownie później."));
     } finally {
       setLoading(false);
     }

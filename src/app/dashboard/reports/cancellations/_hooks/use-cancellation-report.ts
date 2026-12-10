@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { useSalonId } from "@/hooks/use-salon-id";
 import { useSession } from "@/lib/auth-client";
 import { generateReportPDF } from "@/lib/pdf-export";
+import { reportErrorMessage, throwIfPlanUpgradeRequired } from "@/lib/plan-refusal";
 import type { ReportData, ActiveTab } from "../_types";
 
 export function useCancellationReport() {
@@ -107,6 +108,8 @@ export function useCancellationReport() {
           { signal },
         );
         if (!res.ok) {
+          // Raport zaawansowany na Basic: 403 PLAN_UPGRADE_REQUIRED, ponowienie nic nie zmieni.
+          await throwIfPlanUpgradeRequired(res);
           throw new Error("Failed to fetch report");
         }
         const json = await res.json();
@@ -116,9 +119,7 @@ export function useCancellationReport() {
         setReportData(json.data);
       } catch (err) {
         if (err instanceof Error && err.name === "AbortError") return;
-        setError(
-          "Nie udało się załadować raportu. Spróbuj ponownie później.",
-        );
+        setError(reportErrorMessage(err, "Nie udało się załadować raportu. Spróbuj ponownie później."));
       } finally {
         setLoading(false);
       }

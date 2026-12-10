@@ -2,10 +2,12 @@ import { NextResponse } from "next/server";
 import { eq, sql } from "drizzle-orm";
 import { validateBody, salonModulesSchema } from "@/lib/api-validation";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
-import { resolveModules, TOGGLEABLE_MODULES, type ModuleKey } from "@/lib/features";
+import { planFeatureForModule, resolveModules, TOGGLEABLE_MODULES, type ModuleKey } from "@/lib/features";
 import { logger } from "@/lib/logger";
+import { PLAN_UPGRADE_REQUIRED_CODE, planAllows } from "@/lib/plan-access";
 import { requireWritableSalon } from "@/lib/salon-write-access";
 import { salons } from "@/lib/schema";
+import { getSalonPlanScope } from "@/lib/server/plan-gate";
 import { forSalon } from "@/lib/server/repository";
 import {
   VOUCHER_SELLER_DATA_MISSING_CODE,
@@ -74,6 +76,12 @@ export async function GET(
  * Włączenie „Bony podarunkowe” (wyłączony → włączony) wymaga danych sprzedawcy
  * (nazwa salonu, pełna nazwa firmy, adres, NIP, e-mail): bez kompletu 400
  * `VOUCHER_SELLER_DATA_MISSING` z listą braków (`missing`) i nic nie jest zapisane.
+ *
+ * Włączenie modułu planu Pro (magazyn, rabaty, raporty zaawansowane;
+ * `planFeatureForModule`) przez salon, którego plan go nie daje (Basic) →
+ * 403 `PLAN_UPGRADE_REQUIRED` z nazwą funkcji (`feature`), nic nie zapisane.
+ * Wyłączenie i ponowny zapis modułu już włączonego (np. z okresu próbnego)
+ * przechodzą: przełącznik to preferencja wyglądu, dostęp daje tylko plan.
  */
 export async function PUT(
   request: Request,
@@ -136,10 +144,35 @@ export async function PUT(
       }
     }
 
+    // Moduły planu Pro: sprawdzenie planu tylko przy włączaniu (wyłączony →
+    // włączony). Zakres planu czytamy dopiero wtedy — zwykły zapis bez
+    // włączania modułu Pro nie dokłada odczytu subskrypcji.
+    const savedModules = resolveModules(existingSettings);
+    const enabledProModules = TOGGLEABLE_MODULES.flatMap((mod) => {
+      const feature = planFeatureForModule(mod.key);
+      return feature !== null && nextModules[mod.key] === true && !savedModules[mod.key] ? [{ mod, feature }] : [];
+    });
+    if (enabledProModules.length > 0) {
+      const scope = await getSalonPlanScope(salon.id);
+      const refused = enabledProModules.find(({ feature }) => !planAllows(scope, feature));
+      if (refused) {
+        logger.info("[Modules API] Module refused: plan feature", { salonId: salon.id, module: refused.mod.key });
+        return NextResponse.json(
+          {
+            success: false,
+            code: PLAN_UPGRADE_REQUIRED_CODE,
+            feature: refused.feature,
+            error: `Moduł „${refused.mod.label}” jest w planie Pro.`,
+          },
+          { status: 403 }
+        );
+      }
+    }
+
     // Bony: sprawdzenie danych sprzedawcy tylko przy włączaniu. Wyłączenie i ponowny
     // zapis już włączonego modułu przechodzą (salon nie traci dostępu do oferty
     // po zmianie danych; sprzedaż w 1b sprawdzi dane jeszcze raz).
-    const vouchersWereEnabled = resolveModules(existingSettings).giftVouchers;
+    const vouchersWereEnabled = savedModules.giftVouchers;
     if (nextModules.giftVouchers === true && !vouchersWereEnabled) {
       const missing = missingVoucherSellerFields(salon);
       if (missing.length > 0) {

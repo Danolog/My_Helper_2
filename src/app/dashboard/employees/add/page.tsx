@@ -15,6 +15,7 @@ import { useFormRecovery } from "@/hooks/use-form-recovery";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { mutationFetch } from "@/lib/api-client";
 import { useSession } from "@/lib/auth-client";
+import { employeeChangeRefusal } from "@/lib/plan-refusal";
 import { validatePhone } from "@/lib/validations";
 
 // Employee color palette (same as API)
@@ -209,9 +210,21 @@ export default function AddEmployeePage() {
           router.replace("/dashboard/employees");
         }, 2000);
       } else {
-        toast.error("Nie udało się dodać pracownika", {
-          description: data.error,
-        });
+        // Komplet osób w planie Basic (403) albo równoległa zmiana zespołu (503):
+        // powód i — przy limicie — droga do planu Pro.
+        const refusal = employeeChangeRefusal(response.status, data);
+        if (refusal) {
+          toast.error(refusal.title, {
+            description: refusal.description,
+            ...(refusal.showPlanLink
+              ? { action: { label: "Zobacz plan Pro", onClick: () => router.push("/dashboard/subscription") } }
+              : {}),
+          });
+        } else {
+          toast.error("Nie udało się dodać pracownika", {
+            description: data.error,
+          });
+        }
       }
     } catch {
       toast.error("Wystąpił błąd podczas dodawania pracownika");
