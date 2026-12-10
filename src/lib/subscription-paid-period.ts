@@ -21,7 +21,8 @@ export function paidPeriodStartSql(period: BillingPeriod) {
 
 /**
  * Opłacony okres faktury dla wiersza końcowego, ucięty do chwili zakończenia
- * subskrypcji w Stripe: gdy subskrypcja jest zakończona (`ended`) i Stripe
+ * subskrypcji w Stripe: gdy subskrypcja jest zakończona anulowaniem po pełnym
+ * zwrocie (`ended` — wołający sprawdza też znacznik w `cancellation_details`) i Stripe
  * podaje `endedAt`, koniec = min(koniec okresu, endedAt), a początek nie
  * przekracza końca. Spóźnione albo ponowione `invoice.paid` odnowienia
  * zwróconego w całości (anulowanie od razu, `ended_at` = chwila anulowania)

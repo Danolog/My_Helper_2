@@ -141,6 +141,7 @@ interface FakeStripeSub {
   status: string;
   canceled_at?: number | null;
   ended_at?: number | null;
+  cancellation_details?: { comment?: string | null } | null;
   cancel_at_period_end?: boolean;
   trial_end?: number | null;
   items: { data: Array<{ current_period_start: number; current_period_end: number }> };
@@ -194,12 +195,19 @@ const fakeStripe = {
       if (!snapshot) throw new Error(`no such subscription: ${id}`);
       return snapshot;
     }),
-    cancel: vi.fn(async (id: string) => {
+    cancel: vi.fn(async (id: string, params?: { cancellation_details?: { comment?: string | null } }) => {
       const current = stripeState.get(id);
       if (!current) throw new Error(`no such subscription: ${id}`);
-      // Anulowanie od razu: Stripe ustawia canceled_at i ended_at na chwilę anulowania.
+      // Anulowanie od razu: Stripe ustawia canceled_at i ended_at na chwilę anulowania,
+      // a cancellation_details zapisuje z wywołania (znacznik pełnego zwrotu).
       const at = Math.floor(Date.now() / 1000);
-      const next = { ...current, status: "canceled", canceled_at: at, ended_at: at };
+      const next = {
+        ...current,
+        status: "canceled",
+        canceled_at: at,
+        ended_at: at,
+        cancellation_details: { comment: params?.cancellation_details?.comment ?? null },
+      };
       stripeState.set(id, next);
       return structuredClone(next);
     }),

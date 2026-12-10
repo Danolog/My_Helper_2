@@ -462,17 +462,37 @@ async function handleInvoicePaid(event: Stripe.Event, stripe: Stripe) {
         .where(eq(salonSubscriptions.id, sub.id));
     } else if (paidPeriod || dropScheduled) {
       // Final row (canceled, confirmed by Stripe): only the paid period, no revival.
-      // A subscription ended in Stripe gives no period past its ended_at: a late or
-      // retried invoice.paid of a fully refunded renewal must not undo the cut
-      // (canceled_at is not used — with cancel_at_period_end it is the resignation date).
-      const finalPeriod = paidPeriod
-        ? paidPeriodCappedAtEnd(paidPeriod, isStripeSubscriptionEnded(stripeSub.status), stripeSub.ended_at)
-        : null;
-      // ended_at does not tell a full refund from an immediate cancel without one
-      // (Stripe dashboard, end of dunning): such a salon may have paid for a period
-      // it will not get — logged for a manual check (refund or not).
+      // A subscription ended in Stripe by the full-refund cancel (marker in
+      // cancellation_details, set by cancelRefundedPlanSubscription) gives no period
+      // past its ended_at: a late or retried invoice.paid of the refunded renewal must
+      // not undo the cut (canceled_at is not used — with cancel_at_period_end it is the
+      // resignation date). Ended without the marker (end of dunning, cancel in the
+      // Stripe dashboard) → the full paid period, as before: the salon paid for it.
+      const ended = isStripeSubscriptionEnded(stripeSub.status);
+      const refundCancel = ended && stripeSub.cancellation_details?.comment === FULL_REFUND_CANCEL_COMMENT;
+      const finalPeriod = paidPeriod ? paidPeriodCappedAtEnd(paidPeriod, refundCancel, stripeSub.ended_at) : null;
+      if (
+        paidPeriod &&
+        ended &&
+        !refundCancel &&
+        typeof stripeSub.ended_at === "number" &&
+        stripeSub.ended_at * 1000 < paidPeriod.end.getTime()
+      ) {
+        // Cancel in the dashboard and a refund there afterwards leave no marker, so the
+        // period comes back — logged for a manual check (refund or not).
+        logger.warn("PAID_PERIOD_AFTER_ENDED_NO_REFUND_MARK: paid invoice period after Stripe ended_at, no full-refund mark — full period kept, check for a refund", {
+          eventId: event.id,
+          invoiceId: invoice.id,
+          stripeSubscriptionId,
+          subscriptionId: sub.id,
+          salonId: sub.salonId,
+          invoicePeriodStart: paidPeriod.start.toISOString(),
+          invoicePeriodEnd: paidPeriod.end.toISOString(),
+          endedAt: new Date(stripeSub.ended_at * 1000).toISOString(),
+        });
+      }
       if (paidPeriod && finalPeriod && finalPeriod.end.getTime() < paidPeriod.end.getTime()) {
-        logger.warn("PAID_PERIOD_CAPPED_AT_ENDED: paid invoice period cut to Stripe ended_at — check for a refund, manual handling", {
+        logger.warn("PAID_PERIOD_CAPPED_AT_ENDED: paid invoice period cut to Stripe ended_at after the full-refund cancel", {
           eventId: event.id,
           invoiceId: invoice.id,
           stripeSubscriptionId,

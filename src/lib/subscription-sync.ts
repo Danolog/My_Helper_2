@@ -45,6 +45,12 @@ export interface StripeSubscriptionState {
    * (przy `cancel_at_period_end` to data rezygnacji, nie koniec dostępu).
    */
   ended_at?: number | null;
+  /**
+   * Powód anulowania podany przy `cancel` (`comment`): znacznik pełnego zwrotu
+   * albo duplikatu zakupu. Tylko ze znacznikiem pełnego zwrotu spóźnione
+   * `invoice.paid` jest ucinane do `ended_at`.
+   */
+  cancellation_details?: { comment?: string | null } | null;
   trial_end?: number | null;
 }
 

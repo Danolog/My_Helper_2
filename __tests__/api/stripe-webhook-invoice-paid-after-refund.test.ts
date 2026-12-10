@@ -9,12 +9,16 @@
  * `greatest(stored, koniec linii)` — okres wracał, salon odzyskiwał pełny
  * dostęp, a `purchaseBlock` blokował nowy zakup.
  *
- * Reguła: subskrypcja zakończona w Stripe (`canceled` / `incomplete_expired`)
- * z podanym `ended_at` → okres z faktury ucięty do `ended_at` przed zapisem
- * (`greatest` zostaje, więc zapisany okres nigdy się nie skraca). `canceled_at`
- * nie jest używane (przy `cancel_at_period_end` to data rezygnacji).
- * Naturalny koniec (`ended_at` = koniec okresu), `cancel_at_period_end`
- * i brak `ended_at` → pełny okres z faktury, jak dotąd.
+ * Reguła (recenzja Ethana #859): subskrypcja zakończona w Stripe (`canceled` /
+ * `incomplete_expired`) ze znacznikiem pełnego zwrotu
+ * (`cancellation_details.comment = "full_refund"`) i podanym `ended_at` → okres
+ * z faktury ucięty do `ended_at` przed zapisem (`greatest` zostaje, więc zapisany
+ * okres nigdy się nie skraca). `canceled_at` nie jest używane (przy
+ * `cancel_at_period_end` to data rezygnacji). Zakończona BEZ znacznika (koniec
+ * windykacji, anulowanie w panelu) → pełny opłacony okres jak przed #859
+ * i warn `PAID_PERIOD_AFTER_ENDED_NO_REFUND_MARK` dla operatora. Naturalny
+ * koniec (`ended_at` = koniec okresu), `cancel_at_period_end` i brak `ended_at`
+ * → pełny okres z faktury, jak dotąd.
  *
  * Prawdziwy Postgres: __tests__/pg/subscription-locks.pg.test.ts (r5, r6).
  */
@@ -53,10 +57,20 @@ let cancelSubscription: ReturnType<typeof vi.fn>;
 function stripeClient() {
   constructEvent = vi.fn();
   retrieveSubscription = vi.fn().mockResolvedValue({ id: "sub_1", status: "active", cancel_at_period_end: false });
-  // Anulowanie od razu (pełny zwrot): Stripe ustawia canceled_at i ended_at na chwilę anulowania.
-  cancelSubscription = vi.fn().mockImplementation(async () => {
+  // Anulowanie od razu (pełny zwrot): Stripe ustawia canceled_at i ended_at na chwilę anulowania,
+  // a cancellation_details zapisuje z wywołania (to, co faktycznie wysyłamy).
+  cancelSubscription = vi
+    .fn()
+    .mockImplementation(async (_id: string, params?: { cancellation_details?: { comment?: string | null } }) => {
     const at = sec(new Date());
-    const canceled = { id: "sub_1", status: "canceled", cancel_at_period_end: false, canceled_at: at, ended_at: at };
+    const canceled = {
+      id: "sub_1",
+      status: "canceled",
+      cancel_at_period_end: false,
+      canceled_at: at,
+      ended_at: at,
+      cancellation_details: { comment: params?.cancellation_details?.comment ?? null },
+    };
     retrieveSubscription.mockResolvedValue(canceled);
     return canceled;
   });
@@ -186,12 +200,18 @@ function rowAfter(start: Row): Row {
     }, start);
 }
 
-/** Wywołania logger.warn z kodem ucięcia okresu faktury do ended_at (W1 recenzji #859). */
-const cappedWarns = () =>
+/** Wywołania logger.warn zaczynające się od kodu `code` (kontekst logu). */
+const warnsWith = (code: string) =>
   vi
     .mocked(logger.warn)
-    .mock.calls.filter(([msg]) => String(msg).startsWith("PAID_PERIOD_CAPPED_AT_ENDED"))
+    .mock.calls.filter(([msg]) => String(msg).startsWith(code))
     .map(([, context]) => context as Record<string, unknown>);
+/** Ucięcie okresu faktury do ended_at (anulowanie ze znacznikiem pełnego zwrotu). */
+const cappedWarns = () => warnsWith("PAID_PERIOD_CAPPED_AT_ENDED");
+/** Subskrypcja zakończona bez znacznika zwrotu, faktura za okres po ended_at — pełny okres, sprawdzenie ręczne. */
+const noMarkWarns = () => warnsWith("PAID_PERIOD_AFTER_ENDED_NO_REFUND_MARK");
+/** Znacznik anulowania po pełnym zwrocie (FULL_REFUND_CANCEL_COMMENT w trasie webhooka). */
+const REFUND_MARK = { comment: "full_refund" };
 
 function accessRow(r: Row): SalonPurchaseAccessRow {
   return {
@@ -227,6 +247,9 @@ describe("spóźnione invoice.paid po pełnym zwrocie odnowienia", () => {
     f.selects.push([paid]);
     expect(await fullRefund()).toBe(200);
     expect(cancelSubscription).toHaveBeenCalledTimes(1);
+    expect(cancelSubscription.mock.calls[0]?.[1]).toEqual(
+      expect.objectContaining({ cancellation_details: REFUND_MARK })
+    );
     const refunded = rowAfter(paid);
     expect(refunded.status).toBe("canceled");
     expect(refunded.currentPeriodEnd!.getTime()).toBeLessThanOrEqual(Date.now());
@@ -259,6 +282,7 @@ describe("spóźnione invoice.paid po pełnym zwrocie odnowienia", () => {
       cappedPeriodEnd: expect.any(String),
     });
     expect(Date.parse(String(warns[0]?.cappedPeriodEnd))).toBeLessThanOrEqual(Date.now());
+    expect(noMarkWarns()).toHaveLength(0);
   });
 
   it("ponowione invoice.paid tej faktury drugi raz → stan bez zmian", async () => {
@@ -284,7 +308,13 @@ describe("spóźnione invoice.paid po pełnym zwrocie odnowienia", () => {
     const storedEnd = new Date(Date.now() + 5 * DAY_MS);
     const before = row({ status: "canceled", canceledAt: new Date(), currentPeriodStart: new Date(Date.now() - DAY_MS), currentPeriodEnd: storedEnd });
     const endedAt = sec(new Date(Date.now() - DAY_MS));
-    retrieveSubscription.mockResolvedValue({ id: "sub_1", status: "canceled", canceled_at: endedAt, ended_at: endedAt });
+    retrieveSubscription.mockResolvedValue({
+      id: "sub_1",
+      status: "canceled",
+      canceled_at: endedAt,
+      ended_at: endedAt,
+      cancellation_details: REFUND_MARK,
+    });
 
     f.selects.push([before]);
     expect(await renewalPaid({ start: new Date(Date.now() - 2 * DAY_MS), end: new Date(Date.now() + 28 * DAY_MS) })).toBe(200);
@@ -294,10 +324,15 @@ describe("spóźnione invoice.paid po pełnym zwrocie odnowienia", () => {
     expect(after.currentPeriodStart).toEqual(before.currentPeriodStart);
   });
 
-  it("ended_at przed początkiem okresu faktury, wiersz bez okresu → początek nie przekracza końca (oba = ended_at)", async () => {
+  it("znacznik pełnego zwrotu, ended_at przed początkiem okresu faktury, wiersz bez okresu → początek nie przekracza końca (oba = ended_at)", async () => {
     const before = row({ status: "canceled", canceledAt: new Date() });
     const endedAt = sec(new Date(Date.now() - DAY_MS));
-    retrieveSubscription.mockResolvedValue({ id: "sub_1", status: "incomplete_expired", ended_at: endedAt });
+    retrieveSubscription.mockResolvedValue({
+      id: "sub_1",
+      status: "canceled",
+      ended_at: endedAt,
+      cancellation_details: REFUND_MARK,
+    });
 
     f.selects.push([before]);
     expect(await renewalPaid({ start: new Date(Date.now() + DAY_MS), end: new Date(Date.now() + 31 * DAY_MS) })).toBe(200);
@@ -308,6 +343,68 @@ describe("spóźnione invoice.paid po pełnym zwrocie odnowienia", () => {
     expect(resolveSalonAccess([accessRow(after)], new Date()).mode).toBe("read_only");
     expect(cappedWarns()).toHaveLength(1);
     expect(cappedWarns()[0]?.cappedPeriodEnd).toBe(new Date(endedAt * 1000).toISOString());
+    expect(noMarkWarns()).toHaveLength(0);
+  });
+});
+
+describe("subskrypcja zakończona bez znacznika pełnego zwrotu — pełny opłacony okres i warn", () => {
+  it("incomplete_expired bez znacznika, ended_at przed okresem faktury → pełny okres z faktury, jeden warn bez ucięcia", async () => {
+    const before = row({ status: "canceled", canceledAt: new Date() });
+    const endedAt = sec(new Date(Date.now() - DAY_MS));
+    const period = { start: new Date(Date.now() + DAY_MS), end: new Date(Date.now() + 31 * DAY_MS) };
+    retrieveSubscription.mockResolvedValue({ id: "sub_1", status: "incomplete_expired", ended_at: endedAt });
+
+    f.selects.push([before]);
+    expect(await renewalPaid(period)).toBe(200);
+
+    const after = rowAfter(before);
+    expect(after.currentPeriodEnd).toEqual(new Date(sec(period.end) * 1000));
+    expect(after.currentPeriodStart).toEqual(new Date(sec(period.start) * 1000));
+    expect(cappedWarns()).toHaveLength(0);
+    const warns = noMarkWarns();
+    expect(warns).toHaveLength(1);
+    expect(warns[0]).toEqual({
+      eventId: expect.any(String),
+      invoiceId: "in_renewal",
+      stripeSubscriptionId: "sub_1",
+      subscriptionId: "sub-local",
+      salonId: "salon-1",
+      invoicePeriodStart: new Date(sec(period.start) * 1000).toISOString(),
+      invoicePeriodEnd: new Date(sec(period.end) * 1000).toISOString(),
+      endedAt: new Date(endedAt * 1000).toISOString(),
+    });
+  });
+
+  it("regresja: koniec windykacji (canceled od razu, bez zwrotu, ended_at w przeszłości) + spóźnione invoice.paid → pełny opłacony okres, mode full, jeden warn", async () => {
+    const period = { start: new Date(Date.now() - 2 * DAY_MS), end: new Date(Date.now() + 28 * DAY_MS) };
+    const endedAt = sec(new Date(Date.now() - DAY_MS));
+    const before = row({
+      status: "canceled",
+      canceledAt: new Date(endedAt * 1000),
+      currentPeriodStart: new Date(Date.now() - 32 * DAY_MS),
+      currentPeriodEnd: period.start,
+    });
+    retrieveSubscription.mockResolvedValue({
+      id: "sub_1",
+      status: "canceled",
+      cancel_at_period_end: false,
+      canceled_at: endedAt,
+      ended_at: endedAt,
+      cancellation_details: { comment: null },
+    });
+
+    f.selects.push([before]);
+    expect(await renewalPaid(period)).toBe(200);
+
+    const after = rowAfter(before);
+    expect(after.status).toBe("canceled");
+    expect(after.currentPeriodEnd).toEqual(new Date(sec(period.end) * 1000));
+    expect(after.currentPeriodStart).toEqual(new Date(sec(period.start) * 1000));
+    expect(resolveSalonAccess([accessRow(after)], new Date())).toEqual(
+      expect.objectContaining({ mode: "full", state: "canceled" })
+    );
+    expect(cappedWarns()).toHaveLength(0);
+    expect(noMarkWarns()).toHaveLength(1);
   });
 });
 
@@ -365,6 +462,7 @@ describe("spóźnione invoice.paid — pełny okres zostaje (kontrola)", () => {
     expect(after.currentPeriodEnd).toEqual(new Date(sec(period.end) * 1000));
     expect(after.currentPeriodStart).toEqual(new Date(sec(period.start) * 1000));
     expect(cappedWarns()).toHaveLength(0);
+    expect(noMarkWarns()).toHaveLength(0);
   });
 
   it("Stripe canceled bez ended_at (null) → dotychczasowe zachowanie: pełny okres z faktury", async () => {
