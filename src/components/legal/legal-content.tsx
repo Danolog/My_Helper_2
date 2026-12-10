@@ -25,11 +25,11 @@ function Block({ block }: { block: LegalBlock }) {
   switch (block.type) {
     case "heading":
       return block.level === 2 ? (
-        <h2 className="pt-6 text-xl font-semibold tracking-tight md:text-2xl">
+        <h2 id={block.id} className="pt-6 text-xl font-semibold tracking-tight md:text-2xl">
           <Inline nodes={block.content} />
         </h2>
       ) : (
-        <h3 className="pt-3 text-lg font-semibold">
+        <h3 id={block.id} className="pt-3 text-lg font-semibold">
           <Inline nodes={block.content} />
         </h3>
       );

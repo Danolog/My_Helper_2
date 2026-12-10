@@ -8,6 +8,7 @@
  * obsługuje ta, którą wybiera `PAID_TERMS_PUBLISHED`.
  */
 import { PAID_TERMS_PUBLISHED } from "@/lib/legal/documents";
+import { SUPPORT_CONTACT } from "@/lib/support-contact";
 import { type LegalTextChange, withLegalChanges } from "./variant";
 
 /** Polityka prywatności bez płatnej subskrypcji. */
@@ -298,6 +299,80 @@ Te dane nie są wysyłane do nas. Usuniesz je, czyszcząc dane strony w przeglą
 Kontakt w sprawie danych osobowych: **kontakt@nordsignal.cc**. Nie wyznaczyliśmy inspektora ochrony danych.
 
 Aktualną wersję polityki i jej datę zawsze znajdziesz na tej stronie. Zmiana zasad pokazywania numeru BLIK wymaga ponownego potwierdzenia przez właściciela.
+
+## Kontakt z salonami {#kontakt-z-salonami}
+
+Ta część dotyczy salonów, które nie mają jeszcze konta w MyHelper, a którym proponujemy udział w bezpłatnych testach aplikacji. Za te dane odpowiada MyHelper (administrator, dane w pkt 1). Dane salonu, np. jego nazwa i adres, są danymi osobowymi wtedy, gdy salon prowadzi osoba fizyczna, zwłaszcza gdy w nazwie jest imię i nazwisko właściciela.
+
+Z salonami kontaktujemy się na trzy sposoby:
+- **wizyta w salonie** w godzinach otwarcia. Rozmawia człowiek z naszej strony, nie program. Przy wizycie zostawiamy ulotkę z informacją o danych;
+- **jeden list papierowy** zaadresowany na salon, na adres lokalu. Nigdy na adres domowy właściciela;
+- **e-mail, tylko po Twojej zgodzie.** Zgodę dajesz na stronie zapisu do testów (/beta), na papierowej karcie albo ustnie w rozmowie w salonie.
+
+Bez Twojej zgody nie wysyłamy e-maili, nie dzwonimy, nie wysyłamy SMS-ów ani wiadomości w komunikatorach. Po liście albo wizycie nie ponawiamy kontaktu, chyba że sam o to poprosisz.
+
+### Skąd mamy dane salonu
+- Nazwę i adres lokalu salonu, adres jego strony i sposób przyjmowania zapisów przepisujemy ręcznie, salon po salonie, z miejsc, w których salon sam je opublikował: z jego strony internetowej, profilu w serwisie rezerwacji albo wizytówki w wyszukiwarce. W liście i na ulotce podajemy, z którego z tych miejsc pochodzą dane Twojego salonu i z jakiego dnia.
+- Nie używamy programów do automatycznego zbierania danych ani kupionych baz. Nie przepisujemy hurtem list salonów z serwisów rezerwacji ani opinii ich klientów.
+- W Centralnej Ewidencji i Informacji o Działalności Gospodarczej (CEIDG) sprawdzamy tylko, czy firma działa. Nie przepisujemy stamtąd danych, w szczególności adresu domowego, e-maila ani telefonu.
+- Pozostałe dane podajesz sam: w rozmowie w salonie, na karcie zgody, w formularzu na stronie /beta albo w wiadomości, którą do nas wyślesz.
+
+### Jakie dane zapisujemy
+**W bazie salonów do testów:**
+- nazwę salonu w brzmieniu z szyldu albo strony, miasto i dzielnicę, rodzaj salonu, adres lokalu, adres strony albo profilu, system rezerwacji, z którego salon korzysta, wielkość salonu (liczba stanowisk albo przedział) i rok otwarcia;
+- źródło danych (adres strony, z której je przepisaliśmy) i datę, z której pochodzą;
+- krótką notatkę o salonie jako firmie (np. „zapisy tylko telefonicznie”, „nowe otwarcie”) i **naszą ocenę od 1 do 5, czy testy mogą się salonowi przydać.** Nie zapisujemy opinii klientów salonu, ocen osób, informacji o życiu prywatnym ani o zdrowiu;
+- przebieg kontaktu: datę, sposób (wizyta, list, e-mail), osobę z naszej strony, wynik (np. zgoda, „nie teraz” z datą, do której mamy się nie odzywać, odmowa) i ustalony następny krok. Nie zapisujemy imion rozmówców ani ich wypowiedzi;
+- po zgodzie na e-maile: adres e-mail podany przez salon, datę zgody, sposób jej udzielenia (formularz /beta, karta albo rozmowa) i wersję treści zgody.
+
+**W formularzu na stronie /beta:** nazwę salonu, miejscowość, adres e-mail, wiadomość (jeśli ją wpiszesz), datę i godzinę wysłania oraz wersję i pełną treść zgody. Formularz nie zapisuje tych danych w bazie aplikacji. Wysyła je jedną wiadomością e-mail na nasz adres kontaktowy, skąd przepisujemy je do bazy salonów do testów. Adres IP osoby, która wysyła formularz, służy jako klucz licznika: z jednego adresu można wysłać najwyżej 5 zgłoszeń na godzinę.
+
+**Na karcie zgody:** nazwę salonu, adres e-mail, datę i podpis.
+
+**Ocena od 1 do 5** pomaga nam wybrać, którym salonom i w jakiej kolejności zaproponujemy testy. Wystawia ją człowiek. Nie ma dla salonu skutków prawnych ani innych istotnych skutków, nie jest decyzją automatyczną w rozumieniu art. 22 RODO (pkt 3, „Decyzje automatyczne”).
+
+Podanie adresu e-mail jest dobrowolne. Bez niego nie wyślemy zaproszenia e-mailem, ale możesz w każdej chwili zapisać się do testów sam na stronie /beta albo napisać na **${SUPPORT_CONTACT}**.
+
+### Po co przetwarzamy dane i na jakiej podstawie
+
+| Cel | Podstawa (RODO) |
+|---|---|
+| Wybór salonów do testów, jednorazowa propozycja udziału w testach przy wizycie albo w liście, prowadzenie bazy salonów i przebiegu kontaktu, ocena od 1 do 5 | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: marketing bezpośredni własnej usługi wobec firm, motyw 47 RODO) |
+| Zaproszenie do testów i wiadomości o testach wysyłane e-mailem | art. 6 ust. 1 lit. a (Twoja zgoda) i art. 398 Prawa komunikacji elektronicznej |
+| Przechowywanie dowodu zgody (karta, wpis w bazie, wiadomość z formularza /beta) | art. 6 ust. 1 lit. c (wykazanie zgody, art. 7 ust. 1 RODO) i lit. f (obrona przed roszczeniami) |
+| Lista salonów, które nie chcą kontaktu („nie kontaktować”) | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: uszanowanie sprzeciwu, żeby nie odezwać się ponownie) |
+| Odpowiedzi na Twoje wiadomości w sprawie testów | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: korespondencja z salonem) |
+| Ochrona formularza /beta przed nadużyciami (adres IP jako klucz licznika) | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: bezpieczeństwo usługi) |
+
+Przed rozpoczęciem kontaktu oceniliśmy, czy nasz interes nie narusza Twoich praw. Zapisujemy tylko dane, które salon sam opublikował, żeby pozyskiwać klientów, i tylko te, bez których nie dotrzemy z listem ani z wizytą. Proponujemy testy jeden raz, bez serii wiadomości i bez łączenia z innymi źródłami. Wynik tej oceny przekażemy Ci na prośbę wysłaną na ${SUPPORT_CONTACT}.
+
+### Komu przekazujemy dane
+- Bazę salonów do testów i przebieg kontaktu prowadzimy sami, na komputerze administratora. Nie udostępniamy ich innym firmom, nie sprzedajemy ich i nie łączymy z innymi bazami.
+- **Google Cloud** (Warszawa): strona /beta i formularz działają na naszych serwerach; logi serwera jak w pkt 2, „Dane techniczne”.
+- **Resend (Plus Five Five, Inc., USA)**: wiadomość ze zgłoszeniem z formularza /beta wysyłamy do siebie przez Resend (pkt 4 i 5).
+- **Upstash** (dane we Frankfurcie, spółka z USA): adres IP osoby wysyłającej formularz /beta jako klucz licznika (pkt 4 i 5).
+- **Dostawca naszej poczty e-mail**: Google Workspace (Google). Dostaje adres e-mail salonu i treść korespondencji.
+- **Operator pocztowy**, który doręcza list: nazwę i adres salonu z koperty.
+
+Przekazanie danych do USA (Resend, Upstash) opisujemy w pkt 5. Organy publiczne dostają dane tylko wtedy, gdy wymaga tego prawo.
+
+### Jak długo przechowujemy dane
+- **Salon, z którym się jeszcze nie skontaktowaliśmy:** 3 miesiące od dnia, z którego pochodzą dane. Potem je usuwamy.
+- **Salon po wizycie albo liście, który się nie odezwał:** najdłużej 6 miesięcy od pierwszego kontaktu.
+- **Salon, który poprosił o kontakt później („nie teraz”):** do ustalonej daty, najdłużej 6 miesięcy od pierwszego kontaktu. Potem odzywamy się jeden raz albo usuwamy dane.
+- **Salon, który zgodził się na e-maile:** adres e-mail i wiadomości o testach do wycofania zgody albo do końca testów, co nastąpi wcześniej. Pozostałe dane z bazy tak jak wyżej, a po założeniu konta jak niżej.
+- **Dowód zgody** (karta, wpis w bazie, wiadomość z formularza /beta): do wycofania zgody albo do końca wysyłki wiadomości o testach, a potem jeszcze 5 lat od ostatniej wiadomości wysłanej na podstawie tej zgody, wyłącznie na wypadek kontroli albo sporu. Potem kartę niszczymy, a wpis i wiadomość usuwamy.
+- **Salon, który założył konto i bierze udział w testach:** od tej chwili jego konto prowadzimy na zasadach z regulaminu i z pozostałych punktów tej polityki. Wpis w bazie salonów do testów usuwamy po 12 miesiącach od założenia konta.
+- **Lista „nie kontaktować”:** gdy salon odmówi albo sprzeciwi się kontaktowi, usuwamy wszystkie jego dane poza nazwą, adresem lokalu, informacją o sprzeciwie i jego datą. Te dane zostają bez ograniczenia czasu, bo tylko dzięki nim nie odezwiemy się ponownie.
+- **Przebieg kontaktu:** usuwamy go razem z danymi salonu, poza zapisem sprzeciwu.
+- **Licznik formularza /beta (adres IP):** 1 godzina od pierwszego zgłoszenia, potem znika automatycznie. Logi serwera: 30 dni (pkt 6).
+
+### Twoje prawa
+**Masz prawo w każdej chwili sprzeciwić się wykorzystaniu danych Twojego salonu do propozycji udziału w testach. Wystarczy napisać albo odpisać NIE na ${SUPPORT_CONTACT} albo powiedzieć to przy wizycie. Wtedy usuniemy dane salonu i więcej się nie odezwiemy. Zachowamy tylko nazwę i adres lokalu na liście „nie kontaktować”.** Sprzeciw wobec marketingu bezpośredniego uwzględniamy zawsze, bez uzasadnienia (art. 21 ust. 2 i 3 RODO).
+
+**Zgodę na e-maile wycofujesz, odpisując NIE na dowolną naszą wiadomość albo pisząc na ${SUPPORT_CONTACT}.** Usuniemy wtedy adres z wysyłki i nie napiszemy ponownie w sprawie testów. Wycofanie zgody nie wpływa na zgodność z prawem wiadomości wysłanych wcześniej. Jeśli masz już konto w MyHelper, wiadomości potrzebne do jego działania (np. reset hasła) wysyłamy dalej, zgodnie z regulaminem.
+
+Masz też prawo dostępu do danych i otrzymania ich kopii, ich sprostowania, usunięcia i ograniczenia przetwarzania oraz skargi do Prezesa Urzędu Ochrony Danych Osobowych (pkt 7). Prośby wysyłaj na ${SUPPORT_CONTACT}. Załatwiamy je w terminach z pkt 7.
 `;
 
 /**
