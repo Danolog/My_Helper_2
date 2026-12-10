@@ -70,6 +70,9 @@ const EXCEPTIONS: Record<string, string> = {
   // Darmowe narzędzie bez konta: POST z tekstem do modelu, bez salonu i bez zapisu w bazie.
   "src/app/api/narzedzia/opis-profilu/route.ts#POST":
     "opis profilu z AI bez konta — nie ma salonu ani zapisu w bazie (tylko liczniki limitu w Upstash)",
+  // Zapis do bety ze strony /beta (kod QR): bez konta i salonu, wiadomość do obsługi zamiast zapisu.
+  // Test: __tests__/api/beta-signup.test.ts.
+  "src/app/api/beta-signup/route.ts#POST": "zapis do bety bez konta — nie ma salonu ani zapisu w bazie (tylko wiadomość do obsługi)",
   // POST tylko dlatego, że kod bonu nie może trafić do adresu URL; trasa niczego nie zapisuje.
   "src/app/api/salons/[id]/vouchers/check/route.ts#POST":
     "podgląd salda bonu po kodzie („mam bon”) — tylko odczyt, bez zapisu; działa także w trybie tylko do odczytu",

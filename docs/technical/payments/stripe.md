@@ -49,7 +49,7 @@ Handle these Stripe events:
 - `customer.subscription.deleted` - Cancellation
 - `invoice.payment_succeeded` - Renewal confirmation
 - `invoice.payment_failed` - Failed payment notification
-- `charge.refunded` - Full refund of a plan payment (withdrawal, terms 14.3) cancels the subscription immediately and ends access now (`currentPeriodEnd` cut to the refund time, read-only panel, new purchase allowed); partial refund only logged; `customer.subscription.deleted` without a refund keeps the paid period
+- `charge.refunded` - Full refund of a plan payment (withdrawal, terms 14.3) cancels the subscription immediately and ends access now (`currentPeriodEnd` cut to the refund time, read-only panel, new purchase allowed); partial refund only logged; `customer.subscription.deleted` without a refund keeps the paid period. A late or retried `invoice.paid` on a subscription ended in Stripe by the full-refund cancel (`cancellation_details.comment = "full_refund"`, set by the app) extends the period at most to its `ended_at` (never `canceled_at`), so it does not restore a plan ended by a full refund; each such cut logs `PAID_PERIOD_CAPPED_AT_ENDED` (ids and period dates only). A subscription ended without that mark (end of dunning, cancel in the Stripe dashboard) keeps the full paid period, as before; when the invoice period runs past `ended_at` it logs `PAID_PERIOD_AFTER_ENDED_NO_REFUND_MARK` (ids and dates only) — check manually in Stripe whether a refund was made and end access by hand if so. Natural end and `cancel_at_period_end` keep the full paid period. Full refunds of a plan are made on an active subscription, never after a manual cancel
 
 ## Opłacona sesja przy zamkniętym zakupie
 

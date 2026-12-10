@@ -39,6 +39,8 @@ const EXCEPTIONS: Record<string, string> = {
   "DELETE /api/client/waiting-list/[id]": "usuwa wpis konta, nie tworzy danych osobowych",
   "POST /api/narzedzia/opis-profilu":
     "darmowe narzędzie bez konta: nie dotyczy żadnego salonu (także demo) i niczego nie zapisuje w bazie, tylko liczniki limitu w Upstash",
+  "POST /api/beta-signup":
+    "zapis do bety bez konta: nie dotyczy żadnego salonu (także demo) i niczego nie zapisuje w bazie, tylko wiadomość do obsługi i licznik limitu",
   "POST /api/clients/[id]/consent-registry":
     "personel salonu z sesji (requireSalonStaff w openConsentPanel, src/lib/consents/panel.ts); gość nie ma dostępu",
   "POST /api/clients/[id]/consent-registry/withdraw":
