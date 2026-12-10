@@ -125,19 +125,19 @@ describe("Polityka prywatności: sekcja „Kontakt z salonami”", () => {
     }
   });
 
-  it("tabela celów i podstaw ma 6 wierszy po 2 kolumny", () => {
+  it("tabela celów i podstaw ma 7 wierszy po 2 kolumny", () => {
     const table = parseLegalMarkdown(salonContactSection(PRIVACY_CONTENT)).find((block) => block.type === "table");
     expect(table?.type).toBe("table");
     if (table?.type !== "table") return;
     expect(table.header.map(plain)).toEqual(["Cel", "Podstawa (RODO)"]);
-    expect(table.rows).toHaveLength(6);
+    expect(table.rows).toHaveLength(7);
     expect(table.rows.every((row) => row.length === 2)).toBe(true);
   });
 
   it("dostawca poczty to Google Workspace, bez znacznika do uzupełnienia", () => {
     const section = salonContactSection(PRIVACY_CONTENT);
     expect(section).toContain(
-      "- **Google Workspace** (Google, poczta e-mail MyHelper): dostaje adres e-mail salonu i treść korespondencji, w tym wiadomości ze zgłoszeniem z formularza /beta. Dane mogą być przetwarzane także w USA (pkt 4 i 5).",
+      `- **Google Workspace (Google Ireland Limited, Irlandia)**: dostawca naszej poczty e-mail. Z tej skrzynki wysyłamy wiadomości do salonów i w niej odbieramy wiadomości na ${SUPPORT_CONTACT}. Google dostaje adres e-mail salonu i treść korespondencji. Dane mogą być przetwarzane także poza Europejskim Obszarem Gospodarczym, w tym w USA, przez Google LLC; podstawą przekazania jest decyzja Komisji Europejskiej o odpowiednim stopniu ochrony (EU-US Data Privacy Framework) i standardowe klauzule umowne.`,
     );
     expect(section).toContain("Przekazanie danych do USA (Resend, Upstash, Google Workspace) opisujemy w pkt 5.");
     expect(section).not.toContain("Dostawca naszej poczty e-mail");
@@ -145,10 +145,26 @@ describe("Polityka prywatności: sekcja „Kontakt z salonami”", () => {
     expect(section).not.toContain("DO UZUPEŁNIENIA");
   });
 
-  it("adres kontaktowy pochodzi z SUPPORT_CONTACT (5 miejsc w sekcji)", () => {
+  it("adres kontaktowy pochodzi z SUPPORT_CONTACT (6 miejsc w sekcji)", () => {
     const section = salonContactSection(PRIVACY_CONTENT);
-    expect(section.split(SUPPORT_CONTACT)).toHaveLength(6);
+    expect(section.split(SUPPORT_CONTACT)).toHaveLength(7);
     expect(section).toContain(`albo napisać na **${SUPPORT_CONTACT}**.`);
+  });
+
+  it.each([
+    ["bez płatności", PRIVACY_CONTENT_WITHOUT_PAYMENTS],
+    ["z płatnościami", PRIVACY_CONTENT_WITH_PAYMENTS],
+  ])("%s: pierwszy kontakt jednym z czterech sposobów, e-mail i telefon bez wcześniejszej zgody (wersja 2)", (_name, content) => {
+    const section = salonContactSection(content);
+    expect(section).toContain("Z salonem kontaktujemy się po raz pierwszy **jednym** z czterech sposobów:\n");
+    expect(section).toContain("- **e-mail** na adres, który salon sam opublikował jako kontakt do salonu. Tę pierwszą wiadomość wysyłamy **bez Twojej wcześniejszej zgody**.");
+    expect(section).toContain("- **telefon** na numer, który salon sam opublikował jako kontakt do salonu, także **bez Twojej wcześniejszej zgody**, w dni robocze między 10:00 a 17:00.");
+    expect(section).toContain("- **Operator telekomunikacyjny**, przez którego dzwonimy: numer telefonu salonu i dane połączenia.");
+    expect(section).toContain("Ten skrócony wpis (lista „nie ponawiać”) usuwamy po 12 miesiącach od pierwszego kontaktu.");
+    expect(section).toContain("Potwierdzenie sprzeciwu wysyłamy najpóźniej w ciągu 7 dni.");
+    expect(section).not.toContain("trzy sposoby");
+    expect(section).not.toContain("tylko po Twojej zgodzie");
+    expect(section).not.toContain("Wersja 2");
   });
 
   it("polityka ma nową datę 10.12.2026, regulamin zostaje w wersji 09.12.2026 (bez 409 przy zakupie)", () => {
