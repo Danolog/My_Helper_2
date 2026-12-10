@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/select";
 import { mutationFetch } from "@/lib/api-client";
 import { APPOINTMENT_NOTES_MAX_LENGTH } from "@/lib/appointment-limits";
-import { bookableEmployees } from "@/lib/employee-roles";
+import { bookableEmployees, bookableSelection } from "@/lib/employee-roles";
 import { checkOutsideSchedule, type DaySchedule } from "@/lib/schedule-utils";
 
 interface Client {
@@ -226,7 +226,11 @@ export function NewAppointmentDialog({
       const data = await res.json();
       if (data.success) {
         // Recepcja nie przyjmuje klientów (przy włączonym przełączniku planów).
-        setEmployees(bookableEmployees(data.data as Employee[]));
+        const bookable = bookableEmployees(data.data as Employee[]);
+        setEmployees(bookable);
+        // Wykonawca z kolumny kalendarza albo z „Umów kolejną” spoza listy (recepcja)
+        // → pusty wybór: pole wyglądałoby na puste, a zapis wysłałby recepcję.
+        setSelectedEmployeeId((selected) => bookableSelection(selected, bookable));
       }
     } catch {
       // Employee list unavailable

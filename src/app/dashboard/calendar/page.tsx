@@ -6,6 +6,7 @@ import { PageSkeleton } from "@/components/skeletons";
 import { useIsBelowMd } from "@/hooks/use-media-query";
 import { useSubscription } from "@/hooks/use-subscription";
 import { readOnlyTitle } from "@/lib/salon-read-only";
+import type { Employee } from "@/types/calendar";
 import { CalendarDialogs } from "./_components/calendar-dialogs";
 import { CalendarGrid } from "./_components/calendar-grid";
 import { CalendarToolbar } from "./_components/calendar-toolbar";
@@ -17,8 +18,10 @@ export default function CalendarPage() {
   // Okienko wizyty („Nie przyszedł”) odświeża wizyty przez ref: nawigacja
   // powstaje przed danymi kalendarza, które zależą od jej daty i widoku.
   const appointmentsChangedRef = useRef<(() => void) | null>(null);
+  // Osoby z kolumn (z rolą) dla kliknięcia w kolumnę i upuszczenia wizyty — z tego samego powodu ref.
+  const employeesRef = useRef<readonly Employee[] | null>(null);
   const isBelowMd = useIsBelowMd();
-  const nav = useCalendarNavigation({ appointmentsChangedRef, forceDayView: isBelowMd });
+  const nav = useCalendarNavigation({ appointmentsChangedRef, employeesRef, forceDayView: isBelowMd });
   // Koniec sesji (wylogowanie, wygaśnięcie po 15 min): okienka z danymi wizyty
   // zamknięte i wyczyszczone, żeby na wspólnym komputerze nic nie zostało.
   useSessionEnd(nav.closeAppointmentUi);
@@ -46,6 +49,10 @@ export default function CalendarPage() {
       void fetchAppointments();
     };
   }, [fetchAppointments]);
+
+  useEffect(() => {
+    employeesRef.current = employees;
+  }, [employees]);
 
   // Compute filtered data
   const { filteredEmployees, filteredEvents, filteredTimeBlocks } =
