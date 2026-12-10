@@ -27,6 +27,7 @@ import { assertSalonRefs } from "@/lib/salon-refs";
 import { toErrorIdentity } from "@/lib/safe-error";
 import { requireWritableSalon } from "@/lib/salon-write-access";
 import { appointments, clients, employees, salons, services, timeBlocks, promoCodes, promotions } from "@/lib/schema";
+import { requireWritablePlanFeature } from "@/lib/server/plan-gate";
 // #193: GET przez forSalon z salonu sesji; POST (publiczny booking, także
 // gość bez sesji) przez forSalon(salonId z żądania) — kontekst RLS salonu,
 // jawne eq(salonId) w każdym warunku i jawne listy kolumn w raw().
@@ -329,7 +330,14 @@ export async function POST(request: Request) {
     // Salon bez pełnego dostępu (koniec okresu próbnego, nieaktywna
     // subskrypcja): panel tylko do odczytu, rezerwacje online wstrzymane (D2).
     // Gość i klientka portalu dostają neutralny komunikat, personel — powód.
-    const salonReadOnly = await requireWritableSalon(salonId, isStaff ? "staff" : "public");
+    // Wizyta z kodem rabatowym: dodatkowo plan (rabaty tylko w Pro), z tego
+    // samego odczytu subskrypcji. Na Basic 403 PLAN_UPGRADE_REQUIRED zamiast
+    // cichego pominięcia kodu: wizyta nie powstaje, usedCount się nie zmienia,
+    // a kwota nie zmienia się bez wiedzy recepcji.
+    const audience = isStaff ? "staff" : "public";
+    const salonReadOnly = promoCodeId
+      ? await requireWritablePlanFeature(salonId, "promotions", audience)
+      : await requireWritableSalon(salonId, audience);
     if (salonReadOnly) return salonReadOnly;
 
     // bookedByUserId WYLACZNIE z sesji (null dla goscia). Wartosc z body jest

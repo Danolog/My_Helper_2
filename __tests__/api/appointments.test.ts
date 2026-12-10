@@ -343,6 +343,16 @@ vi.mock("@/lib/subscription", async (orig) => ({
 }));
 vi.mock("@/lib/salon-write-access", async () => vi.importActual("@/lib/salon-write-access"));
 
+// Bramka planu (rabat przy rezerwacji): przełącznik PLAN_TIERS_ENFORCED podmienia
+// atrapa; domyślnie wyłączony jak w kodzie, blok „bramka planu” włącza go sam.
+const planFlags = vi.hoisted(() => ({ enforced: false }));
+vi.mock("@/lib/plan-access", async (importActual) => ({
+  ...(await importActual<typeof import("@/lib/plan-access")>()),
+  get PLAN_TIERS_ENFORCED() {
+    return planFlags.enforced;
+  },
+}));
+
 // Zdarzenie pomiaru `first_online_booking` (spec kreatora 7.3): osobny moduł
 // z własnymi testami; tu tylko, kiedy trasa go woła.
 const mockRecordFirstOnlineBooking = vi.hoisted(() => vi.fn(async (..._a: unknown[]) => undefined));
@@ -1672,6 +1682,111 @@ describe("POST /api/appointments — rabat liczony przez serwer (P1)", () => {
 
     expect(response.status).toBe(400);
     expect(mockDbInsert).not.toHaveBeenCalled();
+  });
+
+  // Plan Basic nie ma rabatów: wizyta z kodem dostaje 403, a nie ciche
+  // pominięcie kodu, żeby kwota nie zmieniła się bez wiedzy recepcji.
+  describe("bramka planu: kod rabatowy na planie Basic", () => {
+    const UNTIL = new Date("2099-01-01T00:00:00Z");
+    const BASIC_ACCESS: SalonAccess = { state: "active", mode: "full", planSlug: "basic", until: UNTIL };
+    const PRO_ACCESS: SalonAccess = { state: "active", mode: "full", planSlug: "pro", until: UNTIL };
+
+    beforeEach(() => {
+      planFlags.enforced = true;
+      mockGetSalonAccess.mockResolvedValue(BASIC_ACCESS);
+    });
+
+    afterEach(() => {
+      planFlags.enforced = false;
+      mockGetSalonAccess.mockReset();
+      mockGetSalonAccess.mockImplementation(async () => TRIAL_ACCESS);
+    });
+
+    it("Basic + promoCodeId → 403 PLAN_UPGRADE_REQUIRED, wizyta nie powstaje, usedCount bez zmian", async () => {
+      arrangeBooking(promoRow());
+
+      const response = await createAppointment(bookingRequest({ promoCodeId: PROMO_CODE_UUID }));
+      const { status, body } = await parseResponse(response);
+
+      expect(status).toBe(403);
+      expect(body).toMatchObject({ success: false, code: "PLAN_UPGRADE_REQUIRED", feature: "promotions" });
+      expect(mockDbSelect).not.toHaveBeenCalled();
+      expect(mockDbInsert).not.toHaveBeenCalled();
+      expect(mockDbUpdate).not.toHaveBeenCalled();
+    });
+
+    it("Basic + promoCodeId w rezerwacji gościa → 403, bez zapisu", async () => {
+      const { getOptionalSession } = await import("@/lib/session");
+      const { strictRateLimit } = await import("@/lib/rate-limit");
+      vi.mocked(getOptionalSession).mockResolvedValueOnce(null);
+      vi.mocked(strictRateLimit.check).mockReturnValue({ success: true, remaining: 4, reset: 60000 });
+      arrangeBooking(promoRow());
+
+      const response = await createAppointment(
+        bookingRequest({ promoCodeId: PROMO_CODE_UUID, clientId: undefined, guestName: "Anna Nowak", guestPhone: "+48600100200" })
+      );
+
+      expect(response.status).toBe(403);
+      expect(mockDbInsert).not.toHaveBeenCalled();
+      expect(mockDbUpdate).not.toHaveBeenCalled();
+    });
+
+    it("Basic bez kodu → 201 (bramka dotyczy tylko rabatu)", async () => {
+      mockDbSelect
+        .mockReturnValueOnce(chainMock([]))
+        .mockReturnValueOnce(chainMock([]));
+      const insertChain = chainMock([makeAppointment()]);
+      mockDbInsert.mockReturnValue(insertChain);
+
+      const response = await createAppointment(bookingRequest({}));
+
+      expect(response.status).toBe(201);
+      expect(insertedValues(insertChain).promoCodeId).toBeNull();
+    });
+
+    it("Pro + promoCodeId → 201 z rabatem i zwiększeniem usedCount", async () => {
+      mockGetSalonAccess.mockResolvedValue(PRO_ACCESS);
+      const insertChain = arrangeBooking(promoRow());
+
+      const response = await createAppointment(bookingRequest({ promoCodeId: PROMO_CODE_UUID }));
+
+      expect(response.status).toBe(201);
+      expect(insertedValues(insertChain)).toMatchObject({ promoCodeId: PROMO_CODE_UUID, discountAmount: "10.00" });
+      expect(mockDbUpdate).toHaveBeenCalledTimes(1);
+    });
+
+    it("okres próbny (plan wiersza basic) + promoCodeId → 201 z rabatem", async () => {
+      mockGetSalonAccess.mockResolvedValue(TRIAL_ACCESS);
+      const insertChain = arrangeBooking(promoRow());
+
+      const response = await createAppointment(bookingRequest({ promoCodeId: PROMO_CODE_UUID }));
+
+      expect(response.status).toBe(201);
+      expect(insertedValues(insertChain).discountAmount).toBe("10.00");
+    });
+
+    it("przełącznik wyłączony: Basic + promoCodeId → 201 z rabatem (bez zmian)", async () => {
+      planFlags.enforced = false;
+      const insertChain = arrangeBooking(promoRow());
+
+      const response = await createAppointment(bookingRequest({ promoCodeId: PROMO_CODE_UUID }));
+
+      expect(response.status).toBe(201);
+      expect(insertedValues(insertChain).discountAmount).toBe("10.00");
+      expect(mockDbUpdate).toHaveBeenCalledTimes(1);
+    });
+
+    it("tryb tylko do odczytu + promoCodeId → 403 SALON_READ_ONLY (pierwszeństwo przed planem)", async () => {
+      mockGetSalonAccess.mockResolvedValue(EXPIRED_TRIAL_ACCESS);
+      arrangeBooking(promoRow());
+
+      const response = await createAppointment(bookingRequest({ promoCodeId: PROMO_CODE_UUID }));
+      const { status, body } = await parseResponse(response);
+
+      expect(status).toBe(403);
+      expect(body.code).toBe(SALON_READ_ONLY_CODE);
+      expect(mockDbInsert).not.toHaveBeenCalled();
+    });
   });
 });
 

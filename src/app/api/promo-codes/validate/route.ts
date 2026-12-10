@@ -5,6 +5,7 @@ import { validatePromoCodeSchema } from "@/lib/api-validation";
 import { isPromotionTypeFrozen } from "@/lib/features";
 import { requireSalonStaff } from "@/lib/salon-context";
 import { promoCodes, promotions } from "@/lib/schema";
+import { requirePlanFeature } from "@/lib/server/plan-gate";
 import { forSalon } from "@/lib/server/repository";
 import type { z } from "zod";
 // POST /api/promo-codes/validate - Validate a promo code and return discount info
@@ -30,6 +31,11 @@ export const POST = withApiHandler(
     });
     if (guard.error) return guard.error;
     const salonId = guard.ctx.salonId;
+
+    // Kod rabatowy przy rezerwacji z panelu tylko w planie Pro. Na Basic 403
+    // zamiast „kod nieważny”: recepcja widzi powód i umawia bez kodu.
+    const planRefusal = await requirePlanFeature(salonId, "promotions");
+    if (planRefusal) return planRefusal;
 
     const { code } = body;
 

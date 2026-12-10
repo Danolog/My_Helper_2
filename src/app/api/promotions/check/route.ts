@@ -5,6 +5,7 @@ import { logger } from "@/lib/logger";
 import { toErrorIdentity } from "@/lib/safe-error";
 import { promotions, appointments, services } from "@/lib/schema";
 import { frozenModuleResponse } from "@/lib/server/frozen-guard";
+import { requirePlanFeature } from "@/lib/server/plan-gate";
 // Publiczna trasa bez sesji: wszystkie odczyty w jednej transakcji
 // forSalon(salonId z zapytania). Kontekst RLS ustawia wołający, więc RLS nie
 // ogranicza, który salon da się odczytać — zawęża tylko wiersze do salonu
@@ -40,6 +41,10 @@ export async function GET(request: Request) {
         data: { eligible: false, reason: "Invalid parameters" },
       });
     }
+
+    // Druga linia na wypadek odmrożenia: rabaty tylko w planie Pro (Basic: 403).
+    const planRefusal = await requirePlanFeature(salonId, "promotions");
+    if (planRefusal) return planRefusal;
 
     const now = new Date();
 
