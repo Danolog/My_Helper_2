@@ -47,6 +47,7 @@ import {
   requireEmployeeSlot,
   requirePlanFeature,
   requireWritablePlanFeature,
+  salonHasPlanFeature,
 } from "@/lib/server/plan-gate";
 import type { DbTx } from "@/lib/server/repository";
 import { SUBSCRIPTION_LOCK_NAMESPACE } from "@/lib/subscription-lock-namespace";
@@ -208,6 +209,31 @@ describe("planFeatureRefusal / requirePlanFeature", () => {
     flags.enforced = false;
     mockReadAccess.mockResolvedValue(ACCESS.activeBasic);
     expect(await requirePlanFeature(SALON, "inventory")).toBeNull();
+  });
+});
+
+describe("salonHasPlanFeature — publiczne trasy z neutralną odpowiedzią", () => {
+  it("salon Basic → false, bez wpisu w logu (anonimowe żądania nie zapychają logu)", async () => {
+    mockReadAccess.mockResolvedValue(ACCESS.activeBasic);
+    expect(await salonHasPlanFeature(SALON, "promotions")).toBe(false);
+    expect(mockReadAccess).toHaveBeenCalledWith(SALON);
+    expect(logger.info).not.toHaveBeenCalled();
+  });
+
+  it.each(["trialBasic", "activePro", "pastDueGracePro"])("%s → true", async (key) => {
+    mockReadAccess.mockResolvedValue(ACCESS[key]);
+    expect(await salonHasPlanFeature(SALON, "promotions")).toBe(true);
+  });
+
+  it("przełącznik włączony: błąd odczytu → false (fail-closed)", async () => {
+    mockReadAccess.mockRejectedValue(new Error("db down"));
+    expect(await salonHasPlanFeature(SALON, "promotions")).toBe(false);
+  });
+
+  it("przełącznik wyłączony: salon Basic → true (dzisiejsze zachowanie)", async () => {
+    flags.enforced = false;
+    mockReadAccess.mockResolvedValue(ACCESS.activeBasic);
+    expect(await salonHasPlanFeature(SALON, "promotions")).toBe(true);
   });
 });
 
