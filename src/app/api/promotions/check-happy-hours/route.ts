@@ -5,12 +5,15 @@ import { logger } from "@/lib/logger";
 import { toErrorIdentity } from "@/lib/safe-error";
 import { promotions } from "@/lib/schema";
 import { frozenModuleResponse } from "@/lib/server/frozen-guard";
-import { requirePlanFeature } from "@/lib/server/plan-gate";
+import { salonHasPlanFeature } from "@/lib/server/plan-gate";
 // Publiczna trasa bez sesji: odczyt w transakcji forSalon(salonId z zapytania).
 // Kontekst RLS ustawia wołający, więc RLS nie ogranicza, który salon da się
 // odczytać — zawęża tylko wiersze do salonu z zapytania. Zakres trzymają
 // jawna lista kolumn i jawne eq(salonId).
 import { forSalon } from "@/lib/server/repository";
+
+/** Odpowiedź dla terminu bez happy hours — także dla salonu bez rabatów w planie. */
+const NO_PROMOTIONS = { eligible: false, reason: "No applicable happy hours promotions for this time slot" } as const;
 
 /**
  * GET /api/promotions/check-happy-hours
@@ -49,9 +52,12 @@ export async function GET(request: Request) {
       });
     }
 
-    // Druga linia na wypadek odmrożenia: rabaty tylko w planie Pro (Basic: 403).
-    const planRefusal = await requirePlanFeature(salonId, "promotions");
-    if (planRefusal) return planRefusal;
+    // Druga linia na wypadek odmrożenia: rabaty tylko w planie Pro. Trasa jest
+    // publiczna (portal klienta), więc salon Basic dostaje tę samą odpowiedź
+    // co termin bez promocji — anonim nie pozna planu salonu.
+    if (!(await salonHasPlanFeature(salonId, "promotions"))) {
+      return NextResponse.json({ success: true, data: NO_PROMOTIONS });
+    }
 
     const now = new Date();
 
@@ -113,10 +119,7 @@ export async function GET(request: Request) {
     });
 
     if (applicablePromotions.length === 0) {
-      return NextResponse.json({
-        success: true,
-        data: { eligible: false, reason: "No applicable happy hours promotions for this time slot" },
-      });
+      return NextResponse.json({ success: true, data: NO_PROMOTIONS });
     }
 
     // Use the best (highest discount) promotion

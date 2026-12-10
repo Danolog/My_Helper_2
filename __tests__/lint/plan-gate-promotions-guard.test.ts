@@ -2,8 +2,9 @@
 /**
  * Strażnik bramki planu dla rabatów i kodów rabatowych: każda metoda HTTP
  * każdej trasy w `src/app/api/promotions/**` i `src/app/api/promo-codes/**`
- * woła bramkę planu z funkcją `"promotions"` (`requirePlanFeature` albo
- * `requireWritablePlanFeature` z `@/lib/server/plan-gate`) — albo stoi na
+ * woła bramkę planu z funkcją `"promotions"` (`requirePlanFeature`,
+ * `requireWritablePlanFeature` albo — w publicznych trasach z neutralną
+ * odpowiedzią — `salonHasPlanFeature` z `@/lib/server/plan-gate`) — albo stoi na
  * jawnej liście wyjątków z uzasadnieniem. Do tego trasy rdzenia, w których
  * rabat jest jedną z gałęzi (`ROUTES_WITH_PROMOTION_BRANCH`), np. tworzenie
  * wizyty z `promoCodeId`.
@@ -36,7 +37,7 @@ const ROOT = path.resolve(__dirname, "../..");
 const GATED_DIRS = ["src/app/api/promotions", "src/app/api/promo-codes"];
 const HTTP_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
 const GATE_MODULE = "@/lib/server/plan-gate";
-const GATE_FUNCTIONS = new Set(["requirePlanFeature", "requireWritablePlanFeature"]);
+const GATE_FUNCTIONS = new Set(["requirePlanFeature", "requireWritablePlanFeature", "salonHasPlanFeature"]);
 const FEATURE = "promotions";
 
 /**
@@ -45,6 +46,7 @@ const FEATURE = "promotions";
  */
 const ROUTES_WITH_PROMOTION_BRANCH: Record<string, string> = {
   "src/app/api/appointments/route.ts#POST": "wizyta z promoCodeId (kod rabatowy przy rezerwacji)",
+  "src/app/api/appointments/book-package/route.ts#POST": "cała trasa: wizyty po cenie promocji pakietowej",
 };
 
 /** Metody bez bramki, klucz `<plik trasy>#<METODA>`. */

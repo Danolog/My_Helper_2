@@ -9,6 +9,10 @@
  *   const planRefusal = await requirePlanFeature(salonId, "inventory");
  *   if (planRefusal) return planRefusal;
  *
+ * Publiczna trasa bez sesji, której odpowiedź nie może zdradzać planu salonu
+ * (np. sprawdzenie promocji z portalu klienta), pyta `salonHasPlanFeature`
+ * i bez funkcji odpowiada tak, jak salon bez danych tej funkcji.
+ *
  * Trasa zapisu, która ma już bramkę trybu tylko do odczytu, woła zamiast obu
  * bramek `requireWritablePlanFeature` — jeden odczyt subskrypcji zamiast dwóch;
  * tryb tylko do odczytu ma pierwszeństwo, bo jego komunikat jest ważniejszy.
@@ -119,6 +123,18 @@ export async function requirePlanFeature(
   const refusal = planFeatureRefusal(scope, feature);
   if (refusal) logger.info("Salon request refused: plan feature", { salonId, feature, state: access.state });
   return refusal;
+}
+
+/**
+ * Czy plan salonu daje funkcję. Dla publicznych tras, które bez funkcji
+ * odpowiadają neutralnie (jak salon bez jej danych) zamiast 403 — anonim nie
+ * pozna planu salonu. Bez wpisu w logu: wołają ją anonimowe żądania.
+ * Fail-closed jak `requirePlanFeature` (błąd odczytu przy włączonym
+ * przełączniku → `false`).
+ */
+export async function salonHasPlanFeature(salonId: string, feature: PlanFeature): Promise<boolean> {
+  const { scope } = await getSalonPlanAccess(salonId);
+  return planAllows(scope, feature);
 }
 
 /**

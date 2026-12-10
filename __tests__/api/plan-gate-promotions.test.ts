@@ -6,8 +6,10 @@
  * podaje atrapa `readSalonWriteAccess` (setup.ts), a bramka
  * (`@/lib/server/plan-gate`) i trasy są prawdziwe.
  *
- *   - Basic → 403 `PLAN_UPGRADE_REQUIRED` na każdej metodzie każdej trasy,
+ *   - Basic → 403 `PLAN_UPGRADE_REQUIRED` na każdej metodzie każdej trasy panelu,
  *     bez odczytu i zapisu danych rabatów (forSalon niewołany);
+ *   - Basic na publicznych `check*` → ta sama odpowiedź co salon bez promocji
+ *     (200, „brak promocji”), bez odczytu rabatów: anonim nie pozna planu salonu;
  *   - Pro i okres próbny → trasa działa jak dotąd;
  *   - przełącznik wyłączony → Basic bez zmian (200/201);
  *   - tryb tylko do odczytu ma pierwszeństwo przy zapisie (403 `SALON_READ_ONLY`);
@@ -153,20 +155,33 @@ const CALLS: Call[] = [
     session: "receptionist",
     run: () => validatePromoCode(jsonRequest("/api/promo-codes/validate", "POST", { code: "lato", salonId: SALON_A })),
   },
+];
+
+type PublicCheck = { name: string; run: () => Promise<Response>; noPromotions: unknown };
+
+/**
+ * Publiczne trasy sprawdzenia promocji (bez sesji, wołane z portalu klienta).
+ * `noPromotions` to odpowiedź dla salonu bez pasującej promocji — tę samą
+ * dostaje salon Basic, żeby odpowiedź nie zdradzała planu.
+ */
+const PUBLIC_CHECKS: PublicCheck[] = [
   {
     name: "GET /api/promotions/check",
-    session: "guest",
     run: () => checkBuy2Get1(jsonRequest(`/api/promotions/check?salonId=${SALON_A}&clientId=${CLIENT_ID}&serviceId=${SERVICE_ID}`, "GET")),
+    noPromotions: { success: true, data: { eligible: false, reason: "No applicable buy2get1 promotions" } },
   },
   {
     name: "GET /api/promotions/check-happy-hours",
-    session: "guest",
     run: () => checkHappyHours(jsonRequest(`/api/promotions/check-happy-hours?salonId=${SALON_A}&date=2026-12-14&time=10:00`, "GET")),
+    noPromotions: {
+      success: true,
+      data: { eligible: false, reason: "No applicable happy hours promotions for this time slot" },
+    },
   },
   {
     name: "GET /api/promotions/check-package",
-    session: "guest",
     run: () => checkPackage(jsonRequest(`/api/promotions/check-package?salonId=${SALON_A}`, "GET")),
+    noPromotions: { success: true, data: [] },
   },
 ];
 
@@ -208,6 +223,36 @@ describe("rabaty na planie Basic (przełącznik włączony)", () => {
     expect(m.insertedValues).toEqual([]);
     expect(m.writes).toEqual([]);
     expect(accessMock).toHaveBeenCalledWith(SALON_A);
+  });
+
+  it.each(PUBLIC_CHECKS)("$name (publiczna) → odpowiedź „brak promocji”, bez odczytu rabatów", async (call) => {
+    const res = await call.run();
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(call.noPromotions);
+    expect(m.rlsSalonIds()).toEqual([]);
+    expect(accessMock).toHaveBeenCalledWith(SALON_A);
+  });
+
+  it.each(PUBLIC_CHECKS)("$name: odpowiedź Basic nie różni się od salonu Pro bez promocji", async (call) => {
+    const basic = await (await call.run()).json();
+
+    accessMock.mockResolvedValue({ ...PRO });
+    m.txRows.push([]);
+    const proWithoutPromotions = await (await call.run()).json();
+
+    expect(basic).toEqual(proWithoutPromotions);
+    expect(m.rlsSalonIds()).toEqual([SALON_A]);
+  });
+
+  it.each(PUBLIC_CHECKS)("$name: błąd odczytu subskrypcji → „brak promocji” (fail-closed)", async (call) => {
+    accessMock.mockRejectedValue(new Error("db down"));
+
+    const res = await call.run();
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(call.noPromotions);
+    expect(m.rlsSalonIds()).toEqual([]);
   });
 
   it("błąd odczytu subskrypcji → odmowa (fail-closed), bez odczytu rabatów", async () => {
@@ -345,6 +390,16 @@ describe("przełącznik wyłączony (dzisiejsze zachowanie)", () => {
 
     expect(res.status).toBe(200);
     expect(body.data).toMatchObject({ valid: true, discountValue: 20 });
+  });
+
+  it("Basic: pakiety w portalu → odczyt pakietów jak dotąd", async () => {
+    m.txRows.push([]);
+
+    const res = await checkPackage(jsonRequest(`/api/promotions/check-package?salonId=${SALON_A}`, "GET"));
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ success: true, data: [] });
+    expect(m.rlsSalonIds()).toEqual([SALON_A]);
   });
 
   it("Basic: utworzenie kodu → 201", async () => {
