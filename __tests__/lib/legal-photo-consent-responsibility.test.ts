@@ -11,6 +11,7 @@ import { TERMS_CONTENT, TERMS_CONTENT_WITHOUT_PAYMENTS } from "@/lib/legal/conte
 import {
   LEGAL_DOCUMENTS,
   PAID_DOCS_VERSION,
+  PRIVACY_VERSION_WITH_PAYMENTS,
   PRIVACY_VERSION_WITHOUT_PAYMENTS,
   TERMS_VERSION_WITHOUT_PAYMENTS,
 } from "@/lib/legal/documents";
@@ -53,6 +54,6 @@ describe("odpowiedzialność salonu za dane kontaktowe i zgody na zdjęcia", () 
   it("polityka prywatności: wersja bez płatności 10.12.2026 (zdjęcia z wizyt i wiadomości o wolnych terminach), obowiązuje wersja płatna", () => {
     expect(PRIVACY_VERSION_WITHOUT_PAYMENTS).toBe("2026-12-10");
     expect(PRIVACY_CONTENT_WITHOUT_PAYMENTS.startsWith("Wersja: 10.12.2026 · obowiązuje od: 10.12.2026\n")).toBe(true);
-    expect(LEGAL_DOCUMENTS.privacy.version).toBe(PAID_DOCS_VERSION);
+    expect(LEGAL_DOCUMENTS.privacy.version).toBe(PRIVACY_VERSION_WITH_PAYMENTS);
   });
 });

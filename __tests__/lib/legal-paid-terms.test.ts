@@ -32,6 +32,7 @@ import {
   LEGAL_DOCUMENTS,
   PAID_DOCS_VERSION,
   PAID_TERMS_PUBLISHED,
+  PRIVACY_VERSION_WITH_PAYMENTS,
   PRIVACY_VERSION_WITHOUT_PAYMENTS,
   TERMS_VERSION_WITHOUT_PAYMENTS,
   type LegalDocuments,
@@ -72,9 +73,9 @@ describe("przełącznik wersji płatnej", () => {
     expect(PRIVACY_CONTENT).toBe(PRIVACY_CONTENT_WITH_PAYMENTS);
     expect(SUBPROCESSORS_CONTENT).toBe(SUBPROCESSORS_CONTENT_WITH_PAYMENTS);
     expect(LEGAL_DOCUMENTS.terms.version).toBe(PAID_DOCS_VERSION);
-    expect(LEGAL_DOCUMENTS.privacy.version).toBe(PAID_DOCS_VERSION);
+    expect(LEGAL_DOCUMENTS.privacy.version).toBe(PRIVACY_VERSION_WITH_PAYMENTS);
     expect(LEGAL_DOCUMENTS.terms.version).not.toBe(TERMS_VERSION_WITHOUT_PAYMENTS);
-    expect(LEGAL_DOCUMENTS.privacy.version).not.toBe(PRIVACY_VERSION_WITHOUT_PAYMENTS);
+    expect(PRIVACY_CONTENT_WITH_PAYMENTS).not.toBe(PRIVACY_CONTENT_WITHOUT_PAYMENTS);
     expect(SUBPROCESSORS_CONTENT).not.toBe(SUBPROCESSORS_CONTENT_WITHOUT_PAYMENTS);
   });
 
@@ -84,15 +85,16 @@ describe("przełącznik wersji płatnej", () => {
   it("wersja płatna różni się od obu wersji bez płatności (zgoda na inną wersję dostaje 409)", () => {
     expect(PAID_DOCS_VERSION).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(PAID_DOCS_VERSION).not.toBe(TERMS_VERSION_WITHOUT_PAYMENTS);
-    expect(PAID_DOCS_VERSION).not.toBe(PRIVACY_VERSION_WITHOUT_PAYMENTS);
+    // Polityki się nie akceptuje, więc jej wersja może być równa wersji bez płatności.
+    expect(PRIVACY_VERSION_WITH_PAYMENTS).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
-  it("nagłówki wersji płatnych zgodne z PAID_DOCS_VERSION, bez płatności z rejestrem", () => {
+  it("nagłówki wersji płatnych zgodne z rejestrem (regulamin PAID_DOCS_VERSION, polityka PRIVACY_VERSION_WITH_PAYMENTS)", () => {
     expect(headerVersion(TERMS_CONTENT_WITH_PAYMENTS)).toBe(PAID_DOCS_VERSION);
-    expect(headerVersion(PRIVACY_CONTENT_WITH_PAYMENTS)).toBe(PAID_DOCS_VERSION);
+    expect(headerVersion(PRIVACY_CONTENT_WITH_PAYMENTS)).toBe(PRIVACY_VERSION_WITH_PAYMENTS);
     expect(headerVersion(TERMS_CONTENT_WITHOUT_PAYMENTS)).toBe(TERMS_VERSION_WITHOUT_PAYMENTS);
     expect(headerVersion(PRIVACY_CONTENT_WITHOUT_PAYMENTS)).toBe(PRIVACY_VERSION_WITHOUT_PAYMENTS);
-    const [y, m, d] = PAID_DOCS_VERSION.split("-");
+    const [y, m, d] = PRIVACY_VERSION_WITH_PAYMENTS.split("-");
     expect(SUBPROCESSORS_CONTENT_WITH_PAYMENTS.startsWith(`Stan na: ${d}.${m}.${y}\n`)).toBe(true);
   });
 
@@ -100,7 +102,7 @@ describe("przełącznik wersji płatnej", () => {
     const documents: LegalDocuments = {
       ...LEGAL_DOCUMENTS,
       terms: { ...LEGAL_DOCUMENTS.terms, version: PAID_DOCS_VERSION },
-      privacy: { ...LEGAL_DOCUMENTS.privacy, version: PAID_DOCS_VERSION },
+      privacy: { ...LEGAL_DOCUMENTS.privacy, version: PRIVACY_VERSION_WITH_PAYMENTS },
     };
     const content: LegalContent = {
       ...LEGAL_CONTENT,

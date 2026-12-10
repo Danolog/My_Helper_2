@@ -1,7 +1,8 @@
 /**
  * Minimalny parser markdownu dla treści dokumentów prawnych.
  *
- * Obsługuje tylko to, czego używają dokumenty: nagłówki `##` i `###`, akapity
+ * Obsługuje tylko to, czego używają dokumenty: nagłówki `##` i `###` (z opcjonalną
+ * kotwicą na końcu, np. `## Tytuł {#tytul}`, z której powstaje `id` nagłówka), akapity
  * (kolejne wiersze akapitu to złamania wiersza), listy punktowane i numerowane
  * (z jednym poziomem zagnieżdżenia), tabele, linię poziomą oraz w tekście
  * pogrubienie, kod i odnośniki. Wynik to struktura danych, a nie HTML: strona
@@ -36,7 +37,13 @@ export type LegalList = {
 export type LegalTableRow = readonly (readonly LegalInline[])[];
 
 export type LegalBlock =
-  | { readonly type: "heading"; readonly level: 2 | 3; readonly content: readonly LegalInline[] }
+  | {
+      readonly type: "heading";
+      readonly level: 2 | 3;
+      readonly content: readonly LegalInline[];
+      /** Kotwica z `{#id}` na końcu nagłówka (link `/strona#id`); brak, gdy nagłówek jej nie ma. */
+      readonly id?: string;
+    }
   | { readonly type: "paragraph"; readonly content: readonly LegalInline[] }
   | LegalList
   | { readonly type: "table"; readonly header: LegalTableRow; readonly rows: readonly LegalTableRow[] }
@@ -45,6 +52,8 @@ export type LegalBlock =
 // Wiersz listy: wcięcie, znacznik („-” albo „N.”) i treść.
 const LIST_ITEM = /^(\s*)(?:(\d+)\.|-)\s+(.*)$/;
 const HEADING = /^(#{2,3})\s+(.*)$/;
+// Kotwica na końcu nagłówka: małe litery, cyfry i myślniki, np. `{#kontakt-z-salonami}`.
+const HEADING_ANCHOR = /\s*\{#([a-z0-9]+(?:-[a-z0-9]+)*)\}$/;
 const RULE = /^-{3,}$/;
 // Wiersz oddzielający nagłówek tabeli od wierszy, np. `|---|:---:|`.
 const TABLE_SEPARATOR = /^\|[\s|:-]+\|$/;
@@ -157,11 +166,20 @@ export function parseLegalMarkdown(source: string): LegalBlock[] {
     const heading = HEADING.exec(trimmed);
     if (heading !== null) {
       close();
-      blocks.push({
-        type: "heading",
-        level: heading[1] === "##" ? 2 : 3,
-        content: parseLegalInline(heading[2] ?? ""),
-      });
+      const headingText = heading[2] ?? "";
+      const anchor = HEADING_ANCHOR.exec(headingText);
+      const id = anchor?.[1];
+      const level = heading[1] === "##" ? 2 : 3;
+      if (anchor === null || id === undefined) {
+        blocks.push({ type: "heading", level, content: parseLegalInline(headingText) });
+      } else {
+        blocks.push({
+          type: "heading",
+          level,
+          content: parseLegalInline(headingText.slice(0, anchor.index)),
+          id,
+        });
+      }
       continue;
     }
 

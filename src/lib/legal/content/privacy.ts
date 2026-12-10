@@ -8,6 +8,7 @@
  * obsługuje ta, którą wybiera `PAID_TERMS_PUBLISHED`.
  */
 import { PAID_TERMS_PUBLISHED } from "@/lib/legal/documents";
+import { SUPPORT_CONTACT } from "@/lib/support-contact";
 import { type LegalTextChange, withLegalChanges } from "./variant";
 
 /** Polityka prywatności bez płatnej subskrypcji. */
@@ -195,6 +196,7 @@ Pełna, aktualna lista dostawców, którzy przetwarzają dane w naszym imieniu, 
 | SMSAPI (LINK Mobility Poland sp. z o.o., Gliwice) | Polska | numer telefonu odbiorcy i treść SMS-a | zapasowa wysyłka SMS-ów: tylko wtedy, gdy wysyłka przez JustSend jest wyłączona |
 | Resend (Plus Five Five, Inc.) | USA | adres e-mail odbiorcy, temat i treść wiadomości (e-mail z potwierdzeniem zamówienia bonu zawiera numer BLIK do bonów właściciela salonu), a przy bonie podarunkowym także załącznik PDF z kodem bonu, imieniem osoby obdarowanej i dedykacją | e-maile z aplikacji, np. potwierdzenie adresu e-mail, reset hasła, bony podarunkowe, prośby o zgodę na zdjęcie z wizyty z linkiem do decyzji i do wycofania zgody oraz wiadomości salonów o wolnych terminach |
 | Upstash, Inc. | dane w regionie eu-central-1 (Frankfurt, Niemcy); spółka z siedzibą w USA | adres IP osoby sprawdzającej wolne terminy albo saldo bonu, korzystającej z opisu profilu z AI albo otwierającej link w sprawie zgody oraz skrót (HMAC) adresu e-mail odbiorcy wiadomości o bonie, użyte jako klucze liczników | ochrona przed nadużyciami |
+| Google Workspace (Google) | centra danych Google, także poza EOG, w tym w USA | adres e-mail nadawcy, treść wiadomości i załączniki przesłane na ${SUPPORT_CONTACT}, nasze odpowiedzi | poczta e-mail MyHelper: odpowiedzi na wiadomości, wnioski dotyczące danych osobowych, kontakt z salonami w sprawie testów |
 | **Każda osoba rezerwująca wizytę z zadatkiem w danym salonie, po włączeniu zadatków** (obecnie nikt, bo zadatki są niedostępne) | — | **numer BLIK do zadatków właściciela salonu** | wpłata zadatku |
 | **Każda osoba zamawiająca bon w danym salonie** | — | **numer BLIK do bonów właściciela salonu**, na ekranie po zamówieniu i w e-mailu z potwierdzeniem zamówienia | wpłata za bon |
 | Personel salonu | — | dane klientów i wizyt własnego salonu, historia powiadomień, opinie | obsługa klientów |
@@ -212,9 +214,10 @@ Serwery i baza danych (Google Cloud, Warszawa), funkcje AI (Google Cloud Vertex 
 
 Do USA mogą trafić dane przekazywane:
 - **Resend (Plus Five Five, Inc.)**: e-maile z aplikacji;
-- **Upstash, Inc.**: dane liczników są przechowywane we Frankfurcie, ale umowa z Upstash dopuszcza ich przetwarzanie także poza EOG, w tym przez spółkę w USA (np. przy wsparciu technicznym).
+- **Upstash, Inc.**: dane liczników są przechowywane we Frankfurcie, ale umowa z Upstash dopuszcza ich przetwarzanie także poza EOG, w tym przez spółkę w USA (np. przy wsparciu technicznym);
+- **Google Workspace (Google LLC)**: poczta e-mail MyHelper, czyli wiadomości wysłane na ${SUPPORT_CONTACT} i nasze odpowiedzi.
 
-Podstawą przekazania danych do Resend jest decyzja wykonawcza Komisji Europejskiej (UE) 2023/1795 o odpowiednim stopniu ochrony w ramach **EU-U.S. Data Privacy Framework**. Resend jest na oficjalnej liście tego programu. Podstawą przekazania danych do Upstash są **standardowe klauzule umowne** (decyzja wykonawcza Komisji (UE) 2021/914, moduł 2), włączone do umowy powierzenia z Upstash. Kopię zabezpieczeń dostaniesz, pisząc na kontakt@nordsignal.cc.
+Podstawą przekazania danych do Resend jest decyzja wykonawcza Komisji Europejskiej (UE) 2023/1795 o odpowiednim stopniu ochrony w ramach **EU-U.S. Data Privacy Framework**. Resend jest na oficjalnej liście tego programu. Podstawą przekazania danych do Upstash są **standardowe klauzule umowne** (decyzja wykonawcza Komisji (UE) 2021/914, moduł 2), włączone do umowy powierzenia z Upstash. Podstawą przekazania danych do Google LLC jest ta sama decyzja o **EU-U.S. Data Privacy Framework**. Google LLC jest na oficjalnej liście programu, a umowa z Google zawiera dodatkowo standardowe klauzule umowne. Kopię zabezpieczeń dostaniesz, pisząc na kontakt@nordsignal.cc.
 
 ## 6. Jak długo przechowujemy dane
 
@@ -297,7 +300,92 @@ Te dane nie są wysyłane do nas. Usuniesz je, czyszcząc dane strony w przeglą
 
 Kontakt w sprawie danych osobowych: **kontakt@nordsignal.cc**. Nie wyznaczyliśmy inspektora ochrony danych.
 
-Aktualną wersję polityki i jej datę zawsze znajdziesz na tej stronie. Zmiana zasad pokazywania numeru BLIK wymaga ponownego potwierdzenia przez właściciela.
+Aktualną wersję polityki i jej datę zawsze znajdziesz na tej stronie. Zmiany z 10.12.2026: dodaliśmy część „Kontakt z salonami” o salonach, którym proponujemy udział w testach, oraz Google Workspace jako dostawcę naszej poczty e-mail (pkt 4 i 5). Zmiana zasad pokazywania numeru BLIK wymaga ponownego potwierdzenia przez właściciela.
+
+## Kontakt z salonami {#kontakt-z-salonami}
+
+Ta część dotyczy salonów, które nie mają jeszcze konta w MyHelper, a którym proponujemy udział w bezpłatnych testach aplikacji. Za te dane odpowiada MyHelper (administrator, dane w pkt 1). Dane salonu, np. jego nazwa, adres, e-mail i telefon, są danymi osobowymi wtedy, gdy salon prowadzi osoba fizyczna, zwłaszcza gdy w nazwie jest imię i nazwisko właściciela. Imię osoby prowadzącej salon jest daną osobową zawsze.
+
+Z salonem kontaktujemy się po raz pierwszy **jednym** z czterech sposobów:
+- **wizyta w salonie** w godzinach otwarcia. Rozmawia człowiek z naszej strony, nie program. Przy wizycie zostawiamy ulotkę z informacją o danych;
+- **jeden list papierowy** zaadresowany na salon, na adres lokalu. Nigdy na adres domowy właściciela;
+- **e-mail** na adres, który salon sam opublikował jako kontakt do salonu. Tę pierwszą wiadomość wysyłamy **bez Twojej wcześniejszej zgody**. To zwykły tekst bez załączników i bez linku do rejestracji, z pełną informacją o danych w stopce i z możliwością rezygnacji jednym słowem: NIE;
+- **telefon** na numer, który salon sam opublikował jako kontakt do salonu, także **bez Twojej wcześniejszej zgody**, w dni robocze między 10:00 a 17:00. Na początku rozmowy mówimy, kim jesteśmy, skąd mamy numer i jak zrezygnować. Nie nagrywamy rozmów i nie zostawiamy wiadomości na poczcie głosowej.
+
+Wiadomości e-mail wysyła i dzwoni wyłącznie administrator (pkt 1) osobiście, ręcznie, bez programów do masowej wysyłki i bez automatycznych połączeń. Nie łączymy kanałów: po liście nie piszemy e-maila, po e-mailu nie dzwonimy, po wizycie nie piszemy. Do pierwszego e-maila wysyłamy najwyżej jedno krótkie przypomnienie, nie wcześniej niż po 10 dniach roboczych. Po telefonie nie dzwonimy ponownie, chyba że sam wskażesz termin. Brak odpowiedzi traktujemy jak odmowę i więcej się nie odzywamy.
+
+Nie wysyłamy SMS-ów ani wiadomości w komunikatorach i serwisach społecznościowych (np. WhatsApp, Messenger, Instagram, Facebook), chyba że sam o to poprosisz. Zaproszenie do testów ze szczegółami i linkiem do rejestracji wysyłamy e-mailem dopiero po Twojej zgodzie (pkt „Po co przetwarzamy dane”).
+
+### Skąd mamy dane salonu
+- Nazwę i adres lokalu salonu, adres jego strony, sposób przyjmowania zapisów, **e-mail i telefon salonu, imię osoby prowadzącej salon oraz liczbę opinii o salonie** przepisujemy ręcznie, salon po salonie, z miejsc, w których salon sam je opublikował: z jego strony internetowej, profilu w serwisie rezerwacji (np. Booksy, Fresha), wizytówki w wyszukiwarce (np. Google) albo firmowej strony salonu w serwisie społecznościowym. Przy każdej z tych danych zapisujemy adres strony, z której ją wzięliśmy, i datę. W pierwszym e-mailu, w liście, na ulotce i w rozmowie podajemy, skąd pochodzą dane Twojego salonu.
+- E-mail i telefon bierzemy tylko wtedy, gdy salon sam podaje je jako kontakt do salonu. Imię osoby prowadzącej bierzemy tylko wtedy, gdy salon sam je pokazuje (np. na szyldzie, w nazwie firmy, w opisie „o nas”). Nie zapisujemy nazwisk.
+- Nie korzystamy z prywatnych profili osób (np. prywatny Facebook, Instagram, LinkedIn), nie zgadujemy adresów e-mail i nie sprawdzamy ich programami. Nie używamy programów do automatycznego zbierania danych, wyszukiwarek adresów ani kupionych lub wymienianych baz. Nie przepisujemy hurtem list salonów z serwisów rezerwacji. Nie zapisujemy treści opinii klientów, średnich ocen gwiazdkowych, imion pracowników ani danych klientów salonu.
+- W Centralnej Ewidencji i Informacji o Działalności Gospodarczej (CEIDG) sprawdzamy tylko, czy firma działa. Nie przepisujemy stamtąd danych, w szczególności adresu domowego, e-maila, telefonu ani imienia.
+- Pozostałe dane podajesz sam: w rozmowie w salonie albo przez telefon, na karcie zgody, w formularzu na stronie /beta albo w wiadomości, którą do nas wyślesz.
+
+### Jakie dane zapisujemy
+**W bazie salonów do testów:**
+- nazwę salonu w brzmieniu z szyldu albo strony, miasto i dzielnicę, rodzaj salonu, adres lokalu, adres strony albo profilu, system rezerwacji, z którego salon korzysta, wielkość salonu (liczba stanowisk albo przedział) i rok otwarcia;
+- jeśli salon sam je opublikował: **e-mail salonu, telefon salonu, imię osoby prowadzącej** (bez nazwiska) i **liczbę opinii** o salonie (sama liczba, z nazwą serwisu i datą odczytu; bez treści opinii i bez średniej oceny);
+- źródło każdej danej (adres strony, z której ją przepisaliśmy) i datę, z której pochodzi;
+- krótką notatkę o salonie jako firmie (np. „zapisy tylko telefonicznie”, „nowe otwarcie”) i **naszą ocenę od 1 do 5, czy testy mogą się salonowi przydać.** Nie zapisujemy opinii klientów salonu, ocen osób, informacji o życiu prywatnym ani o zdrowiu;
+- podstawę kontaktu (Twoja zgoda albo kontakt bez wcześniejszej zgody) i przebieg kontaktu: datę i godzinę, sposób (wizyta, list, e-mail, telefon), użyty adres e-mail albo numer, wersję treści wiadomości, datę sprawdzenia listy „nie ponawiać”, osobę z naszej strony, wynik (np. zgoda, „nie teraz” z datą, do której mamy się nie odzywać, odmowa, sprzeciw, brak odpowiedzi), datę jedynego przypomnienia i ustalony następny krok. Nie zapisujemy imion rozmówców ani ich wypowiedzi;
+- po zgodzie na e-maile: adres e-mail podany przez salon, datę zgody, sposób jej udzielenia (formularz /beta, karta, rozmowa albo odpowiedź TAK na nasz e-mail) i wersję treści zgody.
+
+**W formularzu na stronie /beta:** nazwę salonu, miejscowość, adres e-mail, wiadomość (jeśli ją wpiszesz), datę i godzinę wysłania oraz wersję i pełną treść zgody. Formularz nie zapisuje tych danych w bazie aplikacji. Wysyła je jedną wiadomością e-mail na nasz adres kontaktowy, skąd przepisujemy je do bazy salonów do testów. Adres IP osoby, która wysyła formularz, służy jako klucz licznika: z jednego adresu można wysłać najwyżej 5 zgłoszeń na godzinę.
+
+**Na karcie zgody:** nazwę salonu, adres e-mail, datę i podpis.
+
+**W naszej skrzynce e-mail:** wysłane wiadomości i Twoje odpowiedzi, w tym odpowiedź TAK (dowód zgody) albo NIE (dowód sprzeciwu).
+
+**Ocena od 1 do 5** pomaga nam wybrać, którym salonom i w jakiej kolejności zaproponujemy testy. Wystawia ją człowiek. Nie ma dla salonu skutków prawnych ani innych istotnych skutków, nie jest decyzją automatyczną w rozumieniu art. 22 RODO (pkt 3, „Decyzje automatyczne”).
+
+Podanie adresu e-mail jest dobrowolne. Bez niego nie wyślemy zaproszenia e-mailem, ale możesz w każdej chwili zapisać się do testów sam na stronie /beta albo napisać na **${SUPPORT_CONTACT}**.
+
+### Po co przetwarzamy dane i na jakiej podstawie
+
+| Cel | Podstawa (RODO) |
+|---|---|
+| Wybór salonów do testów, prowadzenie bazy salonów i przebiegu kontaktu, ocena od 1 do 5 | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: marketing bezpośredni własnej usługi wobec firm, motyw 47 RODO) |
+| Jednorazowa propozycja udziału w testach przy wizycie, w liście, w pierwszym e-mailu (z jednym przypomnieniem) albo w rozmowie telefonicznej, bez Twojej wcześniejszej zgody | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: marketing bezpośredni własnej usługi wobec firm, motyw 47 RODO) |
+| Zaproszenie do testów ze szczegółami i dalsze wiadomości o testach wysyłane e-mailem | art. 6 ust. 1 lit. a (Twoja zgoda) i art. 398 Prawa komunikacji elektronicznej |
+| Przechowywanie dowodu zgody (karta, wpis w bazie, wiadomość z formularza /beta, odpowiedź TAK) | art. 6 ust. 1 lit. c (wykazanie zgody, art. 7 ust. 1 RODO) i lit. f (obrona przed roszczeniami) |
+| Lista „nie ponawiać” (salony bez odpowiedzi) i lista „nie kontaktować” (salony, które odmówiły albo się sprzeciwiły) | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: uszanowanie odmowy i sprzeciwu, żeby nie odezwać się ponownie, oraz wykazanie, że sprzeciw uwzględniliśmy) |
+| Odpowiedzi na Twoje wiadomości w sprawie testów | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: korespondencja z salonem) |
+| Ochrona formularza /beta przed nadużyciami (adres IP jako klucz licznika) | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: bezpieczeństwo usługi) |
+
+Przed rozpoczęciem kontaktu oceniliśmy, czy nasz interes nie narusza Twoich praw. Zapisujemy tylko dane, które salon sam opublikował, żeby pozyskiwać klientów, i tylko te, bez których nie dotrzemy z propozycją albo nie dobierzemy salonów do testów. Proponujemy testy jeden raz, jednym kanałem, z najwyżej jednym przypomnieniem e-mailem, bez serii wiadomości i bez łączenia z innymi źródłami. Przed każdym kontaktem sprawdzamy listy „nie ponawiać” i „nie kontaktować”. Wynik tej oceny przekażemy Ci na prośbę wysłaną na ${SUPPORT_CONTACT}.
+
+### Komu przekazujemy dane
+- Bazę salonów do testów i przebieg kontaktu prowadzimy sami, na komputerze administratora. Nie udostępniamy ich innym firmom, nie sprzedajemy ich i nie łączymy z innymi bazami.
+- **Google Cloud** (Warszawa): strona /beta i formularz działają na naszych serwerach; logi serwera jak w pkt 2, „Dane techniczne”.
+- **Resend (Plus Five Five, Inc., USA)**: wiadomość ze zgłoszeniem z formularza /beta wysyłamy do siebie przez Resend (pkt 4 i 5).
+- **Upstash** (dane we Frankfurcie, spółka z USA): adres IP osoby wysyłającej formularz /beta jako klucz licznika (pkt 4 i 5).
+- **Google Workspace (Google)**: dostawca naszej poczty e-mail. Z tej skrzynki wysyłamy wiadomości do salonów i w niej odbieramy wiadomości na ${SUPPORT_CONTACT}. Google dostaje adres e-mail salonu i treść korespondencji. Dane mogą być przetwarzane także poza Europejskim Obszarem Gospodarczym, w tym w USA, przez Google LLC; podstawą przekazania jest decyzja Komisji Europejskiej o odpowiednim stopniu ochrony (EU-US Data Privacy Framework) i standardowe klauzule umowne.
+- **Operator telekomunikacyjny**, przez którego dzwonimy: numer telefonu salonu i dane połączenia.
+- **Operator pocztowy**, który doręcza list: nazwę i adres salonu z koperty.
+
+Przekazanie danych do USA (Resend, Upstash, Google Workspace) opisujemy w pkt 5. Organy publiczne dostają dane tylko wtedy, gdy wymaga tego prawo.
+
+### Jak długo przechowujemy dane
+- **Salon, z którym się jeszcze nie skontaktowaliśmy:** 3 miesiące od dnia, z którego pochodzą dane. Potem je usuwamy.
+- **Salon po wizycie, liście, e-mailu albo telefonie, który się nie odezwał:** po 6 miesiącach od pierwszego kontaktu usuwamy wszystko poza nazwą salonu, adresem lokalu, e-mailem i telefonem salonu, informacją „nie ponawiać” i datami kontaktu. Ten skrócony wpis (lista „nie ponawiać”) usuwamy po 12 miesiącach od pierwszego kontaktu. Bez niego przy kolejnej liście z tego samego miasta moglibyśmy odezwać się ponownie.
+- **Salon, który poprosił o kontakt później („nie teraz”):** do wskazanej daty, najdłużej 6 miesięcy od pierwszego kontaktu. Potem odzywamy się jeden raz albo usuwamy dane.
+- **Salon, który zgodził się na e-maile:** adres e-mail i wiadomości o testach do wycofania zgody albo do końca testów, co nastąpi wcześniej. Pozostałe dane z bazy tak jak wyżej, a po założeniu konta jak niżej.
+- **Dowód zgody** (karta, wpis w bazie, wiadomość z formularza /beta, odpowiedź TAK w skrzynce): do wycofania zgody albo do końca wysyłki wiadomości o testach, a potem jeszcze 5 lat od ostatniej wiadomości wysłanej na podstawie tej zgody, wyłącznie na wypadek kontroli albo sporu. Potem kartę niszczymy, a wpis i wiadomość usuwamy.
+- **Salon, który założył konto i bierze udział w testach:** od tej chwili jego konto prowadzimy na zasadach z regulaminu i z pozostałych punktów tej polityki. Wpis w bazie salonów do testów usuwamy po 12 miesiącach od założenia konta.
+- **Lista „nie kontaktować”:** gdy salon odmówi albo sprzeciwi się kontaktowi, od razu usuwamy imię osoby prowadzącej, liczbę opinii, notatki i pozostałe dane. Zostają tylko nazwa salonu, adres lokalu, e-mail i telefon salonu, informacja o sprzeciwie, jego data i kanał, którym go zgłoszono. Te dane zostają bez ograniczenia czasu, bo tylko dzięki nim nie odezwiemy się ponownie żadnym kanałem i możemy wykazać, że sprzeciw uwzględniliśmy.
+- **Przebieg kontaktu:** usuwamy go razem z danymi salonu, poza zapisem odmowy albo sprzeciwu.
+- **Licznik formularza /beta (adres IP):** 1 godzina od pierwszego zgłoszenia, potem znika automatycznie. Logi serwera: 30 dni (pkt 6).
+
+Raz w miesiącu sprawdzamy bazę i usuwamy dane, których okres minął.
+
+### Twoje prawa
+**Masz prawo w każdej chwili sprzeciwić się wykorzystaniu danych Twojego salonu do propozycji udziału w testach. Wystarczy odpisać NIE na naszą wiadomość, napisać NIE na ${SUPPORT_CONTACT}, powiedzieć „proszę nie dzwonić” w rozmowie telefonicznej albo powiedzieć to przy wizycie. Wtedy usuniemy dane salonu i więcej się nie odezwiemy żadnym kanałem. Zachowamy tylko nazwę i adres lokalu oraz e-mail i telefon salonu na liście „nie kontaktować”.** Sprzeciw wobec marketingu bezpośredniego uwzględniamy zawsze, bez uzasadnienia (art. 21 ust. 2 i 3 RODO). Potwierdzenie sprzeciwu wysyłamy najpóźniej w ciągu 7 dni.
+
+**Zgodę na e-maile wycofujesz, odpisując NIE na dowolną naszą wiadomość albo pisząc na ${SUPPORT_CONTACT}.** Usuniemy wtedy adres z wysyłki i nie napiszemy ponownie w sprawie testów. Wycofanie zgody nie wpływa na zgodność z prawem wiadomości wysłanych wcześniej. Jeśli masz już konto w MyHelper, wiadomości potrzebne do jego działania (np. reset hasła) wysyłamy dalej, zgodnie z regulaminem.
+
+Masz też prawo dostępu do danych i otrzymania ich kopii, ich sprostowania, usunięcia i ograniczenia przetwarzania oraz skargi do Prezesa Urzędu Ochrony Danych Osobowych (pkt 7). Prośby wysyłaj na ${SUPPORT_CONTACT}. Załatwiamy je w terminach z pkt 7.
 `;
 
 /**
@@ -305,10 +393,6 @@ Aktualną wersję polityki i jej datę zawsze znajdziesz na tej stronie. Zmiana 
  * Stripe i Fakturownia jako odbiorcy, przekazanie do USA, przechowywanie 5 lat.
  */
 const PAID_PRIVACY_CHANGES: readonly LegalTextChange[] = [
-  [
-    "Wersja: 10.12.2026 · obowiązuje od: 10.12.2026",
-    "Wersja: 09.12.2026 · obowiązuje od: 09.12.2026",
-  ],
   [
     "- konto salonu i jego okres próbny;",
     "- konto salonu, jego okres próbny i płatny plan (pkt 2, „Płatny plan salonu”);",
@@ -334,8 +418,8 @@ const PAID_PRIVACY_CHANGES: readonly LegalTextChange[] = [
     "Generowanie grafik i wideo, powiadomienia push i płatności kartą za zadatki są wyłączone i nie dostają danych.",
   ],
   [
-    "w tym przez spółkę w USA (np. przy wsparciu technicznym).",
-    "w tym przez spółkę w USA (np. przy wsparciu technicznym);\n- **Stripe, Inc.**: dane płatności za plan salonu;\n- **podwykonawcy Fakturowni** (m.in. Google LLC i Microsoft Corporation): dane z faktur za plan.",
+    `- **Google Workspace (Google LLC)**: poczta e-mail MyHelper, czyli wiadomości wysłane na ${SUPPORT_CONTACT} i nasze odpowiedzi.`,
+    `- **Google Workspace (Google LLC)**: poczta e-mail MyHelper, czyli wiadomości wysłane na ${SUPPORT_CONTACT} i nasze odpowiedzi;\n- **Stripe, Inc.**: dane płatności za plan salonu;\n- **podwykonawcy Fakturowni** (m.in. Google LLC i Microsoft Corporation): dane z faktur za plan.`,
   ],
   [
     "włączone do umowy powierzenia z Upstash.",

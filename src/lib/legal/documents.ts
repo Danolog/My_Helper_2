@@ -26,8 +26,14 @@ export const LEGAL_DOCS_PUBLISHED: boolean = true;
  */
 export const PAID_TERMS_PUBLISHED: boolean = true;
 
-/** Wersja (data) regulaminu i polityki prywatności z płatną subskrypcją. */
+/** Wersja (data) regulaminu z płatną subskrypcją. Jej zmiana wymaga ponownej akceptacji przy zakupie. */
 export const PAID_DOCS_VERSION = "2026-12-09";
+
+/**
+ * Wersja (data) polityki prywatności z płatną subskrypcją. Osobna od regulaminu: polityki się
+ * nie akceptuje, więc jej podbicie nie zmienia wersji regulaminu i nie daje 409 przy zakupie.
+ */
+export const PRIVACY_VERSION_WITH_PAYMENTS = "2026-12-10"; // dzień wdrożenia
 
 /** Wersje obowiązujące, dopóki płatna subskrypcja nie jest opublikowana. */
 export const TERMS_VERSION_WITHOUT_PAYMENTS = "2026-12-10";
@@ -61,7 +67,7 @@ export const LEGAL_DOCUMENTS: LegalDocuments = {
     href: "/privacy",
     title: "Polityka prywatności",
     requiresVersion: true,
-    version: PAID_TERMS_PUBLISHED ? PAID_DOCS_VERSION : PRIVACY_VERSION_WITHOUT_PAYMENTS,
+    version: PAID_TERMS_PUBLISHED ? PRIVACY_VERSION_WITH_PAYMENTS : PRIVACY_VERSION_WITHOUT_PAYMENTS,
   },
   terms: {
     href: "/terms",
