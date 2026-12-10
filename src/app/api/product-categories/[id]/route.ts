@@ -4,8 +4,8 @@ import { validateBody, updateProductCategorySchema } from "@/lib/api-validation"
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
-import { requireWritableSalon } from "@/lib/salon-write-access";
 import { productCategories, products } from "@/lib/schema";
+import { requirePlanFeature, requireWritablePlanFeature } from "@/lib/server/plan-gate";
 import { forSalon } from "@/lib/server/repository";
 // GET /api/product-categories/[id] - Get a single category with product count
 export async function GET(
@@ -23,6 +23,8 @@ export async function GET(
         { status: 404 }
       );
     }
+    const planRefusal = await requirePlanFeature(salonId, "inventory");
+    if (planRefusal) return planRefusal;
 
     const { id } = await params;
 
@@ -79,8 +81,8 @@ export async function PUT(
         { status: 404 }
       );
     }
-    const salonReadOnly = await requireWritableSalon(salonId);
-    if (salonReadOnly) return salonReadOnly;
+    const salonRefusal = await requireWritablePlanFeature(salonId, "inventory");
+    if (salonRefusal) return salonRefusal;
 
     const { id } = await params;
     const body = await request.json();
@@ -173,8 +175,8 @@ export async function DELETE(
         { status: 404 }
       );
     }
-    const salonReadOnly = await requireWritableSalon(salonId);
-    if (salonReadOnly) return salonReadOnly;
+    const salonRefusal = await requireWritablePlanFeature(salonId, "inventory");
+    if (salonRefusal) return salonRefusal;
 
     const { id } = await params;
 

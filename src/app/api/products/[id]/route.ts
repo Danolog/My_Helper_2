@@ -4,8 +4,8 @@ import { withApiHandler } from "@/lib/api-handler";
 import { validateBody, updateProductSchema } from "@/lib/api-validation";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
-import { requireWritableSalon } from "@/lib/salon-write-access";
 import { products, notifications } from "@/lib/schema";
+import { requirePlanFeature, requireWritablePlanFeature } from "@/lib/server/plan-gate";
 import { forSalon } from "@/lib/server/repository";
 /**
  * Check if a product has low stock and create a notification if needed.
@@ -84,6 +84,8 @@ export const GET = withApiHandler(
         { status: 404 }
       );
     }
+    const planRefusal = await requirePlanFeature(salonId, "inventory");
+    if (planRefusal) return planRefusal;
 
     const id = params.id!; // segment [id] zawsze obecny (noUncheckedIndexedAccess)
 
@@ -118,8 +120,8 @@ export const PUT = withApiHandler(
         { status: 404 }
       );
     }
-    const salonReadOnly = await requireWritableSalon(salonId);
-    if (salonReadOnly) return salonReadOnly;
+    const salonRefusal = await requireWritablePlanFeature(salonId, "inventory");
+    if (salonRefusal) return salonRefusal;
 
     const id = params.id!; // segment [id] zawsze obecny (noUncheckedIndexedAccess)
     // Walidacja celowo w handlerze (po sprawdzeniu salonu) — jak dotąd.
@@ -183,8 +185,8 @@ export const DELETE = withApiHandler(
         { status: 404 }
       );
     }
-    const salonReadOnly = await requireWritableSalon(salonId);
-    if (salonReadOnly) return salonReadOnly;
+    const salonRefusal = await requireWritablePlanFeature(salonId, "inventory");
+    if (salonRefusal) return salonRefusal;
 
     const id = params.id!; // segment [id] zawsze obecny (noUncheckedIndexedAccess)
 

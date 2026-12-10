@@ -4,6 +4,7 @@ import { isValidUuid, validateBody, lowStockNotificationSchema } from "@/lib/api
 import { requireCronSecret } from "@/lib/auth-middleware";
 import { logger } from "@/lib/logger";
 import { products, notifications } from "@/lib/schema";
+import { requirePlanFeature } from "@/lib/server/plan-gate";
 // #193 P5a-2 (decyzja z recenzji D1): jeden salon z obowiązkowego salonId → brama salonu;
 // w raw jawny warunek salonu w każdym zapytaniu.
 import { forSalon } from "@/lib/server/repository";
@@ -40,6 +41,10 @@ export async function GET(request: Request) {
         { status: 400 }
       );
     }
+
+    // Alert niskiego stanu to część magazynu: salon bez magazynu w planie go nie dostaje.
+    const planRefusal = await requirePlanFeature(salonId, "inventory");
+    if (planRefusal) return planRefusal;
 
     // Find all products where quantity <= minQuantity
     const lowStockProducts = await forSalon(salonId).raw((tx) =>
@@ -114,6 +119,9 @@ export async function POST(request: Request) {
       minQuantity?: string | number;
       unit?: string;
     };
+
+    const planRefusal = await requirePlanFeature(salonId, "inventory");
+    if (planRefusal) return planRefusal;
 
     const unitLabel = unit || "szt.";
     const message = `Niski stan magazynowy: "${productName}" - pozostalo ${quantity} ${unitLabel} (minimum: ${minQuantity} ${unitLabel}). Uzupelnij zapasy! [product:${productId}]`;

@@ -17,6 +17,7 @@ import {
   NO_SHOW_COMPLETE_BLOCKED_MESSAGE,
   NO_SHOW_STATUS,
 } from "@/lib/no-show";
+import { planAllows } from "@/lib/plan-access";
 import { toErrorIdentity } from "@/lib/safe-error";
 import { getSalonContext, type SalonRole } from "@/lib/salon-context";
 import { requireWritableSalon } from "@/lib/salon-write-access";
@@ -35,6 +36,7 @@ import {
   loyaltyTransactions,
   salons,
 } from "@/lib/schema";
+import { getSalonPlanScope } from "@/lib/server/plan-gate";
 import { forSalon, type DbTx } from "@/lib/server/repository";
 import { isValidUuid } from "@/lib/validations";
 import { revokeVisitTokensInTx } from "@/lib/visit-link";
@@ -318,6 +320,12 @@ export async function POST(
     // Kwota i metoda wymagane w schemacie — zapisują się przy każdym zakończeniu.
     const payment = { paidAmount, paymentMethod };
 
+    // Magazyn jest w planie Pro. Bez niego wizyta kończy się normalnie, a krok
+    // zużycia materiałów (stan, appointment_materials, alert niskiego stanu)
+    // jest pominięty w całości — także dla produktów przypiętych do usługi
+    // wcześniej, w okresie z magazynem.
+    const deductStock = planAllows(await getSalonPlanScope(salonId), "inventory");
+
     // All mutating operations are wrapped in a single transaction so that
     // a failure at any step (e.g. stock deduction, commission insert) rolls
     // back every preceding write, keeping the database consistent.
@@ -542,7 +550,7 @@ export async function POST(
         lowStockAlert: { notificationSent: boolean; reason?: string } | null;
       }> = [];
 
-      if (service) {
+      if (service && deductStock) {
         // Find all products linked to this service
         const linkedProducts = await tx
           .select({

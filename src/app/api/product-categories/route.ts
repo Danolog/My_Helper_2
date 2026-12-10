@@ -4,8 +4,8 @@ import { withApiHandler } from "@/lib/api-handler";
 import { createProductCategorySchema } from "@/lib/api-validation";
 import { logger } from "@/lib/logger";
 import { requireSalonStaff } from "@/lib/salon-context";
-import { requireWritableSalon } from "@/lib/salon-write-access";
 import { productCategories, products } from "@/lib/schema";
+import { requirePlanFeature, requireWritablePlanFeature } from "@/lib/server/plan-gate";
 import { forSalon } from "@/lib/server/repository";
 import type { z } from "zod";
 // GET /api/product-categories - List product categories with product counts
@@ -27,6 +27,8 @@ export const GET = withApiHandler(
     });
     if (guard.error) return guard.error;
     const salonId = guard.ctx.salonId;
+    const planRefusal = await requirePlanFeature(salonId, "inventory");
+    if (planRefusal) return planRefusal;
 
     // Get categories with product counts using a left join
     const categories = await forSalon(salonId).raw((tx) =>
@@ -74,8 +76,8 @@ export const POST = withApiHandler(
       requestedSalonId: body.salonId,
     });
     if (guard.error) return guard.error;
-    const salonReadOnly = await requireWritableSalon(guard.ctx.salonId);
-    if (salonReadOnly) return salonReadOnly;
+    const salonRefusal = await requireWritablePlanFeature(guard.ctx.salonId, "inventory");
+    if (salonRefusal) return salonRefusal;
     const salonId = guard.ctx.salonId;
 
     const { name } = body;
