@@ -66,6 +66,8 @@ const OWN_ACCOUNT = "konto użytkownika (urządzenia, ulubione), nie dane salonu
 const EXCEPTIONS: Record<string, string> = {
   // Administrator platformy (requirePlatformAdmin) zmienia plan salonu.
   "src/app/api/admin/salon-plans/route.ts#POST": "administrator platformy ustawia plan salonu — droga wyjścia z trybu tylko do odczytu",
+  "src/app/api/admin/salon-trial/route.ts#POST":
+    "administrator platformy przedłuża okres próbny salonu (porozumienie z salonem bety) — droga wyjścia z trybu tylko do odczytu po końcu okresu próbnego",
   "src/app/api/seed/route.ts#POST": "administrator platformy (requirePlatformAdmin), dane testowe",
   // Darmowe narzędzie bez konta: POST z tekstem do modelu, bez salonu i bez zapisu w bazie.
   "src/app/api/narzedzia/opis-profilu/route.ts#POST":
