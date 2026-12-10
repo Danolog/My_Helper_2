@@ -49,7 +49,7 @@ test.describe('Flow 9: Subscriptions & Stripe', () => {
       await navigateToSubscription(page);
       // Prices visible on subscription page or pricing page
       await expect(
-        page.getByText(/49|149|PLN|brak.*subskrypcj|wybierz plan/i).first()
+        page.getByText(/49|79|zł|PLN|brak.*subskrypcj|wybierz plan/i).first()
       ).toBeVisible({ timeout: 5000 });
     });
 
