@@ -7,6 +7,11 @@
  * przejścia na `preferredEmployeeId`.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
+// Osoba z oferty przyjmuje klientów; przełącznik planów zostaje włączony (reguła recepcji: waiting-list-reception.test.ts).
+vi.mock("@/lib/server/bookable-staff", async (importOriginal) =>
+  (await import("../helpers/waiting-list-provider")).bookableStaffWithProvider(importOriginal),
+);
+
 import { acceptEarlierSlot } from "@/lib/waiting-list";
 import { createChainMock } from "../api/helpers";
 

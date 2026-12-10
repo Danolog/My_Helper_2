@@ -208,7 +208,7 @@ describe("useSubscriptionData — zakup planu a odpowiedź trasy zakupu", () => 
     expect(toast.error).toHaveBeenCalledWith(error);
   });
 
-  it("409 TERMS_VERSION_MISMATCH z termsVersion: zwraca kod i nową wersję, komunikat bez prośby o odświeżenie", async () => {
+  it("409 TERMS_VERSION_MISMATCH z termsVersion: zwraca kod i nową wersję, bez toastu (zdanie o zmianie ogłasza karta zakupu)", async () => {
     const { result } = await renderLoaded();
     vi.mocked(mutationFetch).mockResolvedValueOnce(
       checkoutResponse(409, {
@@ -225,8 +225,8 @@ describe("useSubscriptionData — zakup planu a odpowiedź trasy zakupu", () => 
     });
 
     expect(refusal).toEqual({ code: "TERMS_VERSION_MISMATCH", termsVersion: "2099-01-01" });
-    expect(toast.error).toHaveBeenCalledTimes(1);
-    expect(toast.error).toHaveBeenCalledWith(TERMS_CHANGED_RECONSENT_MESSAGE);
+    // Jedno ogłoszenie: karta zakupu pokazuje zdanie w role="status", toast byłby drugim.
+    expect(toast.error).not.toHaveBeenCalled();
     expect(TERMS_CHANGED_RECONSENT_MESSAGE).not.toMatch(/odśwież/i);
   });
 

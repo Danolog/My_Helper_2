@@ -1,5 +1,6 @@
 import { PLAN_CHANGE_CONTACT_TEXT } from '../../src/lib/support-contact';
 import { test, expect, type Page } from '../fixtures';
+import { BASIC_OWNER_STORAGE_STATE } from '../global-setup';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -50,26 +51,6 @@ test.describe('Flow 9: Subscriptions & Stripe', () => {
       await expect(
         page.getByText(/49|149|PLN|brak.*subskrypcj|wybierz plan/i).first()
       ).toBeVisible({ timeout: 5000 });
-    });
-
-    test('should show plan change contact instead of upgrade button for active Basic subscription', { tag: '@full' }, async ({ page }) => {
-      await navigateToSubscription(page);
-      // Salon testowy ma po seedzie aktywny plan Basic; "pro" jest na liście PLANS_ON_SALE.
-      // Zakup planu jest otwarty (isPlanPurchaseOpen() = true), ale zmianę planu opłaconej
-      // subskrypcji trasa zakupu odrzuca (409 PLAN_CHANGE_UNSUPPORTED), więc w panelu (PlanActions)
-      // zostaje adres do zgłoszenia zmiany: najpierw karta planu (przycisk anulowania), potem
-      // zdanie z adresem zamiast przycisku przejścia na Pro i bez bloku zakupu.
-      await expect(page.getByRole('button', { name: 'Anuluj subskrypcję', exact: true })).toBeVisible();
-      await expect(page.getByTestId('plan-change-contact')).toHaveText(PLAN_CHANGE_CONTACT_TEXT);
-      await expect(page.getByTestId('panel-purchase')).toHaveCount(0);
-      await expect(page.getByRole('button', { name: 'Zmień na Pro', exact: true })).toHaveCount(0);
-    });
-
-    test('should not show downgrade button on Basic plan', { tag: '@full' }, async ({ page }) => {
-      await navigateToSubscription(page);
-      // Najpierw karta planu (przycisk anulowania, koniec ładowania), potem brak przycisku obniżenia planu.
-      await expect(page.getByRole('button', { name: 'Anuluj subskrypcję', exact: true })).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Zmień na Basic', exact: true })).toHaveCount(0);
     });
 
     test('should show cancel subscription option', { tag: '@full' }, async ({ page }) => {
@@ -151,28 +132,6 @@ test.describe('Flow 9: Subscriptions & Stripe', () => {
   // ── Edge cases ──────────────────────────────────────────────────────────
 
   test.describe('Edge cases', () => {
-    test('should open one dialog on double-click of cancel subscription button', { tag: '@full' }, async ({ page }) => {
-      await navigateToSubscription(page);
-
-      const cancelBtn = page.getByRole('button', { name: 'Anuluj subskrypcję', exact: true });
-      await expect(cancelBtn).toBeVisible();
-      await cancelBtn.dblclick();
-      await expect(page.locator('body')).not.toContainText(/Internal Server Error/i);
-
-      // Podwójne kliknięcie otwiera jedno okno anulowania; zamknięcie rezygnacją, bez potwierdzenia anulowania.
-      const dialog = page.getByRole('alertdialog');
-      await expect(dialog).toHaveCount(1);
-      await expect(dialog.getByRole('button', { name: 'Tak, anuluj subskrypcję', exact: true })).toBeVisible();
-      await dialog.getByRole('button', { name: 'Nie, zachowaj', exact: true }).click();
-      await expect(dialog).toBeHidden();
-
-      const res = await page.request.get('/api/subscriptions/current');
-      expect(res.ok()).toBeTruthy();
-      const body = await res.json();
-      expect(body.subscription?.status).toBe('active');
-      expect(body.plan?.slug).toBe('basic');
-    });
-
     test('should display subscription success page', { tag: '@full' }, async ({ page }) => {
       await page.goto('/dashboard/subscription/success');
       await page.waitForLoadState('domcontentloaded');
@@ -217,6 +176,56 @@ test.describe('Flow 9: Subscriptions & Stripe', () => {
       await expect(
         page.getByText(/subskrypcj|subscription|plan/i).first()
       ).toBeVisible({ timeout: 5000 });
+    });
+  });
+
+  // ── Salon na planie Basic (seed: trzeci salon, jedna osoba przyjmująca) ──
+  // Salon testowy jest na Pro (pełny produkt), więc testy, które zakładają aktywny
+  // plan Basic, biegną w sesji właściciela salonu Basic.
+
+  test.describe('Active Basic subscription', () => {
+    test.use({ storageState: BASIC_OWNER_STORAGE_STATE });
+
+    test('should show plan change contact instead of upgrade button for active Basic subscription', { tag: '@full' }, async ({ page }) => {
+      await navigateToSubscription(page);
+      // Salon Basic ma po seedzie aktywny plan Basic; "pro" jest na liście PLANS_ON_SALE.
+      // Zakup planu jest otwarty (isPlanPurchaseOpen() = true), ale zmianę planu opłaconej
+      // subskrypcji trasa zakupu odrzuca (409 PLAN_CHANGE_UNSUPPORTED), więc w panelu (PlanActions)
+      // zostaje adres do zgłoszenia zmiany: najpierw karta planu (przycisk anulowania), potem
+      // zdanie z adresem zamiast przycisku przejścia na Pro i bez bloku zakupu.
+      await expect(page.getByRole('button', { name: 'Anuluj subskrypcję', exact: true })).toBeVisible();
+      await expect(page.getByTestId('plan-change-contact')).toHaveText(PLAN_CHANGE_CONTACT_TEXT);
+      await expect(page.getByTestId('panel-purchase')).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Zmień na Pro', exact: true })).toHaveCount(0);
+    });
+
+    test('should not show downgrade button on Basic plan', { tag: '@full' }, async ({ page }) => {
+      await navigateToSubscription(page);
+      // Najpierw karta planu (przycisk anulowania, koniec ładowania), potem brak przycisku obniżenia planu.
+      await expect(page.getByRole('button', { name: 'Anuluj subskrypcję', exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Zmień na Basic', exact: true })).toHaveCount(0);
+    });
+
+    test('should open one dialog on double-click of cancel subscription button', { tag: '@full' }, async ({ page }) => {
+      await navigateToSubscription(page);
+
+      const cancelBtn = page.getByRole('button', { name: 'Anuluj subskrypcję', exact: true });
+      await expect(cancelBtn).toBeVisible();
+      await cancelBtn.dblclick();
+      await expect(page.locator('body')).not.toContainText(/Internal Server Error/i);
+
+      // Podwójne kliknięcie otwiera jedno okno anulowania; zamknięcie rezygnacją, bez potwierdzenia anulowania.
+      const dialog = page.getByRole('alertdialog');
+      await expect(dialog).toHaveCount(1);
+      await expect(dialog.getByRole('button', { name: 'Tak, anuluj subskrypcję', exact: true })).toBeVisible();
+      await dialog.getByRole('button', { name: 'Nie, zachowaj', exact: true }).click();
+      await expect(dialog).toBeHidden();
+
+      const res = await page.request.get('/api/subscriptions/current');
+      expect(res.ok()).toBeTruthy();
+      const body = await res.json();
+      expect(body.subscription?.status).toBe('active');
+      expect(body.plan?.slug).toBe('basic');
     });
   });
 });

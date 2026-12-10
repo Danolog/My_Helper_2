@@ -1,4 +1,5 @@
-import { test, expect, type Page } from '../fixtures';
+import { PLAN_BILLING_OPEN_TEXT } from '../../src/lib/features';
+import { PLANS_ON_SALE } from '../../src/lib/plan-catalog';
 import {
   READ_ONLY_BANNER_TEXT,
   READ_ONLY_PAST_DUE_TEXT,
@@ -6,11 +7,11 @@ import {
   SUBSCRIPTION_INACTIVE_READ_ONLY_TITLE,
   TRIAL_ENDED_READ_ONLY_TITLE,
 } from '../../src/lib/salon-read-only';
-import { PLAN_BILLING_OPEN_TEXT } from '../../src/lib/features';
-import { PLANS_ON_SALE } from '../../src/lib/plan-catalog';
+import { test, expect, type Page } from '../fixtures';
+import { BASIC_OWNER_STORAGE_STATE } from '../global-setup';
 
 // ---------------------------------------------------------------------------
-// Zakup planu z trybu tylko do odczytu (sesja właściciela, salon seeda).
+// Zakup planu z trybu tylko do odczytu (sesja właściciela salonu Basic z seeda).
 //
 // Stan „tylko do odczytu” podstawiony w odpowiedzi /api/subscriptions/current
 // (access.mode = read_only, okres próbny po terminie): baner panelu prowadzi do
@@ -34,6 +35,11 @@ import { PLANS_ON_SALE } from '../../src/lib/plan-catalog';
 // otwarty stałą w kodzie (isPlanPurchaseOpen()), a zamknięty zakup kończy się
 // błędem asercji, nie pominięciem.
 // ---------------------------------------------------------------------------
+
+// Sesja właściciela salonu na planie Basic z jedną osobą przyjmującą: zakup Basic
+// jest dla niego dostępny. Salon testowy (Pro) ma trzy osoby, a przy włączonych
+// planach karta zakupu blokuje Basic powyżej limitu osób i wybiera Pro.
+test.use({ storageState: BASIC_OWNER_STORAGE_STATE });
 
 const CONSENT = /Akceptuję regulamin w wersji/;
 const CHECKOUT_REDIRECT = '/dashboard/subscription?checkout=atrapa';

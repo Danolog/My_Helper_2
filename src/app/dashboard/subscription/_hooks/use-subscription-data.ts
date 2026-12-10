@@ -4,11 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import { toast } from "sonner";
 import { parseAITier, type AITier } from "@/lib/ai/plan-ai-limits";
 import { mutationFetch } from "@/lib/api-client";
-import {
-  TERMS_CHANGED_RECONSENT_MESSAGE,
-  TERMS_VERSION_MISMATCH_CODE,
-  documentVersionFromResponse,
-} from "@/lib/legal/checkout-consent";
+import { TERMS_VERSION_MISMATCH_CODE, documentVersionFromResponse } from "@/lib/legal/checkout-consent";
 import { parseStaffOverBasicLimit, type StaffOverBasicLimit } from "../_components/basic-plan-staff";
 import { cancelSuccessDescription } from "../_types";
 import type {
@@ -202,11 +198,12 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
         if (!res.ok || !data.success) {
           const code = typeof data.code === "string" ? data.code : null;
           // Regulamin zmienił się przy otwartej karcie, a trasa podała bieżącą wersję:
-          // karta zakupu pokaże pole zgody z tą wersją, więc bez prośby o odświeżenie.
+          // karta zakupu pokaże pole zgody z tą wersją i zdanie o zmianie (role="status").
+          // Bez toastu: czytnik ekranu przeczytałby to samo zdanie drugi raz.
           const newTermsVersion =
             code === TERMS_VERSION_MISMATCH_CODE ? documentVersionFromResponse(data.termsVersion) : null;
-          // Odmowa z trasy (m.in. 409 o wersji regulaminu i o umowie powierzenia) pokazana salonowi.
-          toast.error(newTermsVersion !== null ? TERMS_CHANGED_RECONSENT_MESSAGE : data.error || "Nie udało się zmienić planu");
+          // Pozostałe odmowy z trasy (m.in. 409 o umowie powierzenia) pokazane salonowi w toaście.
+          if (newTermsVersion === null) toast.error(data.error || "Nie udało się zmienić planu");
           // 409: the purchase was refused; refresh the current subscription data.
           if (res.status === 409) {
             await fetchSubscription();

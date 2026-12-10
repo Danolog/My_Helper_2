@@ -72,3 +72,21 @@ Co zrobić:
 - Nie rób dopłat ani częściowych zwrotów za bieżący okres.
 - Nie zmieniaj planu w bazie ręcznie.
 - Nie wpisuj do tej instrukcji ani do zgłoszeń w repozytorium adresów e-mail, identyfikatorów klientów i subskrypcji Stripe ani identyfikatorów kont w chmurze.
+
+## Ślad w logach: zakup Basic przy zbyt wielu osobach
+
+**Co oznacza.** Plan Basic obejmuje najwyżej dwie osoby przyjmujące klientów. Zakup Basic przy większej liczbie osób panel i trasa zakupu blokują, ale okno płatności w Stripe jest otwarte do 35 minut. Jeśli salon w tym czasie doda osobę, płatność i tak przejdzie. Nie cofamy jej: salon zostaje na Basic, a kolejnej osoby nie doda, dopóki nie zejdzie do limitu. Przy aktywacji subskrypcji aplikacja zapisuje wtedy ostrzeżenie o stałej treści „Subscription purchased while staff exceeds plan limit — salon keeps the plan, new staff blocked until within limit”. Ślad zawiera tylko identyfikator salonu i dwie liczby (osoby i limit), bez danych osobowych.
+
+**Jak znaleźć.** Raz dziennie, razem z odczytem dziennym, sprawdź, czy ślad się pojawił. Logi czytamy wyłącznie przez skrypt maskujący (zasady: `docs/runbook-krok-d.md`, sekcja 9c, „Logi produkcji w rozmowie”). Projekt wpisz dosłownie, wartość `<PROJECT_ID>` jest w zmiennych repozytorium (`vars`) workflow wdrożenia:
+
+```bash
+gcloud --project=<PROJECT_ID> logging read 'resource.type="cloud_run_revision" AND jsonPayload.message:"staff exceeds plan limit"' --freshness=2d --limit=20 --format=json | pnpm -s logs:read --message
+```
+
+Pusty wynik oznacza, że nie ma nic do zrobienia. Każdy wiersz to jeden zakup z czasem i treścią śladu. Do rozmowy przekazujemy tylko liczbę wpisów i ich czas. Salon odczytuje wyłącznie właściciel, we własnym terminalu, z pól czasu, `salonId`, `staff` i `limit`:
+
+```bash
+gcloud --project=<PROJECT_ID> logging read 'resource.type="cloud_run_revision" AND jsonPayload.message:"staff exceeds plan limit"' --freshness=2d --limit=20 --format='value(timestamp,jsonPayload.salonId,jsonPayload.staff,jsonPayload.limit)'
+```
+
+**Co zrobić.** Salon niczego nie traci i nic nie jest zablokowane poza dodaniem kolejnej osoby, więc sprawa nie jest pilna, ale salon trzeba o niej poinformować, zanim sam trafi na blokadę. Tego samego albo następnego dnia roboczego napisz do salonu z adresu obsługi. Napisz, że plan Basic obejmuje dwie osoby przyjmujące klientów, a salon ma ich więcej, i podaj dwie drogi: przejście na Pro według tej instrukcji (kroki 1–5, od kolejnego okresu rozliczeniowego) albo wyłączenie osoby, która nie przyjmuje już klientów, lub zmianę jej roli na recepcję (recepcja nie wlicza się do limitu). Nie zmieniaj planu ani osób salonu bez jego zgody. Gdy ten sam salon pojawi się w śladzie drugi raz, przekaż sprawę właścicielowi.

@@ -114,6 +114,11 @@ vi.mock("@/lib/server/modules", async () => {
   return { getSalonModules: async () => resolveModules({ modules: { waitingList: true } }) };
 });
 
+// Osoba z oferty przyjmuje klientów; przełącznik planów zostaje włączony (reguła recepcji: waiting-list-reception.test.ts).
+vi.mock("@/lib/server/bookable-staff", async (importOriginal) =>
+  (await import("../helpers/waiting-list-provider")).bookableStaffWithProvider(importOriginal),
+);
+
 import { acceptEarlierSlot, declineEarlierSlot, notifyWaitingList } from "@/lib/waiting-list";
 
 const SALON_A = "salon-A";
@@ -192,8 +197,9 @@ describe("acceptEarlierSlot: salon z tokenu, zapisy przez forSalon", () => {
     const res = await acceptEarlierSlot("wl-A", "tok-A");
 
     expect(res).toMatchObject({ success: true, appointmentId: "new-row" });
-    // odczyt wpisu, kolizja, blokada rezerwacji online, insert wizyty, accepted, notyfikacja
-    expect(h.gate.salonIds).toEqual([SALON_A, SALON_A, SALON_A, SALON_A, SALON_A, SALON_A]);
+    // odczyt wpisu, rola wykonawcy oferty (recepcja nie przyjmuje wizyt), kolizja,
+    // blokada rezerwacji online, insert wizyty, accepted, notyfikacja
+    expect(h.gate.salonIds).toEqual([SALON_A, SALON_A, SALON_A, SALON_A, SALON_A, SALON_A, SALON_A]);
     expect(h.tx.insert).toHaveBeenCalledTimes(2);
     expect(h.tx.update).toHaveBeenCalledTimes(1);
     expect(h.calc).toHaveBeenCalledWith(expect.objectContaining({ salonId: SALON_A }));

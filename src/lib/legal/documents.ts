@@ -29,8 +29,11 @@ export const PAID_TERMS_PUBLISHED: boolean = true;
 /**
  * Wersja (data) regulaminu z płatną subskrypcją. Jej zmiana wymaga ponownej akceptacji przy zakupie.
  * Dzień wdrożenia: ta sama data stoi w nagłówku „Wersja: …” regulaminu płatnego
- * (`PAID_TERMS_CHANGES` w `src/lib/legal/content/terms.ts`). Przesunięcie wdrożenia =
- * zmiana obu miejsc i `pnpm pomoc:pdf` nie jest potrzebne (PDF nie zawiera daty regulaminu).
+ * (`PAID_TERMS_CHANGES` w `src/lib/legal/content/terms.ts`); zgodność pilnuje
+ * `__tests__/lib/legal-paid-terms-version-date.test.ts`. Przesunięcie wdrożenia =
+ * zmiana tych dwóch miejsc (oraz oczekiwanej daty w
+ * `__tests__/lib/legal-privacy-salon-contact.test.tsx`); `pnpm pomoc:pdf` nie jest
+ * potrzebne (PDF nie zawiera daty regulaminu).
  */
 export const PAID_DOCS_VERSION = "2026-12-11"; // dzień wdrożenia
 

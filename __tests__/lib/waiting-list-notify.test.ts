@@ -325,6 +325,11 @@ vi.mock("@/lib/logger", () => ({
 
 import { logger } from "@/lib/logger";
 import { buildWaitingListSms } from "@/lib/sms";
+// Osoba z oferty przyjmuje klientów; przełącznik planów zostaje włączony (reguła recepcji: waiting-list-reception.test.ts).
+vi.mock("@/lib/server/bookable-staff", async (importOriginal) =>
+  (await import("../helpers/waiting-list-provider")).bookableStaffWithProvider(importOriginal),
+);
+
 import {
   isWaitingListSmsQuietTime,
   notifyWaitingList,
