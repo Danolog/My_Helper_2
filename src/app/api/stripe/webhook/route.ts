@@ -468,6 +468,21 @@ async function handleInvoicePaid(event: Stripe.Event, stripe: Stripe) {
       const finalPeriod = paidPeriod
         ? paidPeriodCappedAtEnd(paidPeriod, isStripeSubscriptionEnded(stripeSub.status), stripeSub.ended_at)
         : null;
+      // ended_at does not tell a full refund from an immediate cancel without one
+      // (Stripe dashboard, end of dunning): such a salon may have paid for a period
+      // it will not get — logged for a manual check (refund or not).
+      if (paidPeriod && finalPeriod && finalPeriod.end.getTime() < paidPeriod.end.getTime()) {
+        logger.warn("PAID_PERIOD_CAPPED_AT_ENDED: paid invoice period cut to Stripe ended_at — check for a refund, manual handling", {
+          eventId: event.id,
+          invoiceId: invoice.id,
+          stripeSubscriptionId,
+          subscriptionId: sub.id,
+          salonId: sub.salonId,
+          invoicePeriodStart: paidPeriod.start.toISOString(),
+          invoicePeriodEnd: paidPeriod.end.toISOString(),
+          cappedPeriodEnd: finalPeriod.end.toISOString(),
+        });
+      }
       await tx
         .update(salonSubscriptions)
         .set({

@@ -49,7 +49,7 @@ Handle these Stripe events:
 - `customer.subscription.deleted` - Cancellation
 - `invoice.payment_succeeded` - Renewal confirmation
 - `invoice.payment_failed` - Failed payment notification
-- `charge.refunded` - Full refund of a plan payment (withdrawal, terms 14.3) cancels the subscription immediately and ends access now (`currentPeriodEnd` cut to the refund time, read-only panel, new purchase allowed); partial refund only logged; `customer.subscription.deleted` without a refund keeps the paid period. A late or retried `invoice.paid` on a subscription already ended in Stripe extends the period at most to its `ended_at` (never `canceled_at`), so it does not restore a plan ended by a full refund; natural end and `cancel_at_period_end` keep the full paid period
+- `charge.refunded` - Full refund of a plan payment (withdrawal, terms 14.3) cancels the subscription immediately and ends access now (`currentPeriodEnd` cut to the refund time, read-only panel, new purchase allowed); partial refund only logged; `customer.subscription.deleted` without a refund keeps the paid period. A late or retried `invoice.paid` on a subscription already ended in Stripe extends the period at most to its `ended_at` (never `canceled_at`), so it does not restore a plan ended by a full refund; natural end and `cancel_at_period_end` keep the full paid period. Each such cut logs `PAID_PERIOD_CAPPED_AT_ENDED` (ids and period dates only): `ended_at` does not tell a full refund from an immediate cancel without one, so the warn means the salon may have paid for a period after the cancel without a refund — check it manually in Stripe
 
 ## Opłacona sesja przy zamkniętym zakupie
 

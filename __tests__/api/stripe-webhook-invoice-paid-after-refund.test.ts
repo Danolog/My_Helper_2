@@ -23,6 +23,7 @@ import { POST as stripeWebhook } from "@/app/api/stripe/webhook/route";
 import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { purchaseBlock, resolveSalonAccess, type SalonPurchaseAccessRow } from "@/lib/subscription-predicates";
+import { logger } from "@/lib/logger";
 
 const f = await vi.hoisted(async () =>
   (await import("./subscription-db-fake")).createSubscriptionDbFake()
@@ -185,6 +186,13 @@ function rowAfter(start: Row): Row {
     }, start);
 }
 
+/** Wywołania logger.warn z kodem ucięcia okresu faktury do ended_at (W1 recenzji #859). */
+const cappedWarns = () =>
+  vi
+    .mocked(logger.warn)
+    .mock.calls.filter(([msg]) => String(msg).startsWith("PAID_PERIOD_CAPPED_AT_ENDED"))
+    .map(([, context]) => context as Record<string, unknown>);
+
 function accessRow(r: Row): SalonPurchaseAccessRow {
   return {
     status: r.status,
@@ -237,6 +245,20 @@ describe("spóźnione invoice.paid po pełnym zwrocie odnowienia", () => {
     expect(purchaseBlock([accessRow(after)], now)).toBeNull();
     // Płatność nadal zapisana (historia pieniędzy), tylko okres nie wraca.
     expect(f.committed.some((w) => w.table === "subscription_payments")).toBe(true);
+    // Ucięcie okresu faktury widoczne w logu: same identyfikatory i daty okresu.
+    const warns = cappedWarns();
+    expect(warns).toHaveLength(1);
+    expect(warns[0]).toEqual({
+      eventId: expect.any(String),
+      invoiceId: "in_renewal",
+      stripeSubscriptionId: "sub_1",
+      subscriptionId: "sub-local",
+      salonId: "salon-1",
+      invoicePeriodStart: new Date(sec(renewal.start) * 1000).toISOString(),
+      invoicePeriodEnd: new Date(sec(renewal.end) * 1000).toISOString(),
+      cappedPeriodEnd: expect.any(String),
+    });
+    expect(Date.parse(String(warns[0]?.cappedPeriodEnd))).toBeLessThanOrEqual(Date.now());
   });
 
   it("ponowione invoice.paid tej faktury drugi raz → stan bez zmian", async () => {
@@ -284,6 +306,8 @@ describe("spóźnione invoice.paid po pełnym zwrocie odnowienia", () => {
     expect(after.currentPeriodEnd).toEqual(new Date(endedAt * 1000));
     expect(after.currentPeriodStart).toEqual(new Date(endedAt * 1000));
     expect(resolveSalonAccess([accessRow(after)], new Date()).mode).toBe("read_only");
+    expect(cappedWarns()).toHaveLength(1);
+    expect(cappedWarns()[0]?.cappedPeriodEnd).toBe(new Date(endedAt * 1000).toISOString());
   });
 });
 
@@ -315,6 +339,7 @@ describe("spóźnione invoice.paid — pełny okres zostaje (kontrola)", () => {
     expect(resolveSalonAccess([accessRow(after)], new Date())).toEqual(
       expect.objectContaining({ mode: "full", state: "canceled" })
     );
+    expect(cappedWarns()).toHaveLength(0);
   });
 
   it("naturalny koniec (ended_at = koniec okresu, canceled_at = wcześniejsza rezygnacja) → koniec okresu z faktury, nie z canceled_at", async () => {
@@ -339,6 +364,7 @@ describe("spóźnione invoice.paid — pełny okres zostaje (kontrola)", () => {
     const after = rowAfter(before);
     expect(after.currentPeriodEnd).toEqual(new Date(sec(period.end) * 1000));
     expect(after.currentPeriodStart).toEqual(new Date(sec(period.start) * 1000));
+    expect(cappedWarns()).toHaveLength(0);
   });
 
   it("Stripe canceled bez ended_at (null) → dotychczasowe zachowanie: pełny okres z faktury", async () => {
@@ -352,5 +378,6 @@ describe("spóźnione invoice.paid — pełny okres zostaje (kontrola)", () => {
     const after = rowAfter(before);
     expect(after.currentPeriodEnd).toEqual(new Date(sec(period.end) * 1000));
     expect(resolveSalonAccess([accessRow(after)], new Date()).mode).toBe("full");
+    expect(cappedWarns()).toHaveLength(0);
   });
 });
