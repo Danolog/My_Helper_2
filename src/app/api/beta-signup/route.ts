@@ -12,7 +12,7 @@ import { readBodyBytesWithLimit } from "@/lib/request-body";
 import { SUPPORT_CONTACT } from "@/lib/support-contact";
 
 /**
- * POST /api/beta-signup — zapis salonu do bezpłatnych testów ze strony `/beta`
+ * POST /api/beta-signup — zapis salonu do pilotażu ze strony `/beta`
  * (cel kodu QR), bez konta i bez zapisu do bazy.
  *
  * Kolejność: limit na IP → rozmiar ciała i JSON → schemat (wymagana zgoda

@@ -17,7 +17,11 @@ import {
   BetaSignupForm,
 } from "@/app/(site)/beta/_components/BetaSignupForm";
 import BetaSignupPage, { metadata } from "@/app/(site)/beta/page";
-import { BETA_CONSENT_TEXT, BETA_PRIVACY_HREF } from "@/lib/beta-signup";
+import { BETA_CONSENT_TEXT, BETA_CONSENT_VERSION, BETA_PRIVACY_HREF } from "@/lib/beta-signup";
+
+/** Zgoda Z2 dosłownie (decyzja 10.12.2026): zmiana tekstu wymaga nowej wersji i zmiany tego testu. */
+const Z2_TEXT =
+  "Zgadzam się, żeby AMD Dariusz Gradzik (MyHelper) wysłał na podany adres e-mail zaproszenie do pilotażu MyHelper i wiadomości o tym pilotażu; zgodę mogę w każdej chwili wycofać, odpisując NIE.";
 
 const fetchSpy = vi.fn();
 
@@ -37,7 +41,7 @@ function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 }
 
-const submitButton = () => screen.getByRole("button", { name: "Zgłaszam salon do testów" });
+const submitButton = () => screen.getByRole("button", { name: "Zgłaszam salon do pilotażu" });
 const consentBox = () => screen.getByRole("checkbox", { name: BETA_CONSENT_TEXT });
 
 async function fillFields(user: ReturnType<typeof userEvent.setup>) {
@@ -50,9 +54,29 @@ async function fillFields(user: ReturnType<typeof userEvent.setup>) {
 describe("strona /beta", () => {
   it("nagłówek, metadane i formularz", () => {
     render(<BetaSignupPage />);
-    expect(screen.getByRole("heading", { level: 1, name: "Bezpłatne testy MyHelper dla salonów" })).toBeTruthy();
-    expect(String(metadata.title)).toBe("Bezpłatne testy MyHelper dla salonów");
-    expect(screen.getByRole("form", { name: "Zgłoszenie salonu do testów" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "Pilotaż MyHelper dla salonów" })).toBeTruthy();
+    expect(String(metadata.title)).toBe("Pilotaż MyHelper dla salonów");
+    expect(screen.getByRole("form", { name: "Zgłoszenie salonu do pilotażu" })).toBeTruthy();
+  });
+});
+
+describe("oferta pilotażu i zgoda Z2", () => {
+  it("strona opisuje ofertę pilotażu, bez wzmianek o bezpłatnych testach", () => {
+    const { container } = render(<BetaSignupPage />);
+    const text = container.textContent ?? "";
+    expect(text).toContain("etapu pilotażowego wprowadzania MyHelper na rynek");
+    expect(text).toContain("2 miesiące korzystania z MyHelper gratis");
+    expect(text).toContain("6 miesięcy z rabatem 50%");
+    expect(text).toContain("krótką opinię co dwa tygodnie");
+    const all = `${text} ${String(metadata.title)} ${String(metadata.description)}`;
+    expect(all).not.toMatch(/bezpłatn|60 dni|tester|testów|testy/i);
+  });
+
+  it("tekst zgody przy polu wyboru to dosłownie Z2, wersja Z2", () => {
+    expect(BETA_CONSENT_TEXT).toBe(Z2_TEXT);
+    expect(BETA_CONSENT_VERSION).toBe("Z2");
+    render(<BetaSignupForm />);
+    expect(screen.getByRole("checkbox", { name: Z2_TEXT })).toBeTruthy();
   });
 });
 
@@ -78,7 +102,7 @@ describe("BetaSignupForm", () => {
     const user = userEvent.setup();
     render(<BetaSignupForm />);
     await fillFields(user);
-    fireEvent.submit(screen.getByRole("form", { name: "Zgłoszenie salonu do testów" }));
+    fireEvent.submit(screen.getByRole("form", { name: "Zgłoszenie salonu do pilotażu" }));
     expect((await screen.findByTestId("beta-signup-error")).textContent).toBe(BETA_SIGNUP_CONSENT_REQUIRED);
     expect(fetchSpy).not.toHaveBeenCalled();
   });

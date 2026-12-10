@@ -23,7 +23,7 @@ export const BETA_SIGNUP_GENERIC_ERROR = "Nie udało się wysłać zgłoszenia. 
 export const BETA_SIGNUP_CONSENT_REQUIRED = "Aby wysłać zgłoszenie, proszę zaznaczyć zgodę.";
 export const BETA_SIGNUP_FIELDS_REQUIRED = "Proszę wpisać nazwę salonu, miejscowość i adres e-mail.";
 export const BETA_SIGNUP_SUCCESS =
-  "Dziękujemy za zgłoszenie. Zaproszenie do testów wyślemy na podany adres e-mail.";
+  "Dziękujemy za zgłoszenie. Zaproszenie do pilotażu wyślemy na podany adres e-mail.";
 
 type Status = { kind: "idle" } | { kind: "loading" } | { kind: "error"; message: string } | { kind: "done" };
 
@@ -39,7 +39,7 @@ async function errorMessage(response: Response): Promise<string> {
 }
 
 /**
- * Formularz zapisu do bety. Zgoda jest domyślnie niezaznaczona, a bez niej
+ * Formularz zapisu do pilotażu (beta). Zgoda jest domyślnie niezaznaczona, a bez niej
  * przycisk jest wyłączony i nic nie wychodzi (serwer i tak wymaga
  * `consent: true`). Wysyłka przez `mutationFetch` (token CSRF).
  */
@@ -106,7 +106,7 @@ export function BetaSignupForm() {
   return (
     <Card>
       <CardContent className="pt-6">
-        <form onSubmit={handleSubmit} className="space-y-5" noValidate aria-label="Zgłoszenie salonu do testów">
+        <form onSubmit={handleSubmit} className="space-y-5" noValidate aria-label="Zgłoszenie salonu do pilotażu">
           <div className="space-y-2">
             <Label htmlFor={id("salon")}>Nazwa salonu</Label>
             <Input
@@ -196,7 +196,7 @@ export function BetaSignupForm() {
             disabled={loading || !consent}
           >
             {loading && <Loader2 className="mr-2 size-5 animate-spin" aria-hidden="true" />}
-            {loading ? "Wysyłam zgłoszenie…" : "Zgłaszam salon do testów"}
+            {loading ? "Wysyłam zgłoszenie…" : "Zgłaszam salon do pilotażu"}
           </Button>
           <p className="text-sm text-muted-foreground">
             Informacje o danych:{" "}
