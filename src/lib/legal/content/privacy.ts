@@ -196,6 +196,7 @@ Pełna, aktualna lista dostawców, którzy przetwarzają dane w naszym imieniu, 
 | SMSAPI (LINK Mobility Poland sp. z o.o., Gliwice) | Polska | numer telefonu odbiorcy i treść SMS-a | zapasowa wysyłka SMS-ów: tylko wtedy, gdy wysyłka przez JustSend jest wyłączona |
 | Resend (Plus Five Five, Inc.) | USA | adres e-mail odbiorcy, temat i treść wiadomości (e-mail z potwierdzeniem zamówienia bonu zawiera numer BLIK do bonów właściciela salonu), a przy bonie podarunkowym także załącznik PDF z kodem bonu, imieniem osoby obdarowanej i dedykacją | e-maile z aplikacji, np. potwierdzenie adresu e-mail, reset hasła, bony podarunkowe, prośby o zgodę na zdjęcie z wizyty z linkiem do decyzji i do wycofania zgody oraz wiadomości salonów o wolnych terminach |
 | Upstash, Inc. | dane w regionie eu-central-1 (Frankfurt, Niemcy); spółka z siedzibą w USA | adres IP osoby sprawdzającej wolne terminy albo saldo bonu, korzystającej z opisu profilu z AI albo otwierającej link w sprawie zgody oraz skrót (HMAC) adresu e-mail odbiorcy wiadomości o bonie, użyte jako klucze liczników | ochrona przed nadużyciami |
+| Google Workspace (Google) | centra danych Google, także poza EOG, w tym w USA | adres e-mail nadawcy, treść wiadomości i załączniki przesłane na ${SUPPORT_CONTACT}, nasze odpowiedzi | poczta e-mail MyHelper: odpowiedzi na wiadomości, wnioski dotyczące danych osobowych, kontakt z salonami w sprawie testów |
 | **Każda osoba rezerwująca wizytę z zadatkiem w danym salonie, po włączeniu zadatków** (obecnie nikt, bo zadatki są niedostępne) | — | **numer BLIK do zadatków właściciela salonu** | wpłata zadatku |
 | **Każda osoba zamawiająca bon w danym salonie** | — | **numer BLIK do bonów właściciela salonu**, na ekranie po zamówieniu i w e-mailu z potwierdzeniem zamówienia | wpłata za bon |
 | Personel salonu | — | dane klientów i wizyt własnego salonu, historia powiadomień, opinie | obsługa klientów |
@@ -213,9 +214,10 @@ Serwery i baza danych (Google Cloud, Warszawa), funkcje AI (Google Cloud Vertex 
 
 Do USA mogą trafić dane przekazywane:
 - **Resend (Plus Five Five, Inc.)**: e-maile z aplikacji;
-- **Upstash, Inc.**: dane liczników są przechowywane we Frankfurcie, ale umowa z Upstash dopuszcza ich przetwarzanie także poza EOG, w tym przez spółkę w USA (np. przy wsparciu technicznym).
+- **Upstash, Inc.**: dane liczników są przechowywane we Frankfurcie, ale umowa z Upstash dopuszcza ich przetwarzanie także poza EOG, w tym przez spółkę w USA (np. przy wsparciu technicznym);
+- **Google Workspace (Google LLC)**: poczta e-mail MyHelper, czyli wiadomości wysłane na ${SUPPORT_CONTACT} i nasze odpowiedzi.
 
-Podstawą przekazania danych do Resend jest decyzja wykonawcza Komisji Europejskiej (UE) 2023/1795 o odpowiednim stopniu ochrony w ramach **EU-U.S. Data Privacy Framework**. Resend jest na oficjalnej liście tego programu. Podstawą przekazania danych do Upstash są **standardowe klauzule umowne** (decyzja wykonawcza Komisji (UE) 2021/914, moduł 2), włączone do umowy powierzenia z Upstash. Kopię zabezpieczeń dostaniesz, pisząc na kontakt@nordsignal.cc.
+Podstawą przekazania danych do Resend jest decyzja wykonawcza Komisji Europejskiej (UE) 2023/1795 o odpowiednim stopniu ochrony w ramach **EU-U.S. Data Privacy Framework**. Resend jest na oficjalnej liście tego programu. Podstawą przekazania danych do Upstash są **standardowe klauzule umowne** (decyzja wykonawcza Komisji (UE) 2021/914, moduł 2), włączone do umowy powierzenia z Upstash. Podstawą przekazania danych do Google LLC jest ta sama decyzja o **EU-U.S. Data Privacy Framework**. Google LLC jest na oficjalnej liście programu, a umowa z Google zawiera dodatkowo standardowe klauzule umowne. Kopię zabezpieczeń dostaniesz, pisząc na kontakt@nordsignal.cc.
 
 ## 6. Jak długo przechowujemy dane
 
@@ -298,7 +300,7 @@ Te dane nie są wysyłane do nas. Usuniesz je, czyszcząc dane strony w przeglą
 
 Kontakt w sprawie danych osobowych: **kontakt@nordsignal.cc**. Nie wyznaczyliśmy inspektora ochrony danych.
 
-Aktualną wersję polityki i jej datę zawsze znajdziesz na tej stronie. Zmiana zasad pokazywania numeru BLIK wymaga ponownego potwierdzenia przez właściciela.
+Aktualną wersję polityki i jej datę zawsze znajdziesz na tej stronie. Zmiany z 10.12.2026: dodaliśmy część „Kontakt z salonami” o salonach, którym proponujemy udział w testach, oraz Google Workspace jako dostawcę naszej poczty e-mail (pkt 4 i 5). Zmiana zasad pokazywania numeru BLIK wymaga ponownego potwierdzenia przez właściciela.
 
 ## Kontakt z salonami {#kontakt-z-salonami}
 
@@ -351,10 +353,10 @@ Przed rozpoczęciem kontaktu oceniliśmy, czy nasz interes nie narusza Twoich pr
 - **Google Cloud** (Warszawa): strona /beta i formularz działają na naszych serwerach; logi serwera jak w pkt 2, „Dane techniczne”.
 - **Resend (Plus Five Five, Inc., USA)**: wiadomość ze zgłoszeniem z formularza /beta wysyłamy do siebie przez Resend (pkt 4 i 5).
 - **Upstash** (dane we Frankfurcie, spółka z USA): adres IP osoby wysyłającej formularz /beta jako klucz licznika (pkt 4 i 5).
-- **Dostawca naszej poczty e-mail**: Google Workspace (Google). Dostaje adres e-mail salonu i treść korespondencji.
+- **Google Workspace** (Google, poczta e-mail MyHelper): dostaje adres e-mail salonu i treść korespondencji, w tym wiadomości ze zgłoszeniem z formularza /beta. Dane mogą być przetwarzane także w USA (pkt 4 i 5).
 - **Operator pocztowy**, który doręcza list: nazwę i adres salonu z koperty.
 
-Przekazanie danych do USA (Resend, Upstash) opisujemy w pkt 5. Organy publiczne dostają dane tylko wtedy, gdy wymaga tego prawo.
+Przekazanie danych do USA (Resend, Upstash, Google Workspace) opisujemy w pkt 5. Organy publiczne dostają dane tylko wtedy, gdy wymaga tego prawo.
 
 ### Jak długo przechowujemy dane
 - **Salon, z którym się jeszcze nie skontaktowaliśmy:** 3 miesiące od dnia, z którego pochodzą dane. Potem je usuwamy.
@@ -381,10 +383,6 @@ Masz też prawo dostępu do danych i otrzymania ich kopii, ich sprostowania, usu
  */
 const PAID_PRIVACY_CHANGES: readonly LegalTextChange[] = [
   [
-    "Wersja: 10.12.2026 · obowiązuje od: 10.12.2026",
-    "Wersja: 09.12.2026 · obowiązuje od: 09.12.2026",
-  ],
-  [
     "- konto salonu i jego okres próbny;",
     "- konto salonu, jego okres próbny i płatny plan (pkt 2, „Płatny plan salonu”);",
   ],
@@ -409,8 +407,8 @@ const PAID_PRIVACY_CHANGES: readonly LegalTextChange[] = [
     "Generowanie grafik i wideo, powiadomienia push i płatności kartą za zadatki są wyłączone i nie dostają danych.",
   ],
   [
-    "w tym przez spółkę w USA (np. przy wsparciu technicznym).",
-    "w tym przez spółkę w USA (np. przy wsparciu technicznym);\n- **Stripe, Inc.**: dane płatności za plan salonu;\n- **podwykonawcy Fakturowni** (m.in. Google LLC i Microsoft Corporation): dane z faktur za plan.",
+    `- **Google Workspace (Google LLC)**: poczta e-mail MyHelper, czyli wiadomości wysłane na ${SUPPORT_CONTACT} i nasze odpowiedzi.`,
+    `- **Google Workspace (Google LLC)**: poczta e-mail MyHelper, czyli wiadomości wysłane na ${SUPPORT_CONTACT} i nasze odpowiedzi;\n- **Stripe, Inc.**: dane płatności za plan salonu;\n- **podwykonawcy Fakturowni** (m.in. Google LLC i Microsoft Corporation): dane z faktur za plan.`,
   ],
   [
     "włączone do umowy powierzenia z Upstash.",

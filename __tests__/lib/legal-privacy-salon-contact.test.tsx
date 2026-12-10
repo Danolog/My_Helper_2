@@ -12,7 +12,18 @@ import {
   PRIVACY_CONTENT_WITH_PAYMENTS,
   PRIVACY_CONTENT_WITHOUT_PAYMENTS,
 } from "@/lib/legal/content/privacy";
-import { LEGAL_DOCUMENT_KEYS, LEGAL_DOCUMENTS, PAID_DOCS_VERSION } from "@/lib/legal/documents";
+import { checkLegalAcceptance, requiredLegalVersions } from "@/lib/legal/acceptance";
+import {
+  SUBPROCESSORS_CONTENT_WITH_PAYMENTS,
+  SUBPROCESSORS_CONTENT_WITHOUT_PAYMENTS,
+} from "@/lib/legal/content/subprocessors";
+import {
+  LEGAL_DOCUMENT_KEYS,
+  LEGAL_DOCUMENTS,
+  PAID_DOCS_VERSION,
+  PRIVACY_VERSION_WITH_PAYMENTS,
+  type LegalDocuments,
+} from "@/lib/legal/documents";
 import { parseLegalMarkdown, type LegalBlock, type LegalInline } from "@/lib/legal/markdown";
 import { SUPPORT_CONTACT } from "@/lib/support-contact";
 
@@ -125,7 +136,11 @@ describe("Polityka prywatności: sekcja „Kontakt z salonami”", () => {
 
   it("dostawca poczty to Google Workspace, bez znacznika do uzupełnienia", () => {
     const section = salonContactSection(PRIVACY_CONTENT);
-    expect(section).toContain("- **Dostawca naszej poczty e-mail**: Google Workspace (Google). Dostaje adres e-mail salonu i treść korespondencji.");
+    expect(section).toContain(
+      "- **Google Workspace** (Google, poczta e-mail MyHelper): dostaje adres e-mail salonu i treść korespondencji, w tym wiadomości ze zgłoszeniem z formularza /beta. Dane mogą być przetwarzane także w USA (pkt 4 i 5).",
+    );
+    expect(section).toContain("Przekazanie danych do USA (Resend, Upstash, Google Workspace) opisujemy w pkt 5.");
+    expect(section).not.toContain("Dostawca naszej poczty e-mail");
     expect(section).not.toContain("[D4");
     expect(section).not.toContain("DO UZUPEŁNIENIA");
   });
@@ -136,9 +151,132 @@ describe("Polityka prywatności: sekcja „Kontakt z salonami”", () => {
     expect(section).toContain(`albo napisać na **${SUPPORT_CONTACT}**.`);
   });
 
-  it("nowa sekcja nie zmienia wersji polityki (bez ponownej akceptacji i bez 409 przy zakupie)", () => {
-    expect(LEGAL_DOCUMENTS.privacy.version).toBe(PAID_DOCS_VERSION);
+  it("polityka ma nową datę 10.12.2026, regulamin zostaje w wersji 09.12.2026 (bez 409 przy zakupie)", () => {
+    expect(LEGAL_DOCUMENTS.terms.version).toBe(PAID_DOCS_VERSION);
     expect(PAID_DOCS_VERSION).toBe("2026-12-09");
-    expect(PRIVACY_CONTENT_WITH_PAYMENTS.startsWith("Wersja: 09.12.2026 · obowiązuje od: 09.12.2026\n")).toBe(true);
+    expect(PRIVACY_VERSION_WITH_PAYMENTS).toBe("2026-12-10");
+    expect(LEGAL_DOCUMENTS.privacy.version).toBe(PRIVACY_VERSION_WITH_PAYMENTS);
+    expect(PRIVACY_CONTENT_WITH_PAYMENTS.startsWith("Wersja: 10.12.2026 · obowiązuje od: 10.12.2026\n")).toBe(true);
+    expect(PRIVACY_CONTENT).toContain(
+      "Zmiany z 10.12.2026: dodaliśmy część „Kontakt z salonami” o salonach, którym proponujemy udział w testach, oraz Google Workspace jako dostawcę naszej poczty e-mail (pkt 4 i 5).",
+    );
+  });
+});
+
+/** Fragment od nagłówka do następnego nagłówka `## `. */
+function numberedSection(source: string, heading: string): string {
+  const start = source.indexOf(`\n${heading}\n`);
+  expect(start, heading).toBeGreaterThan(-1);
+  const end = source.indexOf("\n## ", start + heading.length + 1);
+  return source.slice(start, end === -1 ? undefined : end);
+}
+
+describe("Polityka prywatności i podprocesorzy: Google Workspace (poczta e-mail)", () => {
+  it.each([
+    ["bez płatności", PRIVACY_CONTENT_WITHOUT_PAYMENTS],
+    ["z płatnościami", PRIVACY_CONTENT_WITH_PAYMENTS],
+  ])("%s: pkt 4 ma wiersz Google Workspace przed odbiorcami numeru BLIK", (_name, content) => {
+    const pkt4 = numberedSection(content, "## 4. Komu przekazujemy dane");
+    const row = pkt4.split("\n").find((line) => line.startsWith("| Google Workspace (Google) |"));
+    expect(row).toBe(
+      `| Google Workspace (Google) | centra danych Google, także poza EOG, w tym w USA | adres e-mail nadawcy, treść wiadomości i załączniki przesłane na ${SUPPORT_CONTACT}, nasze odpowiedzi | poczta e-mail MyHelper: odpowiedzi na wiadomości, wnioski dotyczące danych osobowych, kontakt z salonami w sprawie testów |`,
+    );
+    expect(pkt4.indexOf("| Google Workspace (Google) |")).toBeGreaterThan(pkt4.indexOf("| Upstash, Inc. |"));
+    expect(pkt4.indexOf("| Google Workspace (Google) |")).toBeLessThan(pkt4.indexOf("| **Każda osoba rezerwująca wizytę z zadatkiem"));
+  });
+
+  it.each([
+    ["bez płatności", PRIVACY_CONTENT_WITHOUT_PAYMENTS],
+    ["z płatnościami", PRIVACY_CONTENT_WITH_PAYMENTS],
+  ])("%s: pkt 5 ma Google LLC na liście transferów i podstawę DPF z SCC", (_name, content) => {
+    const pkt5 = numberedSection(content, "## 5. Przekazywanie danych poza Europejski Obszar Gospodarczy");
+    expect(pkt5).toContain(`- **Google Workspace (Google LLC)**: poczta e-mail MyHelper, czyli wiadomości wysłane na ${SUPPORT_CONTACT} i nasze odpowiedzi`);
+    expect(pkt5).toContain(
+      "Podstawą przekazania danych do Google LLC jest ta sama decyzja o **EU-U.S. Data Privacy Framework**. Google LLC jest na oficjalnej liście programu, a umowa z Google zawiera dodatkowo standardowe klauzule umowne.",
+    );
+    const firstParagraph = pkt5.split("\n\n")[1] ?? "";
+    expect(firstParagraph).toContain("przetwarzają dane w EOG");
+    expect(firstParagraph).not.toContain("Google Workspace");
+  });
+
+  it("pkt 5 bez płatności: Upstash, potem Google Workspace jako ostatni punkt listy", () => {
+    const pkt5 = numberedSection(PRIVACY_CONTENT_WITHOUT_PAYMENTS, "## 5. Przekazywanie danych poza Europejski Obszar Gospodarczy");
+    expect(pkt5).toContain(
+      `w tym przez spółkę w USA (np. przy wsparciu technicznym);\n- **Google Workspace (Google LLC)**: poczta e-mail MyHelper, czyli wiadomości wysłane na ${SUPPORT_CONTACT} i nasze odpowiedzi.\n\n`,
+    );
+  });
+
+  it("pkt 5 z płatnościami: kolejność Resend, Upstash, Google Workspace, Stripe, Fakturownia", () => {
+    const pkt5 = numberedSection(PRIVACY_CONTENT_WITH_PAYMENTS, "## 5. Przekazywanie danych poza Europejski Obszar Gospodarczy");
+    const order = ["- **Resend", "- **Upstash, Inc.**", "- **Google Workspace (Google LLC)**", "- **Stripe, Inc.**", "- **podwykonawcy Fakturowni**"].map((item) =>
+      pkt5.indexOf(item),
+    );
+    expect(order.every((index) => index > -1)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(pkt5).toContain("i nasze odpowiedzi;\n- **Stripe, Inc.**");
+    expect(pkt5).toContain("dane z faktur za plan.\n\n");
+    expect(pkt5).toContain(
+      "włączone do umowy powierzenia z Upstash. Podstawą przekazania danych do Stripe, Inc. i do podwykonawców Fakturowni w USA jest ta sama decyzja",
+    );
+  });
+
+  it.each([
+    ["bez płatności", SUBPROCESSORS_CONTENT_WITHOUT_PAYMENTS],
+    ["z płatnościami", SUBPROCESSORS_CONTENT_WITH_PAYMENTS],
+  ])("%s: lista podprocesorów ma wiersz Google Workspace po Upstash i datę 10.12.2026", (_name, content) => {
+    expect(content.startsWith("Stan na: 10.12.2026\n")).toBe(true);
+    const rows = content.split("\n");
+    const google = rows.findIndex((row) => row.startsWith("| Google Workspace (Google LLC) |"));
+    const upstash = rows.findIndex((row) => row.startsWith("| Upstash, Inc. |"));
+    expect(google).toBe(upstash + 1);
+    expect(rows[google]).toContain("EU-U.S. Data Privacy Framework (decyzja Komisji (UE) 2023/1795)");
+    expect(rows[google]).toContain("dodatkowo standardowe klauzule umowne w umowie z Google");
+    expect(rows[google]).toContain(SUPPORT_CONTACT);
+    expect(content).toContain(
+      "Upstash, Inc. i Google Workspace przetwarzają wyłącznie dane, za które odpowiada MyHelper jako administrator (ochrona przed nadużyciami, poczta e-mail), dlatego nie ma ich w załączniku A.",
+    );
+  });
+
+  it("wariant płatny podprocesorów: zdanie o Stripe i Fakturowni po zdaniu o Upstash i Google Workspace", () => {
+    expect(SUBPROCESSORS_CONTENT_WITH_PAYMENTS).toContain(
+      "dlatego nie ma ich w załączniku A. Tak samo Stripe i Fakturownia:",
+    );
+  });
+});
+
+describe("Zakup planu nie zależy od wersji polityki prywatności", () => {
+  const withPrivacyVersion = (version: string | null): LegalDocuments => ({
+    ...LEGAL_DOCUMENTS,
+    privacy: { ...LEGAL_DOCUMENTS.privacy, version },
+  });
+
+  it("wymagane wersje to tylko regulamin i DPA, bez polityki", () => {
+    expect(requiredLegalVersions()).toEqual({ terms: PAID_DOCS_VERSION, dpa: LEGAL_DOCUMENTS.dpa.version });
+    expect(requiredLegalVersions(true, LEGAL_DOCUMENTS)).not.toHaveProperty("privacy");
+  });
+
+  it.each(["2026-12-09", "2099-01-01", null])("polityka w wersji %s nie zmienia wymaganych wersji (brak 409)", (version) => {
+    expect(requiredLegalVersions(true, withPrivacyVersion(version))).toEqual(requiredLegalVersions(true, LEGAL_DOCUMENTS));
+  });
+
+  it("akceptacja bieżących wersji regulaminu i DPA przechodzi przy innej wersji polityki", () => {
+    const required = requiredLegalVersions(true, withPrivacyVersion("2099-01-01"));
+    const check = checkLegalAcceptance(
+      { termsVersion: PAID_DOCS_VERSION, dpaVersion: LEGAL_DOCUMENTS.dpa.version ?? undefined, acceptanceSource: "create_salon" },
+      required,
+    );
+    expect(check.ok).toBe(true);
+  });
+
+  it("zmiana wersji regulaminu nadal daje odmowę (kontrola błędu)", () => {
+    const required = requiredLegalVersions(true, {
+      ...LEGAL_DOCUMENTS,
+      terms: { ...LEGAL_DOCUMENTS.terms, version: "2099-01-01" },
+    });
+    const check = checkLegalAcceptance(
+      { termsVersion: PAID_DOCS_VERSION, dpaVersion: LEGAL_DOCUMENTS.dpa.version ?? undefined, acceptanceSource: "create_salon" },
+      required,
+    );
+    expect(check.ok).toBe(false);
   });
 });
