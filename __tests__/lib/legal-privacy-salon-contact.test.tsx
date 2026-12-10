@@ -137,7 +137,7 @@ describe("Polityka prywatności: sekcja „Kontakt z salonami”", () => {
   it("dostawca poczty to Google Workspace, bez znacznika do uzupełnienia", () => {
     const section = salonContactSection(PRIVACY_CONTENT);
     expect(section).toContain(
-      `- **Google Workspace (Google Ireland Limited, Irlandia)**: dostawca naszej poczty e-mail. Z tej skrzynki wysyłamy wiadomości do salonów i w niej odbieramy wiadomości na ${SUPPORT_CONTACT}. Google dostaje adres e-mail salonu i treść korespondencji. Dane mogą być przetwarzane także poza Europejskim Obszarem Gospodarczym, w tym w USA, przez Google LLC; podstawą przekazania jest decyzja Komisji Europejskiej o odpowiednim stopniu ochrony (EU-US Data Privacy Framework) i standardowe klauzule umowne.`,
+      `- **Google Workspace (Google)**: dostawca naszej poczty e-mail. Z tej skrzynki wysyłamy wiadomości do salonów i w niej odbieramy wiadomości na ${SUPPORT_CONTACT}. Google dostaje adres e-mail salonu i treść korespondencji. Dane mogą być przetwarzane także poza Europejskim Obszarem Gospodarczym, w tym w USA, przez Google LLC; podstawą przekazania jest decyzja Komisji Europejskiej o odpowiednim stopniu ochrony (EU-US Data Privacy Framework) i standardowe klauzule umowne.`,
     );
     expect(section).toContain("Przekazanie danych do USA (Resend, Upstash, Google Workspace) opisujemy w pkt 5.");
     expect(section).not.toContain("Dostawca naszej poczty e-mail");
@@ -295,4 +295,20 @@ describe("Zakup planu nie zależy od wersji polityki prywatności", () => {
     );
     expect(check.ok).toBe(false);
   });
+});
+
+describe("Kontakt z salonami — poprawki Ryana (runda 3)", () => {
+  for (const [name, content] of [
+    ["bez płatności", PRIVACY_CONTENT_WITHOUT_PAYMENTS],
+    ["z płatnościami", PRIVACY_CONTENT_WITH_PAYMENTS],
+  ] as const) {
+    it(`${name}: sekcja wskazuje rolę administratora i jednolitą nazwę Google`, () => {
+      const section = content.slice(content.indexOf(HEADING));
+      expect(section).toContain(
+        "Wiadomości e-mail wysyła i dzwoni wyłącznie administrator (pkt 1) osobiście, ręcznie,"
+      );
+      expect(section).not.toContain("Gradzik");
+      expect(content).not.toContain("Google Ireland");
+    });
+  }
 });
