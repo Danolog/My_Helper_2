@@ -13,13 +13,14 @@ import {
 } from "@/lib/salon-clock";
 import { getSalonContext } from "@/lib/salon-context";
 import { appointments, employees, workSchedules, timeBlocks } from "@/lib/schema";
-import { EMPLOYEE_DAY_OFF_MESSAGE } from "@/lib/work-schedule-fit";
+import { bookableRoleCondition } from "@/lib/server/bookable-staff";
 // Publiczny endpoint bookingu (bez wymaganego logowania; sesję czytamy tylko,
 // by rozpoznać personel salonu z zapytania): wszystkie odczyty
 // w jednej transakcji forSalon(salonId z zapytania). RLS przy salonId z URL
 // niczego nie chroni (kontekst ustawia wołający) — ochroną są jawne listy
 // kolumn, jawne eq(salonId) i sprawdzenie, że pracownik należy do salonu.
 import { forSalon } from "@/lib/server/repository";
+import { EMPLOYEE_DAY_OFF_MESSAGE } from "@/lib/work-schedule-fit";
 
 // Ta sama odpowiedź dla pracownika nieistniejącego i pracownika z obcego
 // salonu — inaczej trasa byłaby wyrocznią do wyliczania pracowników.
@@ -122,7 +123,9 @@ export async function GET(request: Request) {
       const employeeRows = await tx
         .select({ id: employees.id })
         .from(employees)
-        .where(and(eq(employees.id, employeeId), eq(employees.salonId, salonId)))
+        // Recepcja (przy włączonym przełączniku planów) nie przyjmuje
+        // rezerwacji: odpowiedź jak dla nieznanego pracownika.
+        .where(and(eq(employees.id, employeeId), eq(employees.salonId, salonId), bookableRoleCondition()))
         .limit(1);
       if (employeeRows.length === 0) {
         return { employeeFound: false as const };

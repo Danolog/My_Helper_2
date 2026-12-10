@@ -47,20 +47,21 @@ export async function findSoleActiveProviderId(
 }
 
 /**
- * Które z podanych id to pracownicy tego salonu. Jawne przypisania z żądania
- * muszą wskazywać wyłącznie pracowników salonu z sesji.
+ * Które z podanych id to pracownicy tego salonu (id → rola). Jawne
+ * przypisania z żądania muszą wskazywać wyłącznie pracowników salonu z sesji;
+ * rola pozwala wołającemu odrzucić usługi dla recepcji (`canTakeBookings`).
  */
-export async function findSalonEmployeeIds(
+export async function findSalonEmployeeRoles(
   tx: SalonTx,
   salonId: string,
   employeeIds: string[]
-): Promise<Set<string>> {
-  if (employeeIds.length === 0) return new Set();
+): Promise<Map<string, string>> {
+  if (employeeIds.length === 0) return new Map();
   const rows = await tx
-    .select({ id: employees.id })
+    .select({ id: employees.id, role: employees.role })
     .from(employees)
     .where(and(eq(employees.salonId, salonId), inArray(employees.id, employeeIds)));
-  return new Set(rows.map((row) => row.id));
+  return new Map(rows.map((row) => [row.id, row.role]));
 }
 
 /** Zapis przypisań jednej usługi do podanych pracowników (jeden insert). */

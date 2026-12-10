@@ -328,6 +328,7 @@ describe("POST /api/deposits/create-session — Stripe configured", () => {
       clientId: null,
       employeeId: EMPLOYEE_UUID,
       serviceId: SERVICE_UUID,
+      employeeMustTakeBookings: true,
     });
   });
 

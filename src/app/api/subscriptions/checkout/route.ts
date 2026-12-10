@@ -521,6 +521,7 @@ export async function POST(request: Request) {
         : await salon.raw((tx) => staffOverPlanLimit(tx, salonId, plan.slug));
     if (staffOverLimit) {
       logger.warn("Subscription checkout refused: employee count exceeds plan limit", {
+        salonId,
         planSlug: plan.slug,
         staff: staffOverLimit.staff,
         limit: staffOverLimit.limit,

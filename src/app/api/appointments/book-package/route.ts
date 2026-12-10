@@ -62,7 +62,8 @@ export async function POST(request: Request) {
     // P1 (audyt bezpieczeństwa): klient i pracownik z body musza nalezec do salonu z sesji —
     // inaczej pakiet podpinalby cudzego klienta albo blokowal kalendarz
     // pracownika innego salonu (overlap/timeBlocks filtruja po employeeId).
-    const refsError = await assertSalonRefs(salonId, { clientId, employeeId });
+    // Wykonawca pakietu musi przyjmować klientów (recepcja → ten sam 400).
+    const refsError = await assertSalonRefs(salonId, { clientId, employeeId, employeeMustTakeBookings: true });
     if (refsError) return refsError;
 
     // 1. Get the package promotion (scoped to the caller's salon)

@@ -14,6 +14,7 @@ import {
 // transakcji forSalon(salonId z URL). RLS przy salonId z URL niczego nie
 // chroni (kontekst ustawia wołający) — ochroną są jawne listy kolumn i jawne
 // eq(salonId); tabele bez salon_id filtrujemy po sprawdzonej usłudze.
+import { bookableRoleCondition } from "@/lib/server/bookable-staff";
 import { forSalon } from "@/lib/server/repository";
 
 // GET /api/salons/[id]/services/[serviceId] - Get service details with variants and assigned employees
@@ -99,7 +100,9 @@ export async function GET(
           and(
             eq(employeeServices.serviceId, serviceId),
             eq(employees.salonId, salonId),
-            eq(employees.isActive, true)
+            eq(employees.isActive, true),
+            // Recepcja nie przyjmuje rezerwacji (przy włączonym przełączniku planów).
+            bookableRoleCondition()
           )
         );
 

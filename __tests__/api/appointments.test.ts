@@ -1862,6 +1862,8 @@ describe("POST /api/appointments — referencje z body nalezace do salonu (P1)",
       employeeId: TEST_IDS.EMPLOYEE_UUID,
       serviceId: TEST_IDS.SERVICE_UUID,
       variantId: null,
+      // Wykonawca wizyty musi przyjmować klientów (recepcja → ten sam 400).
+      employeeMustTakeBookings: true,
     });
   });
 
@@ -1920,6 +1922,7 @@ describe("POST /api/appointments — referencje z body nalezace do salonu (P1)",
       employeeId: TEST_IDS.EMPLOYEE_UUID,
       serviceId: TEST_IDS.SERVICE_UUID,
       variantId: null,
+      employeeMustTakeBookings: true,
     });
     expect(mockSendBookingSms).toHaveBeenCalledTimes(1);
     const sms = mockSendBookingSms.mock.calls[0]![0] as Record<string, unknown>;
@@ -2429,7 +2432,20 @@ describe("PUT /api/appointments/[id] — referencje i zadatek (P1)", () => {
       clientId: TEST_IDS.CLIENT_UUID,
       employeeId: TEST_IDS.EMPLOYEE_UUID,
       serviceId: TEST_IDS.SERVICE_UUID,
+      // Ten sam wykonawca co w wizycie: rola bez znaczenia (wizyta sprzed
+      // przełącznika planów przypisana do recepcji da się edytować).
+      employeeMustTakeBookings: false,
     });
+  });
+
+  it("zmiana wykonawcy: nowy pracownik musi przyjmować klientów (employeeMustTakeBookings)", async () => {
+    arrange();
+    const otherEmployee = "44444444-4444-4444-8444-444444444444";
+    await put({ employeeId: otherEmployee });
+    expect(mockAssertSalonRefs).toHaveBeenCalledWith(
+      TEST_IDS.SALON_UUID,
+      expect.objectContaining({ employeeId: otherEmployee, employeeMustTakeBookings: true })
+    );
   });
 
   it("obcy clientId/employeeId/serviceId -> 400 i brak zapisu", async () => {

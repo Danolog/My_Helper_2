@@ -7,7 +7,12 @@ import { DEMO_SALON_CODE, isDemoSalon } from "@/lib/demo-salon";
 import { logger } from "@/lib/logger";
 import { toErrorIdentity } from "@/lib/safe-error";
 import { salonSubscriptions, salons, subscriptionPlans } from "@/lib/schema";
-import { employeeLimitExceededForPlanResponse, staffOverPlanLimit } from "@/lib/server/plan-gate";
+import {
+  employeeLimitExceededForPlanResponse,
+  lockEmployeeSlots,
+  planEmployeeLimit,
+  staffOverPlanLimit,
+} from "@/lib/server/plan-gate";
 // Lista wielu salonów naraz: nazwane wyjście puli systemowej (jawne kolumny,
 // bez danych właściciela). Zmiana planu jednego salonu idzie niżej przez
 // forSalon(salonId) w withSalonSubscriptionLock.
@@ -163,6 +168,10 @@ export async function POST(request: Request) {
         // Zejście na plan z limitem osób (Basic przy włączonym przełączniku
         // planów) tylko, gdy salon się w nim mieści — ta sama reguła co przy
         // zakupie. O tym, kto zostaje, decyduje salon, nie administrator.
+        // Liczenie pod blokadą limitu osób (ta sama co przy dodaniu osoby, po
+        // blokadzie subskrypcji): równoległe dodanie na zakresie Pro czeka do
+        // końca tej transakcji i czyta już plan Basic.
+        if (planEmployeeLimit(targetSlug) !== null) await lockEmployeeSlots(tx, salonId);
         const staffOverLimit = await staffOverPlanLimit(tx, salonId, targetSlug);
         if (staffOverLimit) return { response: employeeLimitExceededForPlanResponse(staffOverLimit) } as const;
 

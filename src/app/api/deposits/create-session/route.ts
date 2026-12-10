@@ -251,7 +251,13 @@ export async function POST(request: Request) {
     // sprawdzeniem kolizji i zapisem. Bez tego obcy employeeId dostawal wizyte
     // "scheduled", ktora blokowala jego termin w innym salonie przez czas
     // zycia sesji Checkout. Jeden, niezdradzajacy komunikat 400.
-    const refsError = await assertSalonRefs(salonId, { clientId, employeeId, serviceId });
+    // Wykonawca wizyty musi przyjmować klientów (recepcja → ten sam 400).
+    const refsError = await assertSalonRefs(salonId, {
+      clientId,
+      employeeId,
+      serviceId,
+      employeeMustTakeBookings: true,
+    });
     if (refsError) return refsError;
 
     // Blokada rezerwacji online — przed wyliczeniem kwoty, sesją Checkout

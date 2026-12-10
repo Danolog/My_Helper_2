@@ -113,7 +113,7 @@ function chainMock(result: unknown[] = []) {
   const chain: Record<string, ReturnType<typeof vi.fn>> = {};
   const methods = [
     "select", "from", "where", "leftJoin",
-    "limit", "orderBy", "groupBy",
+    "limit", "orderBy", "groupBy", "for",
     "insert", "values", "update", "set", "delete",
     "returning",
   ];

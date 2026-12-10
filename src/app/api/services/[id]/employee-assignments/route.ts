@@ -5,6 +5,7 @@ import { validateBody, employeeAssignmentSchema } from "@/lib/api-validation";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { requireWritableSalon } from "@/lib/salon-write-access";
 import { employeeServices, employees, services } from "@/lib/schema";
+import { canTakeBookings, nonProviderServicesResponse } from "@/lib/server/bookable-staff";
 import { forSalon } from "@/lib/server/repository";
 
 /** Verify the service belongs to the caller's salon. */
@@ -104,6 +105,8 @@ export const POST = withApiHandler(
         { status: 404 }
       );
     }
+    // Recepcja nie wykonuje usług (przy włączonym przełączniku planów).
+    if (!canTakeBookings(ownedEmployee.role)) return nonProviderServicesResponse();
 
     // Sprawdzenie istniejacego przypisania + insert atomowo w transakcji RLS.
     const { row, alreadyAssigned } = await forSalon(salonId).raw(async (tx) => {

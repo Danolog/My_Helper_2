@@ -519,8 +519,18 @@ describe("POST /api/admin/salon-plans — zmiana na Basic a limit osób (przeł�
         "Plan Basic obejmuje najwyżej 2 osoby przyjmujące klientów, a w salonie jest ich teraz 3. Zmniejsz liczbę aktywnych osób albo wybierz plan Pro.",
     });
     expect(subWrites()).toEqual([]);
-    // Liczenie pod blokadą salonu, po odczycie planów, przed zapisem.
-    expect(f.log).toEqual([...LOCKED_PREFIX, "select", "for:update", "select", "select", "select", "commit"]);
+    // Liczenie pod blokadą subskrypcji i pod blokadą limitu osób (ta sama co
+    // przy dodaniu osoby), po odczycie planów, przed zapisem.
+    expect(f.log).toEqual([
+      ...LOCKED_PREFIX,
+      "select",
+      "for:update",
+      "select",
+      "select",
+      `lock:employee_slots:${SALON_ID}`,
+      "select",
+      "commit",
+    ]);
   });
 
   it("Pro → Basic przy 2 osobach → 200", async () => {
@@ -531,6 +541,11 @@ describe("POST /api/admin/salon-plans — zmiana na Basic a limit osób (przeł�
 
     expect(status).toBe(200);
     expect(subWrites()).toEqual([{ op: "update", table: "salon_subscriptions", values: { planId: PLAN_BASIC.id } }]);
+    // Równoległe dodanie osoby (ta sama blokada) czeka do końca zmiany planu
+    // i czyta już zakres Basic.
+    const lockAt = f.log.indexOf(`lock:employee_slots:${SALON_ID}`);
+    expect(lockAt).toBeGreaterThan(-1);
+    expect(lockAt).toBeLessThan(f.log.indexOf("update:salon_subscriptions"));
   });
 
   it("Basic → Pro → 200 bez liczenia osób (Pro bez limitu)", async () => {
@@ -558,5 +573,6 @@ describe("POST /api/admin/salon-plans — zmiana na Basic a limit osób (przeł�
 
     expect(status).toBe(200);
     expect(f.log.filter((x) => x === "select")).toHaveLength(3);
+    expect(f.log.filter((x) => x.startsWith("lock:employee_slots"))).toEqual([]);
   });
 });

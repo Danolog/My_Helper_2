@@ -7,10 +7,11 @@ import { apiRateLimit } from "@/lib/rate-limit";
 import { requireSalonStaff } from "@/lib/salon-context";
 import { requireWritableSalon } from "@/lib/salon-write-access";
 import { employeeServices, employees, services, serviceCategories } from "@/lib/schema";
+import { canTakeBookings, nonProviderServicesResponse } from "@/lib/server/bookable-staff";
 import { forSalon } from "@/lib/server/repository";
 import {
   assignServiceToEmployees,
-  findSalonEmployeeIds,
+  findSalonEmployeeRoles,
   findSoleActiveProviderId,
 } from "@/lib/server/service-assignments";
 import { isValidUuid } from "@/lib/validations";
@@ -143,9 +144,13 @@ export const POST = withApiHandler(
     // utworzona bez przypisania, którego wołający się spodziewał.
     const outcome = await forSalon(salonId).raw(async (tx) => {
       if (explicitEmployeeIds) {
-        const ownIds = await findSalonEmployeeIds(tx, salonId, explicitEmployeeIds);
-        if (ownIds.size !== explicitEmployeeIds.length) {
+        const ownRoles = await findSalonEmployeeRoles(tx, salonId, explicitEmployeeIds);
+        if (ownRoles.size !== explicitEmployeeIds.length) {
           return { kind: "unknown-employee" as const };
+        }
+        // Recepcja nie wykonuje usług (przy włączonym przełączniku planów).
+        if ([...ownRoles.values()].some((role) => !canTakeBookings(role))) {
+          return { kind: "non-provider" as const };
         }
       }
 
@@ -175,6 +180,7 @@ export const POST = withApiHandler(
       return { kind: "created" as const, service: newService, assignedEmployeeIds };
     });
 
+    if (outcome.kind === "non-provider") return nonProviderServicesResponse();
     if (outcome.kind === "unknown-employee") {
       return NextResponse.json(
         { success: false, error: "Employee not found" },

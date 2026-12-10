@@ -456,6 +456,8 @@ export async function POST(request: Request) {
       employeeId,
       serviceId,
       variantId: variantId ?? null,
+      // Wykonawca wizyty musi przyjmować klientów (recepcja → ten sam 400).
+      employeeMustTakeBookings: true,
     });
     if (refsError) return refsError;
 

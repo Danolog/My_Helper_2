@@ -12,7 +12,13 @@
  * - zmiana roli z recepcji na przyjmującą przy komplecie → 403, rola bez zmian;
  * - Pro i okres próbny bez limitu; przełącznik wyłączony → limit nieaktywny;
  * - blokada salonu trzymana przez inną transakcję → po limicie czekania 503
- *   EMPLOYEE_SLOT_BUSY, bez nowego wiersza.
+ *   EMPLOYEE_SLOT_BUSY, bez nowego wiersza;
+ * - PUT czyta osobę w transakcji zapisu (`SELECT … FOR UPDATE`): reaktywacja
+ *   osoby, którą równoległy zapis właśnie dezaktywował, a jej miejsce zajął
+ *   ktoś inny → 403 (bez obejścia limitu i bez zgubionej aktualizacji);
+ * - mieszana para POST ‖ PUT-reaktywacja przy 1 osobie → dokładnie jedno 2xx;
+ *   wyścig dowiedziony przez `pg_locks` (oba żądania czekają na blokadę
+ *   salonu), nie przez szczęśliwy przeplot `Promise.all`.
  *
  * Atrapy: sesja i salon z sesji (`requireAuth`, `requireSalonStaff`,
  * `getUserSalonId`), stan dostępu salonu (`readSalonWriteAccess` — plan
@@ -150,6 +156,30 @@ function holdEmployeeSlotLock() {
   return { held: heldP, release, done };
 }
 
+/**
+ * Czeka, aż `count` połączeń CZEKA (granted = false) w `pg_locks` na blokadę
+ * pasującą do `where`. Zwraca false po `timeoutMs` — wtedy asercja w teście pada.
+ */
+async function waitForWaiters(kind: "employee_slot" | "row", count = 1, timeoutMs = 4_000): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const [r] =
+      kind === "employee_slot"
+        ? await h!.observer<{ n: number }[]>`
+            select count(*)::int as n from pg_locks
+            where locktype = 'advisory' and not granted
+              and classid = ${EMPLOYEE_SLOT_LOCK_NAMESPACE}::oid and objsubid = 2
+              and objid = (hashtext(${ctl.salonId})::bigint & 4294967295)::oid`
+        : // Czekanie na blokadę wiersza widać jako czekanie na transakcję trzymającą wiersz.
+          await h!.observer<{ n: number }[]>`
+            select count(*)::int as n from pg_locks
+            where locktype in ('transactionid', 'tuple') and not granted`;
+    if ((r?.n ?? 0) >= count) return true;
+    await new Promise((res) => setTimeout(res, 10));
+  }
+  return false;
+}
+
 const suite = h ? describe : describe.skip;
 
 suite("limit osób w planie Basic — prawdziwy Postgres", () => {
@@ -270,5 +300,113 @@ suite("limit osób w planie Basic — prawdziwy Postgres", () => {
       lock.release();
       await lock.done;
     }
+  });
+
+  it("PUT reaktywacja czeka na wiersz osoby; w tym czasie osoba dezaktywowana, a jej miejsce zajęte → 403, aktywne 2", async () => {
+    await seedEmployee();
+    const x = await seedEmployee(); // komplet: 2 aktywne osoby, w tym x
+    let release!: () => void;
+    let held!: () => void;
+    const releaseP = new Promise<void>((r) => (release = r));
+    const heldP = new Promise<void>((r) => (held = r));
+    // Obserwator trzyma wiersz x (FOR UPDATE), dezaktywuje go i zajmuje
+    // zwolnione miejsce nową osobą — dopiero potem kończy transakcję.
+    const observer = h!.db.transaction(async (tx) => {
+      await tx.select({ id: employees.id }).from(employees).where(eq(employees.id, x)).for("update");
+      held();
+      await releaseP;
+      await tx.update(employees).set({ isActive: false }).where(eq(employees.id, x));
+      await tx
+        .insert(employees)
+        .values({ salonId: ctl.salonId, firstName: "IT", lastName: "Zastępstwo", role: "employee", isActive: true });
+    });
+    await heldP;
+    try {
+      // Odczyt sprzed blokady widziałby x jako aktywną (bez sprawdzenia limitu).
+      const pending = put(x, { isActive: true });
+      expect(await waitForWaiters("row")).toBe(true);
+      release();
+      await observer;
+      const { status, body } = await parseResponse(await pending);
+      expect(status, JSON.stringify(body)).toBe(403);
+      expect(body.code).toBe("EMPLOYEE_LIMIT_REACHED");
+    } finally {
+      release();
+      await observer.catch(() => undefined);
+    }
+    expect(await activeProviders()).toBe(2);
+    const [row] = await h!.db.select({ isActive: employees.isActive }).from(employees).where(eq(employees.id, x));
+    expect(row!.isActive).toBe(false);
+  });
+
+  it("edycja danych bez isActive nie cofa równoległej dezaktywacji (zapis z wiersza po blokadzie)", async () => {
+    const x = await seedEmployee();
+    let release!: () => void;
+    let held!: () => void;
+    const releaseP = new Promise<void>((r) => (release = r));
+    const heldP = new Promise<void>((r) => (held = r));
+    const observer = h!.db.transaction(async (tx) => {
+      await tx.select({ id: employees.id }).from(employees).where(eq(employees.id, x)).for("update");
+      held();
+      await releaseP;
+      await tx.update(employees).set({ isActive: false }).where(eq(employees.id, x));
+    });
+    await heldP;
+    try {
+      const pending = put(x, { lastName: "Zmienione" });
+      expect(await waitForWaiters("row")).toBe(true);
+      release();
+      await observer;
+      expect((await pending).status).toBe(200);
+    } finally {
+      release();
+      await observer.catch(() => undefined);
+    }
+    const [row] = await h!.db
+      .select({ isActive: employees.isActive, lastName: employees.lastName })
+      .from(employees)
+      .where(eq(employees.id, x));
+    expect(row).toEqual({ isActive: false, lastName: "Zmienione" });
+  });
+
+  it("mieszana para POST ‖ PUT-reaktywacja przy 1 osobie: oba czekają na blokadę salonu, dokładnie jedno 2xx; aktywne 2", async () => {
+    await seedEmployee();
+    const a = await seedEmployee({ isActive: false });
+    const lock = holdEmployeeSlotLock();
+    await lock.held;
+    let results: Response[] = [];
+    try {
+      const pending = Promise.all([post(), put(a, { isActive: true })]);
+      expect(await waitForWaiters("employee_slot", 2)).toBe(true);
+      lock.release();
+      await lock.done;
+      results = await pending;
+    } finally {
+      lock.release();
+      await lock.done.catch(() => undefined);
+    }
+    const statuses = results.map((r) => r.status);
+    expect(statuses.filter((s) => s === 201 || s === 200)).toHaveLength(1);
+    expect(statuses.filter((s) => s === 403)).toHaveLength(1);
+    expect(await activeProviders()).toBe(2);
+  });
+
+  it("4 równoległe dodania czekają na blokadę salonu (wyścig dowiedziony w pg_locks) → jedno 201", async () => {
+    await seedEmployee();
+    const lock = holdEmployeeSlotLock();
+    await lock.held;
+    let results: Response[] = [];
+    try {
+      const pending = Promise.all([post(), post(), post(), post()]);
+      expect(await waitForWaiters("employee_slot", 4)).toBe(true);
+      lock.release();
+      await lock.done;
+      results = await pending;
+    } finally {
+      lock.release();
+      await lock.done.catch(() => undefined);
+    }
+    expect(results.map((r) => r.status).sort()).toEqual([201, 403, 403, 403]);
+    expect(await activeProviders()).toBe(2);
   });
 });

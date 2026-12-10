@@ -16,6 +16,7 @@ import { APPOINTMENT_NOTES_MAX_LENGTH } from "@/lib/appointment-limits";
 import { bookingSourceField } from "@/lib/booking-source";
 import { CLIENT_BLOCK_NOTE_MAX_LENGTH } from "@/lib/client-block";
 import { salonPrivacyNoticeUrlError } from "@/lib/consents/salon-notice";
+import { EMPLOYEE_ROLES } from "@/lib/employee-roles";
 import { normalizePolishPhoneNumber } from "@/lib/phone";
 import { PLANS_ON_SALE } from "@/lib/plan-catalog";
 import { isValidRegistrationParam } from "@/lib/registration-params";
@@ -190,6 +191,14 @@ export const createClientSchema = z.object({
   depositValue: z.string().nullable().optional(),
 });
 
+/**
+ * Rola pracownika: tylko stałe role panelu (`EMPLOYEE_ROLES`). Dowolny napis
+ * byłby osobą przyjmującą klientów spoza reguł limitu planu i rezerwacji.
+ */
+const employeeRoleField = z
+  .enum(EMPLOYEE_ROLES, { message: "Nieprawidłowa rola pracownika" })
+  .optional();
+
 // userId celowo NIE jest przyjmowany z body — łączenie konta wyłącznie przez
 // PUT /api/employees/[id]/link-account (Faza 3, walidacje cross-tenant).
 export const createEmployeeSchema = z.object({
@@ -199,7 +208,7 @@ export const createEmployeeSchema = z.object({
   phone: phoneField,
   email: emailField,
   photoUrl: z.string().url("Nieprawidłowy URL zdjęcia").nullable().optional().or(z.literal("")),
-  role: z.string().optional(),
+  role: employeeRoleField,
   color: z.string().optional(),
 });
 
@@ -588,7 +597,7 @@ export const updateEmployeeSchema = z.object({
   lastName: z.string().min(1, "Nazwisko jest wymagane").optional(),
   phone: phoneField,
   email: emailField,
-  role: z.string().optional(),
+  role: employeeRoleField,
   isActive: z.boolean().optional(),
   serviceIds: z.array(z.string()).optional(),
 });

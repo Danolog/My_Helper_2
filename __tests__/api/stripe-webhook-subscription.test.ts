@@ -56,7 +56,20 @@ vi.mock("@/lib/features", async (importOriginal) => ({
   isPlanPurchaseOpen: () => purchase.open,
 }));
 
+// Przełącznik planów według wielkości salonu: domyślnie wyłączony (jak w module).
+const tiers = vi.hoisted(() => ({ enforced: false }));
+vi.mock("@/lib/plan-access", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/plan-access")>();
+  return {
+    ...actual,
+    get PLAN_TIERS_ENFORCED() {
+      return tiers.enforced;
+    },
+  };
+});
+
 const PLAN_PRO = { id: "plan-pro", name: "Pro", slug: "pro", priceMonthly: "149.00", isActive: true };
+const PLAN_BASIC = { id: "plan-basic", name: "Basic", slug: "basic", priceMonthly: "49.00", isActive: true };
 const PERIOD_START = 1783296000;
 const PERIOD_END = 1785888000;
 const STRIPE_SUB = {
@@ -123,6 +136,7 @@ beforeEach(() => {
   f.reset();
   stripeClient();
   purchase.open = true;
+  tiers.enforced = false;
 });
 
 describe("webhook checkout.session.completed — subskrypcja, 200", () => {
@@ -1326,5 +1340,36 @@ describe("webhook invoice.paid — plan z ceny opłaconej pozycji faktury", () =
     expect(subWrites()[0]?.values).not.toHaveProperty("planId");
     expect(subWrites()[0]?.values).not.toHaveProperty("scheduledPlanId");
     expect(planSelects()).toEqual([]);
+  });
+});
+
+describe("webhook checkout.session.completed — zakup Basic a liczba osób (przełącznik planów włączony)", () => {
+  const STAFF_WARNING = "Subscription purchased while staff exceeds plan limit — salon keeps the plan, new staff blocked until within limit";
+
+  beforeEach(() => {
+    tiers.enforced = true;
+  });
+
+  it("aktywacja Basic przy 3 osobach (salon dodał osobę w trakcie płatności) → 200, plan zapisany, ostrzeżenie bez danych osobowych", async () => {
+    f.selects.push([], [PLAN_BASIC], [], [{ value: 3 }]);
+
+    const { status } = await deliver(
+      webhookSession({ metadata: { salonId: "salon-1", planId: PLAN_BASIC.id, planSlug: "basic", userId: "owner-1" } })
+    );
+
+    expect(status).toBe(200);
+    expect(f.committed.filter((w) => w.table === "salon_subscriptions")).toHaveLength(1);
+    expect(logger.warn).toHaveBeenCalledWith(STAFF_WARNING, { salonId: "salon-1", staff: 3, limit: 2 });
+  });
+
+  it("aktywacja Basic przy 2 osobach → bez ostrzeżenia", async () => {
+    f.selects.push([], [PLAN_BASIC], [], [{ value: 2 }]);
+
+    const { status } = await deliver(
+      webhookSession({ metadata: { salonId: "salon-1", planId: PLAN_BASIC.id, planSlug: "basic", userId: "owner-1" } })
+    );
+
+    expect(status).toBe(200);
+    expect(logger.warn).not.toHaveBeenCalledWith(STAFF_WARNING, expect.anything());
   });
 });

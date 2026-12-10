@@ -2,14 +2,14 @@ import { NextResponse } from "next/server";
 import { eq, and } from "drizzle-orm";
 import { withApiHandler } from "@/lib/api-handler";
 import { createEmployeeSchema } from "@/lib/api-validation";
-import { isServiceProviderRole } from "@/lib/employee-roles";
+import { isServiceProviderRole, type EmployeeRole } from "@/lib/employee-roles";
 import { logger } from "@/lib/logger";
 import { isRetryableLockFailure } from "@/lib/pg-lock-failure";
 import { apiRateLimit } from "@/lib/rate-limit";
 import { getSalonContext, requireSalonStaff } from "@/lib/salon-context";
 import { requireWritableSalon } from "@/lib/salon-write-access";
 import { employees } from "@/lib/schema";
-import { employeeSlotBusyResponse, getSalonPlanScope, requireEmployeeSlot } from "@/lib/server/plan-gate";
+import { employeeSlotBusyResponse, requireEmployeeSlot } from "@/lib/server/plan-gate";
 import { forSalon } from "@/lib/server/repository";
 import {
   NON_PROVIDER_ROLES,
@@ -135,7 +135,7 @@ export const POST = withApiHandler(
       phone?: string | null;
       email?: string | null;
       photoUrl?: string | null;
-      role?: string;
+      role?: EmployeeRole;
       color?: string;
     }>,
     logLabel: "[Employees API] POST",
@@ -156,10 +156,10 @@ export const POST = withApiHandler(
     // przez PUT /api/employees/[id]/link-account (walidacje cross-tenant).
     const { firstName, lastName, phone, email, photoUrl, role, color } = body;
 
-    const employeeRole = role || "employee";
+    const employeeRole: EmployeeRole = role || "employee";
     // Limit osób w planie Basic dotyczy tylko osób przyjmujących klientów;
-    // recepcja go nie zajmuje, więc dla niej zakresu planu nie czytamy.
-    const planScope = isServiceProviderRole(employeeRole) ? await getSalonPlanScope(salonId) : null;
+    // recepcja go nie zajmuje, więc dla niej blokady i liczenia nie ma.
+    const addsBookableStaff = isServiceProviderRole(employeeRole);
 
     // Get next available color if not provided
     const employeeColor = color || await getNextAvailableColor(salonId);
@@ -168,11 +168,11 @@ export const POST = withApiHandler(
     let created;
     try {
       // Sprawdzenie limitu i zapis w JEDNEJ transakcji: requireEmployeeSlot
-      // bierze blokadę salonu do jej końca, więc równoległe dodania liczą
-      // osoby po kolei i nie przekroczą limitu.
+      // bierze blokadę salonu do jej końca i pod nią czyta plan, więc
+      // równoległe dodania (i zmiana planu na Basic) idą po kolei.
       created = await forSalon(salonId).raw(async (tx) => {
-        if (planScope) {
-          const limitRefusal = await requireEmployeeSlot(tx, salonId, planScope);
+        if (addsBookableStaff) {
+          const limitRefusal = await requireEmployeeSlot(tx, salonId);
           if (limitRefusal) return { limitRefusal } as const;
         }
         const [newEmployee] = await tx

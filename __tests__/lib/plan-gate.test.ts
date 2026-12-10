@@ -52,6 +52,7 @@ import {
   planEmployeeLimit,
   getSalonPlanAccess,
   getSalonPlanScope,
+  lockEmployeeSlots,
   planFeatureRefusal,
   requireEmployeeSlot,
   requirePlanFeature,
@@ -331,16 +332,37 @@ describe("countBookableStaff", () => {
 });
 
 describe("requireEmployeeSlot", () => {
-  it("Pro: bez limitu, bez blokady i bez liczenia", async () => {
+  /** Odczyt zakresu planu dopisuje się do kolejności operacji transakcji. */
+  function scopeAfter(calls: string[], access: SalonAccess) {
+    mockReadAccess.mockImplementation(async () => {
+      calls.push("scope");
+      return access;
+    });
+  }
+
+  it("przełącznik wyłączony: bez blokady, bez odczytu zakresu i bez liczenia", async () => {
+    flags.enforced = false;
     const { tx, calls } = fakeTx(10);
-    expect(await requireEmployeeSlot(tx, SALON, "pro")).toBeNull();
+    expect(await requireEmployeeSlot(tx, SALON)).toBeNull();
     expect(calls).toEqual([]);
+    expect(mockReadAccess).not.toHaveBeenCalled();
   });
 
-  it.each([0, 1])("Basic z %i osobami → null; limit czekania, blokada salonu, potem liczenie", async (staff) => {
+  it.each([
+    ["Pro", ACCESS.activePro],
+    ["okres próbny", ACCESS.trialBasic],
+  ])("%s: blokada salonu, zakres czytany pod nią, bez liczenia", async (_name, access) => {
+    const { tx, calls } = fakeTx(10);
+    scopeAfter(calls, access!);
+    expect(await requireEmployeeSlot(tx, SALON)).toBeNull();
+    expect(calls).toEqual(["execute", "execute", "scope"]);
+  });
+
+  it.each([0, 1])("Basic z %i osobami → null; limit czekania, blokada salonu, zakres, potem liczenie", async (staff) => {
     const { tx, calls, executed } = fakeTx(staff);
-    expect(await requireEmployeeSlot(tx, SALON, "basic")).toBeNull();
-    expect(calls).toEqual(["execute", "execute", "select"]);
+    scopeAfter(calls, ACCESS.activeBasic!);
+    expect(await requireEmployeeSlot(tx, SALON)).toBeNull();
+    expect(calls).toEqual(["execute", "execute", "scope", "select"]);
     expect(EMPLOYEE_SLOT_LOCK_TIMEOUT).toBe("5s");
     expect(executed[0]).toMatchObject({ sql: "set local lock_timeout = '5s'", params: [] });
     expect(executed[1]).toMatchObject({
@@ -351,20 +373,30 @@ describe("requireEmployeeSlot", () => {
 
   it("excludeEmployeeId przechodzi do liczenia (reaktywacja i zmiana roli nie liczą zmienianej osoby)", async () => {
     const { tx, where } = fakeTx(1);
-    expect(await requireEmployeeSlot(tx, SALON, "basic", { excludeEmployeeId: "emp-9" })).toBeNull();
+    mockReadAccess.mockResolvedValue(ACCESS.activeBasic);
+    expect(await requireEmployeeSlot(tx, SALON, { excludeEmployeeId: "emp-9" })).toBeNull();
     expect(where[0]!.params).toEqual([SALON, true, "receptionist", "reception", "emp-9"]);
   });
 
-  it("blokada zajęta dłużej niż limit (55P03) → błąd do wołającego, bez liczenia", async () => {
+  it("błąd odczytu zakresu pod blokadą → limit Basic (fail-closed)", async () => {
+    const { tx } = fakeTx(2);
+    mockReadAccess.mockRejectedValue(new Error("db down"));
+    const res = await requireEmployeeSlot(tx, SALON);
+    expect(res?.status).toBe(403);
+  });
+
+  it("blokada zajęta dłużej niż limit (55P03) → błąd do wołającego, bez odczytu zakresu i liczenia", async () => {
     const lockTimeout = Object.assign(new Error("canceling statement due to lock timeout"), { code: "55P03" });
     const { tx, calls } = fakeTx(0, lockTimeout);
-    await expect(requireEmployeeSlot(tx, SALON, "basic")).rejects.toMatchObject({ code: "55P03" });
+    await expect(requireEmployeeSlot(tx, SALON)).rejects.toMatchObject({ code: "55P03" });
     expect(calls).toEqual(["execute", "execute"]);
+    expect(mockReadAccess).not.toHaveBeenCalled();
   });
 
   it.each([2, 3])("Basic z %i osobami → 403 EMPLOYEE_LIMIT_REACHED", async (staff) => {
     const { tx } = fakeTx(staff);
-    const res = await requireEmployeeSlot(tx, SALON, "basic");
+    mockReadAccess.mockResolvedValue(ACCESS.activeBasic);
+    const res = await requireEmployeeSlot(tx, SALON);
     expect(res?.status).toBe(403);
     expect(await res!.json()).toEqual({
       success: false,
@@ -374,9 +406,10 @@ describe("requireEmployeeSlot", () => {
     });
   });
 
-  it("employeeSlotBusyResponse → 503 EMPLOYEE_SLOT_BUSY z prośbą o ponowienie", async () => {
+  it("employeeSlotBusyResponse → 503 EMPLOYEE_SLOT_BUSY z prośbą o ponowienie i Retry-After", async () => {
     const res = employeeSlotBusyResponse();
     expect(res.status).toBe(503);
+    expect(res.headers.get("Retry-After")).toBe("5");
     expect(await res.json()).toEqual({
       success: false,
       code: "EMPLOYEE_SLOT_BUSY",
@@ -384,9 +417,26 @@ describe("requireEmployeeSlot", () => {
     });
   });
 
+  it("przestrzeń blokady zgodna z atrapą bazy subskrypcji (`subscription-db-fake`)", async () => {
+    const { EMPLOYEE_SLOT_LOCK_NAMESPACE_IN_FAKE } = await import("../api/subscription-db-fake");
+    expect(EMPLOYEE_SLOT_LOCK_NAMESPACE_IN_FAKE).toBe(EMPLOYEE_SLOT_LOCK_NAMESPACE);
+  });
+
   it("przestrzeń blokady inna niż subskrypcji, rezerwacji BLIK i bonów", () => {
     const taken = [...Object.values(SUBSCRIPTION_LOCK_NAMESPACE), 730_201, 730_301, 730_302];
     expect(taken).not.toContain(EMPLOYEE_SLOT_LOCK_NAMESPACE);
+  });
+});
+
+describe("lockEmployeeSlots — blokada limitu osób dla zmiany planu", () => {
+  it("sama blokada salonu (bez lock_timeout — ustawia go transakcja wołającego)", async () => {
+    const { tx, calls, executed } = fakeTx(0);
+    await lockEmployeeSlots(tx, SALON);
+    expect(calls).toEqual(["execute"]);
+    expect(executed[0]).toMatchObject({
+      sql: `select pg_advisory_xact_lock(${EMPLOYEE_SLOT_LOCK_NAMESPACE}, hashtext($1))`,
+      params: [SALON],
+    });
   });
 });
 

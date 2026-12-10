@@ -10,7 +10,7 @@
  * - `failNextSubscriptionWrite`: wyjątek z kodem Postgresa przy zapisie
  *   `salon_subscriptions` (np. 23505 z częściowego indeksu unikalnego),
  * - `log`: kolejność operacji (`lock_timeout`, `lock:stripe_sub:<id>`,
- *   `lock:salon:<salonId>`, `select`, `insert:<tabela>`,
+ *   `lock:salon:<salonId>`, `lock:employee_slots:<salonId>`, `select`, `insert:<tabela>`,
  *   `update:<tabela>`, `for:<siła blokady>` przed `select` z `.for(…)`,
  *   `commit`, `rollback`) — dowód, że odczyt stanu jest
  *   pod blokadą salonu,
@@ -35,6 +35,13 @@
 import { salonSubscriptions, subscriptionPayments } from "@/lib/schema";
 import { SUBSCRIPTION_LOCK_NAMESPACE } from "@/lib/subscription-lock-namespace";
 import { sqlMatches } from "./sql-predicate";
+
+/**
+ * `EMPLOYEE_SLOT_LOCK_NAMESPACE` z `@/lib/server/plan-gate` jako liczba: import
+ * modułu bramki ciągnąłby tu bazę i sesję, zanim plik testu zarejestruje atrapy.
+ * Zgodność wartości sprawdza `__tests__/lib/plan-gate.test.ts`.
+ */
+export const EMPLOYEE_SLOT_LOCK_NAMESPACE_IN_FAKE = 730_401;
 
 export interface FakeWrite {
   op: "insert" | "update";
@@ -233,7 +240,9 @@ export function createSubscriptionDbFake() {
             ? "stripe_sub"
             : text.includes(String(SUBSCRIPTION_LOCK_NAMESPACE.salon))
               ? "salon"
-              : "?";
+              : text.includes(String(EMPLOYEE_SLOT_LOCK_NAMESPACE_IN_FAKE))
+                ? "employee_slots"
+                : "?";
           const key = chunks.find((c) => typeof c === "string");
           log.push(`lock:${ns}:${String(key)}`);
           if (state.failNextLock) {
