@@ -33,13 +33,16 @@ export const PLAN_FEATURE_KEYS: readonly PlanFeature[] = [
 ];
 
 /**
- * Przełącznik wdrożenia planów według wielkości salonu. Dopóki jest `false`,
- * każdy salon ma zakres Pro (w każdym stanie dostępu), więc bramki planu
- * w trasach nie zmieniają zachowania: przełącznik jest jedyną krawędzią zmiany. Na `true` przełącza się go razem z listami funkcji,
- * regulaminem i pomocą, w jednym wdrożeniu: inaczej obiecywalibyśmy coś
- * innego, niż dajemy.
+ * Przełącznik wdrożenia planów według wielkości salonu. Przy `false` każdy
+ * salon ma zakres Pro (w każdym stanie dostępu), więc bramki planu w trasach
+ * nie zmieniają zachowania: przełącznik jest jedyną krawędzią zmiany.
+ * Włączony razem z listami funkcji (`plan-features.ts`), regulaminem płatnym
+ * (pkt 12.5, 12.6, 12.10) i pomocą, w jednym wdrożeniu: inaczej
+ * obiecywalibyśmy coś innego, niż dajemy. Zgodność przełącznika z regulaminem
+ * pilnuje `__tests__/lib/plan-tiers-terms.test.ts`; wyłączenie wymaga
+ * jednoczesnej zmiany regulaminu (nowa wersja i akceptacja).
  */
-export const PLAN_TIERS_ENFORCED: boolean = false;
+export const PLAN_TIERS_ENFORCED: boolean = true;
 
 /** Najwyżej tyle osób przyjmujących klientów ma salon w planie Basic. */
 export const BASIC_EMPLOYEE_LIMIT = 2;

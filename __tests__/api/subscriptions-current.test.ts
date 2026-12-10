@@ -67,9 +67,11 @@ vi.mock("@/lib/logger", () => ({
   logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() },
 }));
 
-// Przełącznik planów według wielkości salonu: domyślnie prawdziwa wartość
-// (wyłączony); blok „planScope” sprawdza też stan po wdrożeniu.
-const { planTiers } = vi.hoisted(() => ({ planTiers: { enforced: null as boolean | null } }));
+// Przełącznik planów według wielkości salonu: w tym pliku domyślnie wyłączony
+// (testy odczytu i kształtu odpowiedzi nie zależą od planu, a przy włączonym
+// przełączniku trasa liczy jeszcze osoby salonu); stan po wdrożeniu sprawdzają
+// przypadki z `planTiers.enforced = true`.
+const { planTiers } = vi.hoisted(() => ({ planTiers: { enforced: false as boolean | null } }));
 vi.mock("@/lib/plan-access", async (importActual) => {
   const actual = await importActual<typeof import("@/lib/plan-access")>();
   return {
@@ -197,7 +199,7 @@ beforeEach(() => {
   mockRequireAuth.mockReset().mockResolvedValue({ user: { id: "user-1" } });
   mockIsAuthError.mockReset().mockReturnValue(false);
   mockGetUserSalonId.mockReset().mockResolvedValue("salon-1");
-  planTiers.enforced = null;
+  planTiers.enforced = false;
 });
 
 afterEach(() => {

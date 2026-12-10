@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 import * as content from "@/app/dashboard/pomoc/content";
 import { FAQ, MANUAL, helpFaq, helpManual } from "@/app/dashboard/pomoc/content";
 import { PAID_TERMS_PUBLISHED } from "@/lib/legal/documents";
+import { BASIC_EMPLOYEE_LIMIT } from "@/lib/plan-access";
 import { SUPPORT_CONTACT } from "@/lib/support-contact";
 
 const PAID_MANUAL_IDS = ["zakup-planu"];
@@ -151,5 +152,58 @@ describe("pomoc: adresy e-mail", () => {
   it("content.ts nie zawiera adresu e-mail wpisanego na sztywno", () => {
     const source = fs.readFileSync(path.resolve(__dirname, "../../src/app/dashboard/pomoc/content.ts"), "utf8");
     expect(source.match(EMAIL) ?? []).toEqual([]);
+  });
+});
+
+describe("pomoc: zakres planów Basic i Pro", () => {
+  const PRO_AND_TRIAL = "w planie Pro i w okresie próbnym";
+  const feature = (id: string) => content.FEATURES.find((item) => item.id === id);
+  const manualItem = (id: string) => helpManual(true).find((item) => item.id === id);
+  const faqAnswer = (question: string) => helpFaq(true).find((item) => item.question === question)?.answer ?? "";
+
+  it("wstęp do funkcji mówi, które moduły są w planie Pro", () => {
+    expect(content.FEATURES_INTRO).toContain(
+      "Magazyn, rabaty i kody rabatowe oraz raporty zaawansowane działają w planie Pro i w okresie próbnym.",
+    );
+  });
+
+  it.each(["magazyn", "rabaty", "raporty-zaawansowane"])("funkcja %s: opis mówi o planie Pro i okresie próbnym", (id) => {
+    expect(feature(id)?.howTo).toContain(PRO_AND_TRIAL);
+  });
+
+  it("raporty podstawowe są w obu planach, nie „zawsze”", () => {
+    expect(feature("wyniki")?.howTo).toContain("są w obu planach");
+    expect(feature("wyniki")?.howTo).not.toContain("zawsze dostępne");
+  });
+
+  it(`zespół i pierwsze kroki: limit ${BASIC_EMPLOYEE_LIMIT} osób w Basic, recepcja poza limitem`, () => {
+    expect(feature("zespol")?.howTo).toContain(`W planie Basic salon ma najwyżej ${BASIC_EMPLOYEE_LIMIT} osoby przyjmujące klientów`);
+    const step = content.START_STEPS.find((item) => item.id === "pracownicy-grafik");
+    expect(step?.what).toContain(`W planie Basic dodasz najwyżej ${BASIC_EMPLOYEE_LIMIT} osoby przyjmujące klientów`);
+    expect(step?.what).toContain("Recepcja nie liczy się do limitu.");
+  });
+
+  it("moduły, raporty i magazyn w instrukcji: etykieta „W planie Pro” i zakres Pro", () => {
+    expect(manualItem("moduly")?.tips).toContain(
+      "W planie Basic przy „Magazyn”, „Rabaty i kody rabatowe” i „Raporty zaawansowane” zobaczysz „W planie Pro”, a ich przełącznik jest nieaktywny. Moduł włączony w okresie próbnym możesz wyłączyć.",
+    );
+    expect(manualItem("raporty")?.tips?.join(" ")).toContain("Ten moduł jest w planie Pro i w okresie próbnym.");
+    expect(manualItem("magazyn")?.intro).toContain("Magazyn jest w planie Pro i w okresie próbnym.");
+  });
+
+  it("najczęstsze pytania: cena, okres próbny i zmiana planu opisują zakres Basic", () => {
+    expect(faqAnswer("Ile kosztuje MyHelper?")).toContain(`Basic obejmuje najwyżej ${BASIC_EMPLOYEE_LIMIT} osoby przyjmujące klientów`);
+    expect(faqAnswer(TRIAL_QUESTION)).toContain("W okresie próbnym masz funkcje planu Pro bez limitu osób");
+    expect(faqAnswer("Jak zmienić plan z Basic na Pro albo z Pro na Basic?")).toContain(
+      `Plan Basic kupisz albo włączysz, gdy salon ma najwyżej ${BASIC_EMPLOYEE_LIMIT} aktywne osoby przyjmujące klientów.`,
+    );
+    const moduleQuestion = helpFaq(true).find((item) => item.question.startsWith("Nie widzę w menu magazynu"));
+    expect(moduleQuestion?.answer).toContain("„Dostępne w planie Pro”");
+  });
+
+  it("zakup planu: wskazówka o limicie Basic przy płatności", () => {
+    expect(manualItem("zakup-planu")?.tips?.join(" ")).toContain(
+      `Plan Basic kupisz, gdy salon ma najwyżej ${BASIC_EMPLOYEE_LIMIT} aktywne osoby przyjmujące klientów.`,
+    );
   });
 });

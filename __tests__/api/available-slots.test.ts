@@ -12,6 +12,12 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
+// Test sprawdza logikę trasy, nie plan: salon z zakresem Pro (przełącznik planów
+// wyłączony w atrapie). Zakres Basic sprawdzają testy bramek planu.
+vi.mock("@/lib/plan-access", async (importOriginal) =>
+  (await import("../helpers/plan-tiers-off")).planAccessWithTiersOff(importOriginal),
+);
+
 type Row = Record<string, unknown>;
 
 const tables: Record<string, Row[]> = {};

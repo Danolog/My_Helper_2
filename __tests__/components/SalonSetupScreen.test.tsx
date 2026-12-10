@@ -27,6 +27,7 @@ import { BETA_INVITE_ONLY_CODE, BETA_INVITE_ONLY_MESSAGE } from "@/lib/beta-acce
 import {
   LEGAL_ACCEPTANCE_REQUIRED_MESSAGE,
   LEGAL_DOCUMENTS,
+  LEGAL_DOCUMENTS_CHANGED_MESSAGE,
   legalAcceptanceForm,
   type LegalDocuments,
 } from "@/lib/legal/documents";
@@ -596,6 +597,81 @@ describe("akceptacja regulaminu i umowy powierzenia", () => {
 
     expect(await screen.findByText(LEGAL_ACCEPTANCE_REQUIRED_MESSAGE)).toBeInTheDocument();
     expect(replaceLocation).not.toHaveBeenCalled();
+  });
+
+  it("400 z nową wersją regulaminu (zmiana przy otwartym formularzu): zgoda na regulamin odznaczona, komunikat bez odświeżania, drugi zapis z nową wersją", async () => {
+    respond(
+      {
+        success: false,
+        code: "LEGAL_ACCEPTANCE_REQUIRED",
+        error: "x",
+        details: { termsVersion: "Zaakceptuj aktualny regulamin" },
+        requiredVersions: { terms: "2026-12-11", dpa: "2026-12-02" },
+      },
+      400,
+    );
+    respond({ success: true });
+    const { user, submit } = setup({ legalForm: form });
+    await fillValid(user);
+    await user.click(screen.getByLabelText(TERMS));
+    await user.click(screen.getByLabelText(DPA));
+    await user.click(submit());
+
+    expect(await screen.findByText(LEGAL_DOCUMENTS_CHANGED_MESSAGE)).toBeInTheDocument();
+    expect(LEGAL_DOCUMENTS_CHANGED_MESSAGE).not.toMatch(/odśwież/i);
+    expect(screen.getByLabelText(TERMS)).not.toBeChecked();
+    expect(screen.getByLabelText(DPA)).toBeChecked();
+    expect(replaceLocation).not.toHaveBeenCalled();
+
+    await user.click(screen.getByLabelText(TERMS));
+    await user.click(submit());
+
+    await waitFor(() => expect(mutationFetch).toHaveBeenCalledTimes(2));
+    const second = JSON.parse(String(vi.mocked(mutationFetch).mock.calls[1]?.[1]?.body)) as Record<string, unknown>;
+    expect(second).toMatchObject({ termsVersion: "2026-12-11", dpaVersion: "2026-12-02", acceptanceSource: "create_salon" });
+    await waitFor(() => expect(replaceLocation).toHaveBeenCalled());
+  });
+
+  it("400 z nową wersją obu dokumentów: oba pola odznaczone", async () => {
+    respond(
+      {
+        success: false,
+        code: "LEGAL_ACCEPTANCE_REQUIRED",
+        error: "x",
+        requiredVersions: { terms: "2026-12-11", dpa: "2026-12-12" },
+      },
+      400,
+    );
+    const { user, submit } = setup({ legalForm: form });
+    await fillValid(user);
+    await user.click(screen.getByLabelText(TERMS));
+    await user.click(screen.getByLabelText(DPA));
+    await user.click(submit());
+
+    expect(await screen.findByText(LEGAL_DOCUMENTS_CHANGED_MESSAGE)).toBeInTheDocument();
+    expect(screen.getByLabelText(TERMS)).not.toBeChecked();
+    expect(screen.getByLabelText(DPA)).not.toBeChecked();
+  });
+
+  it("400 z wersjami równymi formularzowi albo nieprawidłowymi: dotychczasowy komunikat, zaznaczenia bez zmian", async () => {
+    respond(
+      {
+        success: false,
+        code: "LEGAL_ACCEPTANCE_REQUIRED",
+        error: "x",
+        requiredVersions: { terms: 42, dpa: null },
+      },
+      400,
+    );
+    const { user, submit } = setup({ legalForm: form });
+    await fillValid(user);
+    await user.click(screen.getByLabelText(TERMS));
+    await user.click(screen.getByLabelText(DPA));
+    await user.click(submit());
+
+    expect(await screen.findByText(LEGAL_ACCEPTANCE_REQUIRED_MESSAGE)).toBeInTheDocument();
+    expect(screen.queryByText(LEGAL_DOCUMENTS_CHANGED_MESSAGE)).toBeNull();
+    expect(screen.getByLabelText(TERMS)).toBeChecked();
   });
 });
 

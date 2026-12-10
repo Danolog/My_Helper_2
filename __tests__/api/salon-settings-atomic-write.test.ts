@@ -23,6 +23,12 @@ import { PUT as putNotificationTypes } from "@/app/api/salons/[id]/notification-
 import { PUT as putWeMissYou } from "@/app/api/salons/[id]/we-miss-you-settings/route";
 import { SALON_A } from "./salon-staff-harness";
 
+// Test sprawdza logikę trasy, nie plan: salon z zakresem Pro (przełącznik planów
+// wyłączony w atrapie). Zakres Basic sprawdzają testy bramek planu.
+vi.mock("@/lib/plan-access", async (importOriginal) =>
+  (await import("../helpers/plan-tiers-off")).planAccessWithTiersOff(importOriginal),
+);
+
 const h = await vi.hoisted(async () => {
   const m = (await import("./salon-staff-harness")).createSalonStaffMocks();
   /** Argumenty każdego tx.update(...).set(x). */

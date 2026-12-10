@@ -13,6 +13,12 @@ import { GET } from "@/app/api/salons/[id]/services/[serviceId]/route";
 import { forSalon } from "@/lib/server/repository";
 import { columnsReadFrom, resetFixture, selectCalls, state, whereHasEq } from "./salon-public-fixture";
 
+// Test sprawdza logikę trasy, nie plan: salon z zakresem Pro (przełącznik planów
+// wyłączony w atrapie). Zakres Basic sprawdzają testy bramek planu.
+vi.mock("@/lib/plan-access", async (importOriginal) =>
+  (await import("../helpers/plan-tiers-off")).planAccessWithTiersOff(importOriginal),
+);
+
 vi.mock("@/lib/db", async () => ({ db: (await import("./salon-public-fixture")).db }));
 vi.mock("@/lib/schema", async () => (await import("./salon-public-fixture")).schemaMock);
 vi.mock("drizzle-orm", async () => (await import("./salon-public-fixture")).drizzleMock);

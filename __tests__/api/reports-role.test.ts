@@ -26,6 +26,12 @@ import { GET as servicesPopularity } from "@/app/api/reports/services-popularity
 import { GET as yearlyComparison } from "@/app/api/reports/yearly-comparison/route";
 import { SALON_A } from "./salon-staff-harness";
 
+// Test sprawdza logikę trasy, nie plan: salon z zakresem Pro (przełącznik planów
+// wyłączony w atrapie). Zakres Basic sprawdzają testy bramek planu.
+vi.mock("@/lib/plan-access", async (importOriginal) =>
+  (await import("../helpers/plan-tiers-off")).planAccessWithTiersOff(importOriginal),
+);
+
 const m = await vi.hoisted(async () =>
   (await import("./salon-staff-harness")).createSalonStaffMocks()
 );

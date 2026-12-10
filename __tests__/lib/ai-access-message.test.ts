@@ -90,7 +90,7 @@ const PLAN_AI_TEXTS_REVIEWED = [
   "Analiza trendów i rekomendacje AI",
   "Podsumowanie wizyty przez AI (opcja salonu, domyślnie wyłączona)",
   "Miesięczny limit użycia AI, odnawiany 1. dnia miesiąca",
-  "Wszystko z planu Basic oraz pozostałe funkcje AI: asystent, analiza trendów, rekomendacje i podsumowanie wizyty, z miesięcznym limitem użycia.",
+  "Wszystko z planu Basic bez limitu osób przyjmujących klientów, magazyn, promocje i kody rabatowe, raporty zaawansowane oraz pozostałe funkcje AI z miesięcznym limitem użycia.",
 ];
 
 /**
