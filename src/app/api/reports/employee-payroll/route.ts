@@ -10,6 +10,7 @@ import {
   employees,
   employeeCommissions,
 } from "@/lib/schema";
+import { requirePlanFeature } from "@/lib/server/plan-gate";
 import { forSalon } from "@/lib/server/repository";
 import { salonRangeEnd, salonRangeStart } from "@/lib/salon-clock";
 // GET /api/reports/employee-payroll - Employee payroll report with hours, commissions, and service breakdown
@@ -23,6 +24,9 @@ export async function GET(request: Request) {
 
     const salonGuard = await requireReportSalon(request);
     if (salonGuard.error) return salonGuard.error;
+    // Raporty zaawansowane są w planie Pro (plan Basic: 403 PLAN_UPGRADE_REQUIRED).
+    const planRefusal = await requirePlanFeature(salonGuard.salonId, "reportsAdvanced");
+    if (planRefusal) return planRefusal;
     const dateFrom = searchParams.get("dateFrom");
     const dateTo = searchParams.get("dateTo");
     const employeeIdsParam = searchParams.get("employeeIds");
