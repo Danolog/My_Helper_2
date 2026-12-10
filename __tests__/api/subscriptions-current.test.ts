@@ -344,8 +344,9 @@ describe("GET /api/subscriptions/current — wiersz karty i access", () => {
       access: { state: "none", mode: "read_only", planSlug: null, until: null },
       aiAvailable: false,
       aiTier: "none",
-      planScope: "basic",
-      employeeLimit: 2,
+      // Przełącznik wyłączony (dziś): zakres pro w każdym stanie.
+      planScope: "pro",
+      employeeLimit: null,
       purchaseBlockedUntil: null,
     });
   });
@@ -787,7 +788,16 @@ describe("GET /api/subscriptions/current — planScope i employeeLimit (ta sama 
     expect(b.employeeLimit).toBeNull();
   });
 
-  it("przełącznik wyłączony: okres próbny po terminie (tylko do odczytu) → basic, limit 2", async () => {
+  it("przełącznik wyłączony: okres próbny po terminie (tylko do odczytu) → pro bez limitu (zachowanie sprzed planów)", async () => {
+    queue.push([row({ status: "trialing", trialEndsAt: past, planId: "plan-basic" }, "basic")]);
+    const b = await body();
+    expect(b.access.mode).toBe("read_only");
+    expect(b.planScope).toBe("pro");
+    expect(b.employeeLimit).toBeNull();
+  });
+
+  it("przełącznik włączony: okres próbny po terminie (tylko do odczytu) → basic, limit 2", async () => {
+    planTiers.enforced = true;
     queue.push([row({ status: "trialing", trialEndsAt: past, planId: "plan-basic" }, "basic")]);
     const b = await body();
     expect(b.access.mode).toBe("read_only");
@@ -795,7 +805,15 @@ describe("GET /api/subscriptions/current — planScope i employeeLimit (ta sama 
     expect(b.employeeLimit).toBe(2);
   });
 
-  it("brak subskrypcji → basic, limit 2", async () => {
+  it("przełącznik wyłączony: brak subskrypcji → pro bez limitu", async () => {
+    const b = await body();
+    expect(b.subscription).toBeNull();
+    expect(b.planScope).toBe("pro");
+    expect(b.employeeLimit).toBeNull();
+  });
+
+  it("przełącznik włączony: brak subskrypcji → basic, limit 2", async () => {
+    planTiers.enforced = true;
     const b = await body();
     expect(b.subscription).toBeNull();
     expect(b.planScope).toBe("basic");

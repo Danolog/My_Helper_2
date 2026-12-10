@@ -121,8 +121,8 @@ describe("getSalonPlanAccess / getSalonPlanScope", () => {
     ["trialBasic", "pro"],
     ["activeBasic", "pro"],
     ["activeUnknown", "pro"],
-    ["expired", "basic"],
-    ["unavailable", "basic"],
+    ["expired", "pro"],
+    ["unavailable", "pro"],
   ])("przełącznik wyłączony: %s → %s", async (key, scope) => {
     flags.enforced = false;
     mockReadAccess.mockResolvedValue(ACCESS[key]);
@@ -135,11 +135,19 @@ describe("getSalonPlanAccess / getSalonPlanScope", () => {
     expect(mockReadAccess).toHaveBeenCalledTimes(1);
   });
 
-  it("wyjątek przy odczycie → basic i stan unavailable, bez wyjątku (fail-closed), także przy wyłączonym przełączniku", async () => {
-    flags.enforced = false;
+  it("wyjątek przy odczycie, przełącznik włączony → basic i stan unavailable, bez wyjątku (fail-closed)", async () => {
     mockReadAccess.mockRejectedValue(new Error("db down"));
     const result = await getSalonPlanAccess(SALON);
     expect(result.scope).toBe("basic");
+    expect(result.access).toMatchObject({ state: "unavailable", mode: "read_only" });
+    expect(logger.error).toHaveBeenCalledTimes(1);
+  });
+
+  it("wyjątek przy odczycie, przełącznik wyłączony → pro (zachowanie sprzed planów), stan unavailable zamyka zapis", async () => {
+    flags.enforced = false;
+    mockReadAccess.mockRejectedValue(new Error("db down"));
+    const result = await getSalonPlanAccess(SALON);
+    expect(result.scope).toBe("pro");
     expect(result.access).toMatchObject({ state: "unavailable", mode: "read_only" });
     expect(logger.error).toHaveBeenCalledTimes(1);
   });
@@ -178,12 +186,20 @@ describe("planFeatureRefusal / requirePlanFeature", () => {
     expect(await requirePlanFeature(SALON, "reportsAdvanced")).toBeNull();
   });
 
-  it("tryb tylko do odczytu → 403 PLAN_UPGRADE_REQUIRED przy odczycie funkcji Pro", async () => {
+  it("przełącznik włączony: tryb tylko do odczytu → 403 PLAN_UPGRADE_REQUIRED przy odczycie funkcji Pro", async () => {
     mockReadAccess.mockResolvedValue(ACCESS.expired);
-    expect((await requirePlanFeature(SALON, "promotions"))?.status).toBe(403);
+    const res = await requirePlanFeature(SALON, "promotions");
+    expect(res?.status).toBe(403);
+    expect((await res!.json()).code).toBe("PLAN_UPGRADE_REQUIRED");
   });
 
-  it("błąd odczytu → 403 (fail-closed)", async () => {
+  it.each(["expired", "unavailable"])("przełącznik wyłączony: %s → null przy odczycie (dzisiejsze zachowanie)", async (key) => {
+    flags.enforced = false;
+    mockReadAccess.mockResolvedValue(ACCESS[key]);
+    expect(await requirePlanFeature(SALON, "promotions")).toBeNull();
+  });
+
+  it("przełącznik włączony: błąd odczytu → 403 (fail-closed)", async () => {
     mockReadAccess.mockRejectedValue(new Error("db down"));
     expect((await requirePlanFeature(SALON, "promotions"))?.status).toBe(403);
   });
@@ -206,6 +222,22 @@ describe("requireWritablePlanFeature — jeden odczyt, tryb tylko do odczytu pie
       error: salonReadOnlyMessage("expired", "staff"),
     });
     expect(mockReadAccess).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["expired", "unavailable"])("przełącznik wyłączony: %s → nadal 403 SALON_READ_ONLY", async (key) => {
+    flags.enforced = false;
+    mockReadAccess.mockResolvedValue(ACCESS[key]);
+    const res = await requireWritablePlanFeature(SALON, "inventory");
+    expect(res?.status).toBe(403);
+    expect((await res!.json()).code).toBe("SALON_READ_ONLY");
+  });
+
+  it("przełącznik wyłączony: wyjątek przy odczycie → nadal 403 SALON_READ_ONLY", async () => {
+    flags.enforced = false;
+    mockReadAccess.mockRejectedValue(new Error("db down"));
+    const res = await requireWritablePlanFeature(SALON, "inventory");
+    expect(res?.status).toBe(403);
+    expect((await res!.json()).code).toBe("SALON_READ_ONLY");
   });
 
   it("odbiorca public dostaje neutralny komunikat", async () => {

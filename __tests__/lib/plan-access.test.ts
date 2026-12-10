@@ -111,10 +111,16 @@ describe("planScopeFor — przełącznik wyłączony (zachowanie sprzed planów)
   }
 
   for (const [state, build] of Object.entries(READ_ONLY_STATES)) {
-    it.each(PLANS)(`${state}, plan %j → basic (tylko do odczytu nie dostaje Pro)`, (plan) => {
-      expect(planScopeFor(build(plan), false)).toBe("basic");
+    it.each(PLANS)(`${state}, plan %j → pro (przełącznik jedyną krawędzią zmiany zachowania)`, (plan) => {
+      const a = build(plan);
+      expect(a.mode).toBe("read_only");
+      expect(planScopeFor(a, false)).toBe("pro");
     });
   }
+
+  it("tryb inny niż full (także nieznany napis) → pro", () => {
+    expect(planScopeFor({ mode: "FULL", state: "active", planSlug: null }, false)).toBe("pro");
+  });
 
   it("bez drugiego argumentu bierze PLAN_TIERS_ENFORCED", () => {
     const a = FULL_STATES.active("basic");
@@ -135,8 +141,8 @@ describe("planAllows — macierz stan × plan × funkcja", () => {
         const scope = planScopeFor(a, true);
         const expected = a.mode === "full" && (state === "trialing" || plan === "pro");
         expect(planAllows(scope, feature)).toBe(expected);
-        // Wyłączony przełącznik: każda funkcja przy pełnym dostępie, żadna bez niego.
-        expect(planAllows(planScopeFor(a, false), feature)).toBe(a.mode === "full");
+        // Wyłączony przełącznik: każda funkcja w każdym stanie (zapis zamyka tryb, nie zakres).
+        expect(planAllows(planScopeFor(a, false), feature)).toBe(true);
       });
     }
   }

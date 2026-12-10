@@ -7,9 +7,10 @@
  * Moduł bez importów (jak `plan-catalog.ts`): bezpieczny dla klienta i serwera.
  *
  * Reguła zakresu (`planScopeFor`):
+ * - przełącznik `PLAN_TIERS_ENFORCED` wyłączony → `pro` w każdym stanie, także
+ *   tylko do odczytu i przy błędzie odczytu — zachowanie sprzed planów
+ *   (zapis w trybie tylko do odczytu nadal blokuje bramka trybu, nie zakres);
  * - bez pełnego dostępu (tylko do odczytu, błąd odczytu subskrypcji) → `basic`;
- * - przełącznik `PLAN_TIERS_ENFORCED` wyłączony → `pro` przy każdym pełnym
- *   dostępie (zachowanie sprzed planów według wielkości salonu);
  * - okres próbny (stan `trialing`) → `pro`, niezależnie od planu wiersza
  *   (okres próbny i beta mają zakres Pro; limity AI liczy osobno plan wiersza);
  * - plan `pro` przy pełnym dostępie (`active`, `past_due` w okresie łaski,
@@ -33,8 +34,8 @@ export const PLAN_FEATURE_KEYS: readonly PlanFeature[] = [
 
 /**
  * Przełącznik wdrożenia planów według wielkości salonu. Dopóki jest `false`,
- * każdy salon z pełnym dostępem ma zakres Pro, więc bramki w trasach nie
- * zmieniają zachowania. Na `true` przełącza się go razem z listami funkcji,
+ * każdy salon ma zakres Pro (w każdym stanie dostępu), więc bramki planu
+ * w trasach nie zmieniają zachowania: przełącznik jest jedyną krawędzią zmiany. Na `true` przełącza się go razem z listami funkcji,
  * regulaminem i pomocą, w jednym wdrożeniu: inaczej obiecywalibyśmy coś
  * innego, niż dajemy.
  */
@@ -91,8 +92,8 @@ export type PlanAccessInput = {
  * podmienić przełącznik atrapą modułu i sprawdzić bramki w stanie po wdrożeniu.
  */
 export function planScopeFor(access: PlanAccessInput, enforced: boolean = PLAN_TIERS_ENFORCED): PlanScope {
-  if (access.mode !== "full") return "basic";
   if (!enforced) return "pro";
+  if (access.mode !== "full") return "basic";
   if (access.state === "trialing") return "pro";
   return access.planSlug === "pro" ? "pro" : "basic";
 }

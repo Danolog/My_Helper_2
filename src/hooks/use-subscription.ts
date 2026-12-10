@@ -49,6 +49,8 @@ type SubscriptionState = {
   /**
    * Zakres funkcji planu — pole `planScope` z serwera (ta sama reguła co bramka
    * planu tras). Brak pola, inna wartość, ładowanie albo błąd odczytu = `basic`.
+   * Konsument ukrywa moduł dopiero po `loading === false`: w czasie ładowania
+   * zakres to `basic`, więc ukrycie wcześniej mignęłoby salonowi Pro.
    */
   planScope: PlanScope;
   /**

@@ -16,7 +16,10 @@
  * Limit osób przyjmujących klientów: `requireEmployeeSlot` w transakcji
  * `forSalon(salonId).raw`, w której trasa dodaje albo przywraca osobę.
  *
- * Fail-closed: błąd odczytu subskrypcji daje zakres `basic` (odmowę), nigdy `pro`.
+ * Fail-closed przy włączonym `PLAN_TIERS_ENFORCED`: błąd odczytu subskrypcji
+ * daje zakres `basic` (odmowę), nigdy `pro`. Przy wyłączonym przełączniku
+ * zakres to `pro` także wtedy (zachowanie sprzed planów); zapis zamyka tryb
+ * tylko do odczytu (`unavailable` → `read_only`), sprawdzany przed zakresem.
  */
 import { NextResponse } from "next/server";
 import { and, count, eq, notInArray, sql } from "drizzle-orm";
@@ -69,7 +72,8 @@ export const EMPLOYEE_SLOT_LOCK_NAMESPACE = 730_401;
 
 /**
  * Stan dostępu i zakres planu salonu z jednego odczytu (`readSalonWriteAccess`).
- * Nie rzuca: błąd odczytu → `unavailable`, zakres `basic`.
+ * Nie rzuca: błąd odczytu → `unavailable`, zakres wg `planScopeFor`
+ * (`basic` przy włączonym przełączniku).
  */
 export async function getSalonPlanAccess(salonId: string): Promise<SalonPlanAccess> {
   let access: SalonAccess;
@@ -83,7 +87,7 @@ export async function getSalonPlanAccess(salonId: string): Promise<SalonPlanAcce
   return { access, scope: planScopeFor(access, PLAN_TIERS_ENFORCED) };
 }
 
-/** Zakres planu salonu (`getSalonPlanAccess`). Nie rzuca; błąd odczytu → `basic`. */
+/** Zakres planu salonu (`getSalonPlanAccess`). Nie rzuca; błąd odczytu → `basic` przy włączonym przełączniku. */
 export async function getSalonPlanScope(salonId: string): Promise<PlanScope> {
   return (await getSalonPlanAccess(salonId)).scope;
 }
