@@ -12,6 +12,9 @@
  * Trasa zapisu, która ma już bramkę trybu tylko do odczytu, woła zamiast obu
  * bramek `requireWritablePlanFeature` — jeden odczyt subskrypcji zamiast dwóch;
  * tryb tylko do odczytu ma pierwszeństwo, bo jego komunikat jest ważniejszy.
+ * Trasa zapisu, która nie odmawia z powodu planu, tylko pomija krok zależny od
+ * planu (zakończenie wizyty bez zużycia materiałów), woła
+ * `requireWritableSalonPlanScope`: odmowa trybu albo zakres, z jednego odczytu.
  *
  * Limit osób przyjmujących klientów: `requireEmployeeSlot` w transakcji
  * `forSalon(salonId).raw`, w której trasa dodaje albo przywraca osobę.
@@ -121,6 +124,42 @@ export async function requirePlanFeature(
   return refusal;
 }
 
+/** 403 `SALON_READ_ONLY` dla salonu bez pełnego dostępu (ta sama treść co `requireWritableSalon`); `null` przy pełnym dostępie. */
+function readOnlyRefusal(
+  salonId: string,
+  access: SalonAccess,
+  audience: SalonWriteAudience
+): NextResponse<SalonReadOnlyBody> | null {
+  if (access.mode === "full") return null;
+  logger.info("Salon write refused: read-only access", { salonId, state: access.state, audience });
+  return NextResponse.json(
+    { success: false, code: SALON_READ_ONLY_CODE, error: salonReadOnlyMessage(access.state, audience) },
+    { status: 403 }
+  );
+}
+
+/** Wynik `requireWritableSalonPlanScope`: odmowa trybu tylko do odczytu albo zakres planu. */
+export type WritableSalonPlanScope =
+  | { refusal: NextResponse<SalonReadOnlyBody>; scope: null }
+  | { refusal: null; scope: PlanScope };
+
+/**
+ * Bramka trasy zapisu, która działa w każdym planie i tylko pomija krok zależny
+ * od planu: z jednego odczytu subskrypcji odmowa trybu tylko do odczytu (403
+ * `SALON_READ_ONLY`, ta sama treść co `requireWritableSalon`) albo zakres planu
+ * dla `planAllows`. Drugi odczyt (`requireWritableSalon` + `getSalonPlanScope`)
+ * mógłby się nie udać tylko w połowie: salon Pro kończyłby wtedy wizytę po cichu
+ * bez kroku planu.
+ */
+export async function requireWritableSalonPlanScope(
+  salonId: string,
+  audience: SalonWriteAudience = "staff"
+): Promise<WritableSalonPlanScope> {
+  const { access, scope } = await getSalonPlanAccess(salonId);
+  const refusal = readOnlyRefusal(salonId, access, audience);
+  return refusal ? { refusal, scope: null } : { refusal: null, scope };
+}
+
 /**
  * Bramka trasy zapisu z jednego odczytu subskrypcji: najpierw tryb tylko do
  * odczytu (403 `SALON_READ_ONLY`, ta sama treść co `requireWritableSalon`),
@@ -132,13 +171,8 @@ export async function requireWritablePlanFeature(
   audience: SalonWriteAudience = "staff"
 ): Promise<NextResponse<SalonReadOnlyBody | PlanUpgradeRequiredBody> | null> {
   const { access, scope } = await getSalonPlanAccess(salonId);
-  if (access.mode !== "full") {
-    logger.info("Salon write refused: read-only access", { salonId, state: access.state, audience });
-    return NextResponse.json(
-      { success: false, code: SALON_READ_ONLY_CODE, error: salonReadOnlyMessage(access.state, audience) },
-      { status: 403 }
-    );
-  }
+  const readOnly = readOnlyRefusal(salonId, access, audience);
+  if (readOnly) return readOnly;
   const refusal = planFeatureRefusal(scope, feature);
   if (refusal) logger.info("Salon request refused: plan feature", { salonId, feature, state: access.state });
   return refusal;

@@ -17,7 +17,13 @@
  *   zużycia materiałów, gdy `planAllows(zakres, "inventory")` jest fałszem;
  * - pokrycie: każda trasa w `src/app/api`, która importuje tabelę magazynu
  *   z `@/lib/schema`, jest trasą magazynu, wąskim wyjątkiem albo stoi
- *   w `TABLE_EXCEPTIONS` z uzasadnieniem.
+ *   w `TABLE_EXCEPTIONS` z uzasadnieniem;
+ * - pokrycie pośrednie: każdy moduł w `src/lib`, który importuje tabelę
+ *   magazynu (`@/lib/schema` albo ścieżką względną), stoi w
+ *   `LIB_TABLE_READERS` z uzasadnieniem; moduł z bramką warunkową woła
+ *   `planAllows(…, "<funkcja>")`. Trasa, która nie importuje tabel, a czyta
+ *   je przez moduł z `src/lib` (wyszukiwanie AI), nie umknie: nowy moduł
+ *   bez wpisu czerwieni test. Pełnego grafu importów strażnik nie buduje.
  *
  * Mechanizm (jak w `salon-write-access-guard.test.ts`): plik trasy parsuje
  * kompilator TS; dla każdej metody zbieramy jej kod i przechodnio kod funkcji
@@ -65,7 +71,8 @@ const FEATURE_ROUTES: Partial<Record<PlanFeature, FeatureRoutes>> = {
  * Trasy, które czytają albo zapisują tabele funkcji, ale nie odmawiają —
  * bramka steruje krokiem wewnątrz. Klucz `<plik>#<METODA>` → funkcja i opis.
  * Strażnik wymaga wywołania `planAllows(…, "<funkcja>")` (z `@/lib/plan-access`)
- * i `getSalonPlanScope` albo `getSalonPlanAccess` (z `@/lib/server/plan-gate`).
+ * i `getSalonPlanScope`, `getSalonPlanAccess` albo `requireWritableSalonPlanScope`
+ * (z `@/lib/server/plan-gate`).
  */
 const CONDITIONAL_GATES: Record<string, { feature: PlanFeature; reason: string }> = {
   "src/app/api/appointments/[id]/complete/route.ts#POST": {
@@ -84,11 +91,47 @@ const TABLE_EXCEPTIONS: Record<string, string> = {
   "src/app/api/appointments/[id]/invoice/route.ts":
     "faktura za wizytę: pozycje materiałów już zużytych to historia rozliczeń, nie praca w magazynie; nie ukrywamy tego, co salon już naliczył",
   "src/app/api/clients/[id]/appointments/route.ts":
-    "historia wizyt klientki: materiały zużyte w dawnych wizytach to część historii zabiegu, tylko odczyt",
+    "historia wizyt klientki: materiały zużyte w dawnych wizytach to część historii zabiegu, tylko odczyt; bez bieżącego stanu magazynu (jawne kolumny produktu). Test: __tests__/api/clients-appointments-materials.test.ts",
   "src/app/api/reports/materials/route.ts": "raport zaawansowany — bramka reportsAdvanced (część raportów strażnika)",
   "src/app/api/reports/materials-profitloss/route.ts": "raport zaawansowany — bramka reportsAdvanced (część raportów strażnika)",
   "src/app/api/reports/service-profitability/route.ts": "raport zaawansowany — bramka reportsAdvanced (część raportów strażnika)",
 };
+
+/**
+ * Moduły `src/lib` z tabelami funkcji planu, klucz `<plik>` → uzasadnienie.
+ * `conditional`: moduł sam pomija dane funkcji, gdy zakres jej nie daje —
+ * strażnik wymaga importu `planAllows` z `@/lib/plan-access` i wywołania
+ * `planAllows(…, "<funkcja>")`. Bez `conditional` uzasadnienie mówi, dlaczego
+ * bramka jest gdzie indziej (trasa tylko dla Pro) albo jest zbędna (retencja).
+ */
+type LibReader = { reason: string; conditional?: PlanFeature };
+
+const PRO_ONLY_PLAN = "Pro-only: jedyna trasa wołająca (src/app/api/ai/business/*) ma requireProPlan — poziom AI full, plan Pro";
+
+const LIB_TABLE_READERS: Record<string, LibReader> = {
+  "src/lib/ai/search.ts": {
+    reason:
+      "wyszukiwanie AI to tania funkcja (Basic i Pro): warunkowo — searchByIntent daje pustą grupę produktów, gdy planAllows(zakres, \"inventory\") jest fałszem. Test: __tests__/api/ai-search.test.ts",
+    conditional: "inventory",
+  },
+  "src/lib/ai/business/chat.ts": {
+    reason: "Pro-only: trasa src/app/api/ai/business/chat woła requireProAI bez taniej funkcji — poziom AI full, plan Pro",
+  },
+  "src/lib/ai/business/alerts.ts": { reason: PRO_ONLY_PLAN },
+  "src/lib/ai/business/suggestions.ts": { reason: PRO_ONLY_PLAN },
+  "src/lib/ai/business/daily-recommendations.ts": { reason: PRO_ONLY_PLAN },
+  "src/lib/ai/business/weekly-recommendations.ts": { reason: PRO_ONLY_PLAN },
+  "src/lib/server/retention/anonymize-client.ts": {
+    reason: "retencja i RODO: anonimizacja karty klientki czyści jej ślady także w materiałach wizyt — zadanie systemowe, w każdym planie",
+  },
+  "src/lib/db.ts": {
+    reason: "klient bazy: import * as schema rejestruje cały schemat w Drizzle, nie czyta tabel",
+  },
+};
+
+const LIB_DIR = "src/lib";
+/** Moduł schematu (definiuje tabele, nie czyta ich). */
+const SCHEMA_FILE = "src/lib/schema.ts";
 
 const rel = (abs: string) => path.relative(ROOT, abs).split(path.sep).join("/");
 
@@ -174,7 +217,7 @@ function analyzeRouteSource(file: string, text: string): MethodAnalysis[] {
   const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const gateImports = namedImports(sf, PLAN_GATE_MODULE);
   const gates = new Set(GATE_NAMES.filter((g) => gateImports.has(g)));
-  const scopeReaders = ["getSalonPlanScope", "getSalonPlanAccess"].filter((g) => gateImports.has(g));
+  const scopeReaders = ["getSalonPlanScope", "getSalonPlanAccess", "requireWritableSalonPlanScope"].filter((g) => gateImports.has(g));
   const hasPlanAllows = namedImports(sf, "@/lib/plan-access").has("planAllows");
   const decls = topLevelDeclarations(sf);
   const result: MethodAnalysis[] = [];
@@ -216,15 +259,23 @@ function analyzeRouteSource(file: string, text: string): MethodAnalysis[] {
   return result;
 }
 
-/** Tabele z `@/lib/schema` zaimportowane przez plik (także pod zmienioną nazwą). */
-function importedSchemaTables(text: string): Set<string> {
+/** Czy specyfikator modułu wskazuje schemat: `@/lib/schema` albo ścieżka względna od `file` do `src/lib/schema`. */
+function isSchemaSpecifier(spec: string, file?: string): boolean {
+  if (spec === "@/lib/schema") return true;
+  if (!file || !spec.startsWith(".")) return false;
+  return path.posix.join(path.posix.dirname(file), spec).replace(/\.ts$/, "") === SCHEMA_FILE.replace(/\.ts$/, "");
+}
+
+/** Tabele ze schematu zaimportowane przez plik (także pod zmienioną nazwą i ścieżką względną). */
+function importedSchemaTables(text: string, file?: string): Set<string> {
   const sf = ts.createSourceFile("x.ts", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const tables = new Set<string>();
   for (const st of sf.statements) {
-    if (!ts.isImportDeclaration(st) || !ts.isStringLiteral(st.moduleSpecifier) || st.moduleSpecifier.text !== "@/lib/schema") continue;
+    if (!ts.isImportDeclaration(st) || !ts.isStringLiteral(st.moduleSpecifier) || !isSchemaSpecifier(st.moduleSpecifier.text, file)) continue;
+    if (st.importClause?.isTypeOnly) continue;
     const bindings = st.importClause?.namedBindings;
     if (bindings && ts.isNamedImports(bindings)) {
-      for (const el of bindings.elements) tables.add((el.propertyName ?? el.name).text);
+      for (const el of bindings.elements) if (!el.isTypeOnly) tables.add((el.propertyName ?? el.name).text);
     }
     // `import * as schema` — każda tabela dostępna.
     if (bindings && ts.isNamespaceImport(bindings)) tables.add("*");
@@ -232,7 +283,50 @@ function importedSchemaTables(text: string): Set<string> {
   return tables;
 }
 
+/** Czy moduł woła `planAllows(…, "<funkcja>")` zaimportowane z `@/lib/plan-access` bez zmiany nazwy. */
+function callsPlanAllows(text: string, feature: PlanFeature): boolean {
+  const sf = ts.createSourceFile("x.ts", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  if (!namedImports(sf, "@/lib/plan-access").has("planAllows")) return false;
+  let found = false;
+  const visit = (n: ts.Node) => {
+    if (ts.isCallExpression(n) && calledName(n) === "planAllows" && featureArg(n) === feature) found = true;
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  return found;
+}
+
+/** Pliki `.ts`/`.tsx` w katalogu (bez deklaracji typów). */
+function walkSources(dir: string, acc: string[] = []): string[] {
+  if (!fs.existsSync(dir)) return acc;
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) walkSources(p, acc);
+    else if (/\.tsx?$/.test(e.name) && !e.name.endsWith(".d.ts")) acc.push(p);
+  }
+  return acc;
+}
+
+/**
+ * Moduły `src/lib` z tabelami funkcji bez wpisu w `readers` (albo z wpisem
+ * warunkowym bez `planAllows`). `files`: plik → treść.
+ */
+function uncoveredLibReaders(files: Record<string, string>, tables: readonly string[], readers: Record<string, LibReader>): string[] {
+  return Object.entries(files)
+    .filter(([file, text]) => {
+      if (file === SCHEMA_FILE) return false;
+      const imported = importedSchemaTables(text, file);
+      if (!imported.has("*") && !tables.some((t) => imported.has(t))) return false;
+      const entry = readers[file];
+      if (!entry || entry.reason.length === 0) return true;
+      return entry.conditional !== undefined && !callsPlanAllows(text, entry.conditional);
+    })
+    .map(([file]) => file)
+    .sort();
+}
+
 const allRoutes = walk(path.join(ROOT, API_DIR)).map(rel).sort();
+const allLibFiles = walkSources(path.join(ROOT, LIB_DIR)).map(rel).sort();
 const source = (file: string) => fs.readFileSync(path.join(ROOT, file), "utf8");
 const featureEntries = Object.entries(FEATURE_ROUTES) as [PlanFeature, FeatureRoutes][];
 
@@ -270,6 +364,24 @@ describe("strażnik bramki planu (requirePlanFeature w trasach funkcji Pro)", ()
         return touches && !gatedRoutes.has(file) && !conditional.has(file) && !(file in TABLE_EXCEPTIONS);
       });
       expect(uncovered, `trasa importuje tabelę funkcji ${feature}: dodaj bramkę planu albo wpis z uzasadnieniem`).toEqual([]);
+    });
+  });
+
+  describe("moduły src/lib z tabelami funkcji (LIB_TABLE_READERS)", () => {
+    const allTables = featureEntries.flatMap(([, cfg]) => cfg.tables);
+
+    it("każdy moduł z tabelą funkcji ma wpis z uzasadnieniem; wpis warunkowy woła planAllows", () => {
+      const files = Object.fromEntries(allLibFiles.map((f) => [f, source(f)]));
+      expect(
+        uncoveredLibReaders(files, allTables, LIB_TABLE_READERS),
+        "moduł w src/lib importuje tabelę funkcji planu: dodaj wpis do LIB_TABLE_READERS (gdzie jest bramka) albo planAllows w module"
+      ).toEqual([]);
+    });
+
+    it.each(Object.keys(LIB_TABLE_READERS))("wpis %s nie jest martwy (moduł istnieje i importuje tabelę funkcji)", (file) => {
+      expect(fs.existsSync(path.join(ROOT, file)), `${file} nie istnieje — usuń wpis`).toBe(true);
+      const tables = importedSchemaTables(source(file), file);
+      expect(tables.has("*") || allTables.some((t) => tables.has(t)), `${file} nie importuje już tabel funkcji — usuń wpis`).toBe(true);
     });
   });
 
@@ -324,6 +436,44 @@ describe("strażnik bramki planu — przypadki kontrolne na fiksturach w pamięc
     const cond = (src: string) => analyzeRouteSource(FIXTURE, src).find((m) => m.method === "POST")!.conditionalFeatures.has("inventory");
     expect(cond(ok)).toBe(true);
     expect(cond(noScope)).toBe(false);
+  });
+
+  describe("moduły src/lib", () => {
+    const TABLES = ["products"];
+    const READERS: Record<string, LibReader> = {
+      "src/lib/known.ts": { reason: "Pro-only" },
+      "src/lib/cond.ts": { reason: "warunkowo", conditional: "inventory" },
+    };
+    const uncovered = (file: string, text: string) => uncoveredLibReaders({ [file]: text }, TABLES, READERS);
+
+    it.each([
+      ["nowy moduł z tabelą bez wpisu", "src/lib/new-reader.ts", 'import { products } from "@/lib/schema";\n'],
+      ["ścieżka względna do schematu", "src/lib/ai/rel.ts", 'import { products } from "../schema";\n'],
+      ["tabela pod zmienioną nazwą", "src/lib/x.ts", 'import { products as p } from "@/lib/schema";\n'],
+      ["import całego schematu", "src/lib/y.ts", 'import * as s from "./schema";\n'],
+      ["wpis warunkowy bez planAllows", "src/lib/cond.ts", 'import { products } from "@/lib/schema";\n'],
+      [
+        "wpis warunkowy z planAllows innej funkcji",
+        "src/lib/cond.ts",
+        'import { products } from "@/lib/schema";\nimport { planAllows } from "@/lib/plan-access";\nplanAllows(s, "promotions");\n',
+      ],
+    ])("czerwone: %s", (_name, file, text) => {
+      expect(uncovered(file, text)).toEqual([file]);
+    });
+
+    it.each([
+      ["moduł z wpisem", "src/lib/known.ts", 'import { products } from "@/lib/schema";\n'],
+      [
+        "wpis warunkowy z planAllows tej funkcji",
+        "src/lib/cond.ts",
+        'import { products } from "@/lib/schema";\nimport { planAllows } from "@/lib/plan-access";\nplanAllows(s, "inventory");\n',
+      ],
+      ["moduł bez tabel funkcji", "src/lib/other.ts", 'import { clients } from "@/lib/schema";\n'],
+      ["tylko typ tabeli", "src/lib/types-only.ts", 'import type { products } from "@/lib/schema";\n'],
+      ["sam schemat", "src/lib/schema.ts", 'export const products = {};\n'],
+    ])("zielone: %s", (_name, file, text) => {
+      expect(uncovered(file, text)).toEqual([]);
+    });
   });
 
   it("pokrycie widzi tabelę pod zmienioną nazwą i import całego schematu", () => {

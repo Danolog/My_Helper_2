@@ -226,7 +226,7 @@ import {
   NO_SHOW_RESTORED_STATUS,
   NO_SHOW_STATUS,
 } from "@/lib/no-show";
-import { readSalonWriteAccess } from "@/lib/salon-write-access";
+import { readSalonWriteAccess, requireWritableSalon } from "@/lib/salon-write-access";
 import type { SalonAccess } from "@/lib/subscription-predicates";
 
 // -------------------------------------------------------
@@ -3251,6 +3251,31 @@ describe("POST /api/appointments/[id]/complete — magazyn w planie", () => {
     expect(updatedTables()).toEqual(["appointments", "products"]);
     expect(insertedTables()).toContain("appointmentMaterials");
     expect(insertedTables()).toContain("notifications");
+  });
+
+  it("jeden odczyt subskrypcji: tryb i zakres z getSalonPlanAccess, bez requireWritableSalon", async () => {
+    vi.mocked(readSalonWriteAccess).mockResolvedValueOnce({ ...ACCESS.basic });
+    arrangeUntilStock();
+    mockDbSelect.mockReturnValueOnce(loyaltySettings());
+
+    const { status } = await complete();
+
+    expect(status).toBe(200);
+    expect(readSalonWriteAccess).toHaveBeenCalledTimes(1);
+    expect(requireWritableSalon).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])("tryb tylko do odczytu (przełącznik %s) → 403 SALON_READ_ONLY przed bazą", async (enforced) => {
+    planTiers.enforced = enforced;
+    vi.mocked(readSalonWriteAccess).mockResolvedValueOnce({ state: "expired", mode: "read_only", planSlug: null, until: null });
+
+    const { status, body } = await complete();
+
+    expect(status).toBe(403);
+    expect(body).toMatchObject({ success: false, code: "SALON_READ_ONLY" });
+    expect(mockDbSelect).not.toHaveBeenCalled();
+    expect(mockDbInsert).not.toHaveBeenCalled();
+    expect(readSalonWriteAccess).toHaveBeenCalledTimes(1);
   });
 
   it("przełącznik wyłączony: salon w planie Basic zużywa materiały jak dotąd", async () => {
