@@ -35,6 +35,7 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import Stripe from "stripe";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { POST } from "@/app/api/subscriptions/checkout/route";
+import { PLANS } from "@/lib/constants";
 import { PURCHASE_CLOSED_CODE, PURCHASE_CLOSED_MESSAGE } from "@/lib/features";
 import { DPA_ACCEPTANCE_REQUIRED_CODE, DPA_ACCEPTANCE_REQUIRED_MESSAGE, DPA_VERSION_MISMATCH_MESSAGE, TERMS_VERSION_MISMATCH_CODE } from "@/lib/legal/checkout-consent";
 import { LEGAL_DOCUMENTS } from "@/lib/legal/documents";
@@ -2834,6 +2835,128 @@ describe("POST /api/subscriptions/checkout", () => {
         expect(mockSessionsExpire).toHaveBeenCalledTimes(1);
         expect(mockSessionsCreate).not.toHaveBeenCalled();
       });
+    });
+  });
+
+  // Zakup Pro działa jak zakup Basic: ta sama trasa, cena STRIPE_PRICE_PRO na
+  // hostingu (jak na produkcji), niezależnie od wyłącznika AI_IN_PLAN. Trasa
+  // zakupu nie czyta AI_IN_PLAN; strażnik importu jest w
+  // __tests__/lint/subscription-purchase-ai-flag-guard.test.ts.
+  describe("zakup Pro jak Basic: cena STRIPE_PRICE_PRO, niezależnie od AI_IN_PLAN", () => {
+    const DAY_MS = 86_400_000;
+    const PRO_PRICE_ID = "price_live_pro";
+    const BASIC_PRICE_ID = "price_live_basic";
+    /** Plan Pro z ceną z katalogu (79 zł netto). */
+    const PLAN_PRO_ON_SALE = { ...PLAN_PRO, priceMonthly: PLANS.pro.priceMonthly.toFixed(2) };
+
+    beforeEach(() => {
+      vi.stubEnv("VERCEL", "1");
+      vi.stubEnv("STRIPE_PRICE_BASIC", BASIC_PRICE_ID);
+      vi.stubEnv("STRIPE_PRICE_PRO", PRO_PRICE_ID);
+      mockGetStripe.mockReturnValue(stripeClient());
+      mockPricesRetrieve.mockImplementation(async (id: string) => {
+        if (id === PRO_PRICE_ID) return stripePrice(id, PLANS.pro.priceMonthlyGrossGrosze);
+        if (id === BASIC_PRICE_ID) return stripePrice(id, PLANS.basic.priceMonthlyGrossGrosze);
+        throw new Error(`unexpected prices.retrieve ${id}`);
+      });
+    });
+
+    const SALON_STATES: Array<[name: string, arrange: () => void]> = [
+      [
+        "okres próbny z rejestracji (wiersz Basic, bez subskrypcji Stripe)",
+        () => {
+          const trial = subscriptionRow({
+            status: "trialing",
+            stripeSubscriptionId: null,
+            stripeCustomerId: null,
+            planId: PLAN_BASIC.id,
+            trialEndsAt: new Date(Date.now() + 7 * DAY_MS),
+          });
+          selectQueue.push([PLAN_PRO_ON_SALE], [trial]);
+          accessQueue.push([{ subscription: { ...trial, createdAt: new Date(Date.now() - 7 * DAY_MS) }, plan: PLAN_BASIC }]);
+        },
+      ],
+      [
+        "salon bez subskrypcji",
+        () => {
+          selectQueue.push([PLAN_PRO_ON_SALE], []);
+          accessQueue.push([]);
+        },
+      ],
+      [
+        "po anulowaniu (okres zakończony, subskrypcja w Stripe canceled)",
+        () => {
+          const ended = subscriptionRow({
+            status: "canceled",
+            stripeSubscriptionId: "sub_old",
+            stripeCustomerId: "cus_old",
+            planId: PLAN_BASIC.id,
+            currentPeriodStart: new Date(Date.now() - 60 * DAY_MS),
+            currentPeriodEnd: new Date(Date.now() - 30 * DAY_MS),
+            canceledAt: new Date(Date.now() - 45 * DAY_MS),
+          });
+          selectQueue.push([PLAN_PRO_ON_SALE], [ended]);
+          accessQueue.push([{ subscription: { ...ended, createdAt: new Date(Date.now() - 90 * DAY_MS) }, plan: PLAN_BASIC }]);
+          mockSubscriptionsRetrieve.mockResolvedValue({
+            id: "sub_old",
+            object: "subscription",
+            status: "canceled",
+            cancel_at_period_end: false,
+          });
+        },
+      ],
+    ];
+
+    const AI_FLAG: Array<[name: string, value: string | undefined]> = [
+      ['AI_IN_PLAN="on"', "on"],
+      ["AI_IN_PLAN nieustawione", undefined],
+    ];
+
+    const CASES = SALON_STATES.flatMap(([state, arrange]) =>
+      AI_FLAG.map(([flag, value]) => [state, flag, arrange, value] as const),
+    );
+
+    it.each(CASES)("%s, %s: 200, sesja Checkout z ceną STRIPE_PRICE_PRO i planem Pro", async (_state, _flag, arrange, aiFlag) => {
+      vi.stubEnv("AI_IN_PLAN", aiFlag);
+      expect(process.env.AI_IN_PLAN).toBe(aiFlag);
+      arrange();
+
+      const res = await POST(checkoutRequest("pro"));
+      const body = await res.json();
+
+      expect(res.status).toBe(200);
+      expect(body.url).toBe("https://checkout.stripe.com/c/pay/cs_test_1");
+      expect(mockPricesRetrieve).toHaveBeenCalledWith(PRO_PRICE_ID);
+      expect(mockPricesRetrieve).not.toHaveBeenCalledWith(BASIC_PRICE_ID);
+      expect(mockSessionsCreate).toHaveBeenCalledTimes(1);
+      const params = mockSessionsCreate.mock.calls[0]![0];
+      expect(params.mode).toBe("subscription");
+      expect(params.line_items).toEqual([{ price: PRO_PRICE_ID, quantity: 1 }]);
+      expect(params.metadata).toEqual(expect.objectContaining({ planId: PLAN_PRO.id, planSlug: "pro" }));
+      expectNoWrites();
+    });
+
+    it.each(AI_FLAG)("%s: zakup Basic przechodzi tą samą ścieżką z ceną STRIPE_PRICE_BASIC (punkt odniesienia)", async (_flag, aiFlag) => {
+      vi.stubEnv("AI_IN_PLAN", aiFlag);
+      selectQueue.push([PLAN_BASIC], []);
+
+      const res = await POST(checkoutRequest("basic"));
+
+      expect(res.status).toBe(200);
+      expect(mockSessionsCreate.mock.calls[0]![0].line_items).toEqual([{ price: BASIC_PRICE_ID, quantity: 1 }]);
+    });
+
+    it("na hostingu bez STRIPE_PRICE_PRO zakup Pro dostaje 503 STRIPE_PRICE_NOT_CONFIGURED, nie 409", async () => {
+      vi.stubEnv("AI_IN_PLAN", "on");
+      vi.stubEnv("STRIPE_PRICE_PRO", "");
+      selectQueue.push([PLAN_PRO_ON_SALE], []);
+
+      const res = await POST(checkoutRequest("pro"));
+      const body = await res.json();
+
+      expect(res.status).toBe(503);
+      expect(body.code).toBe("STRIPE_PRICE_NOT_CONFIGURED");
+      expect(mockSessionsCreate).not.toHaveBeenCalled();
     });
   });
 });
