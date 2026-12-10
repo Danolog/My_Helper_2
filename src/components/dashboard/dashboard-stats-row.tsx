@@ -2,12 +2,19 @@
 
 import Link from "next/link";
 import { XCircle, TrendingUp, ArrowRight } from "lucide-react";
+import { useModules } from "@/components/dashboard/modules-provider";
+import { usePlanScope } from "@/components/dashboard/plan-scope-provider";
 import { CardGridBones, CardGridSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { isRouteEnabledForModules } from "@/lib/features";
 import type { StatsProps } from "./dashboard-types";
 
+const CANCELLATIONS_REPORT_HREF = "/dashboard/reports/cancellations";
+
 export function DashboardStatsRow({ stats, statsLoading, statsError }: StatsProps) {
+  // Raport anulacji jest raportem zaawansowanym: odnośnik przez filtr planu (jak menu).
+  const showCancellationsReport = isRouteEnabledForModules(CANCELLATIONS_REPORT_HREF, useModules(), usePlanScope());
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
       {/* Last 30 Days Statistics (Feature #31) */}
@@ -118,14 +125,16 @@ export function DashboardStatsRow({ stats, statsLoading, statsError }: StatsProp
                   <div className="text-xs text-muted-foreground mt-1">Wskaźnik anulacji</div>
                 </div>
               </div>
-              <div className="text-center">
-                <Button variant="outline" size="sm" asChild>
-                  <Link href="/dashboard/reports/cancellations">
-                    Szczegółowy raport
-                    <ArrowRight className="h-3.5 w-3.5 ml-1.5" />
-                  </Link>
-                </Button>
-              </div>
+              {showCancellationsReport && (
+                <div className="text-center">
+                  <Button variant="outline" size="sm" asChild>
+                    <Link href={CANCELLATIONS_REPORT_HREF}>
+                      Szczegółowy raport
+                      <ArrowRight className="h-3.5 w-3.5 ml-1.5" />
+                    </Link>
+                  </Button>
+                </div>
+              )}
             </div>
           ) : null}
         </CardContent>

@@ -20,6 +20,7 @@ import {
   User,
 } from "lucide-react";
 import { toast } from "sonner";
+import { usePlanFeatureState } from "@/components/dashboard/plan-scope-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -40,6 +41,9 @@ interface ClientHistoryTabProps {
  * with treatment record editing and materials usage display.
  */
 export function ClientHistoryTab({ clientId }: ClientHistoryTabProps) {
+  // Materiały wizyt to historia (widoczna w każdym planie); link do magazynu
+  // tylko w planie z magazynem — na Basic prowadziłby do karty planu Pro.
+  const inventoryAvailable = usePlanFeatureState("inventory") === "available";
   const [visitHistory, setVisitHistory] = useState<AppointmentData[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [hasFetched, setHasFetched] = useState(false);
@@ -550,13 +554,15 @@ export function ClientHistoryTab({ clientId }: ClientHistoryTabProps) {
                                             {cost} PLN
                                           </span>
                                         )}
-                                        <Link
-                                          href="/dashboard/products"
-                                          className="text-primary hover:underline text-xs"
-                                          data-testid={`material-product-link-${material.id}`}
-                                        >
-                                          Magazyn
-                                        </Link>
+                                        {inventoryAvailable && (
+                                          <Link
+                                            href="/dashboard/products"
+                                            className="text-primary hover:underline text-xs"
+                                            data-testid={`material-product-link-${material.id}`}
+                                          >
+                                            Magazyn
+                                          </Link>
+                                        )}
                                       </div>
                                     </div>
                                     {material.notes && (

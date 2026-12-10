@@ -29,6 +29,7 @@ import { COMPLETED_STATUS } from "@/lib/appointment-completion";
 import { APPOINTMENT_NOTES_MAX_LENGTH } from "@/lib/appointment-limits";
 import { notesChange } from "@/lib/appointment-notes";
 import { depositsDisabledMessage } from "@/lib/deposit-ui";
+import { bookableEmployees } from "@/lib/employee-roles";
 
 interface Client {
   id: string;
@@ -62,6 +63,7 @@ interface Employee {
   lastName: string;
   color: string | null;
   isActive: boolean;
+  role?: string | null;
 }
 
 interface AppointmentData {
@@ -807,7 +809,8 @@ export function EditAppointmentDialog({
                   <SelectValue placeholder={loadingEmployees ? "Ładowanie pracowników..." : "Wybierz pracownika"} />
                 </SelectTrigger>
                 <SelectContent>
-                  {employees.map((emp) => (
+                  {/* Bez recepcji (przełącznik planów); obecny wykonawca wizyty zostaje na liście. */}
+                  {bookableEmployees(employees, current.employeeId).map((emp) => (
                     <SelectItem key={emp.id} value={emp.id}>
                       <span className="flex items-center gap-2">
                         {emp.color && (

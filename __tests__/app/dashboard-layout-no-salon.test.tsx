@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   requireDashboardAccess: vi.fn(),
   getSalonContext: vi.fn(),
   getSalonModules: vi.fn(),
+  getSalonPlanScope: vi.fn(),
   redirect: vi.fn((url: string) => {
     throw new Error(`NEXT_REDIRECT:${url}`);
   }),
@@ -36,6 +37,7 @@ vi.mock("next/navigation", () => ({ redirect: mocks.redirect, usePathname: () =>
 vi.mock("@/lib/session", () => ({ requireDashboardAccess: mocks.requireDashboardAccess }));
 vi.mock("@/lib/salon-context", () => ({ getSalonContext: mocks.getSalonContext }));
 vi.mock("@/lib/server/modules", () => ({ getSalonModules: mocks.getSalonModules }));
+vi.mock("@/lib/server/plan-gate", () => ({ getSalonPlanScope: mocks.getSalonPlanScope }));
 vi.mock("@/components/onboarding/salon-setup-screen", () => ({
   SalonSetupScreen: (props: Record<string, unknown>) => {
     mocks.promptProps(props);
@@ -78,6 +80,7 @@ beforeEach(() => {
   mocks.pathname = "/dashboard";
   mocks.getSalonContext.mockResolvedValue(null);
   mocks.getSalonModules.mockResolvedValue({});
+  mocks.getSalonPlanScope.mockResolvedValue("pro");
 });
 
 afterEach(() => {
@@ -168,6 +171,7 @@ describe("konto bez salonu (allowed: false)", () => {
 
     expect(mocks.getSalonContext).not.toHaveBeenCalled();
     expect(mocks.getSalonModules).not.toHaveBeenCalled();
+    expect(mocks.getSalonPlanScope).not.toHaveBeenCalled();
   });
 });
 

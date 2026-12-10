@@ -33,6 +33,7 @@ import { mutationFetch } from "@/lib/api-client";
 // Moduł bez importów serwerowych — bezpieczny w kodzie klienta.
 import { COMPLETE_MESSAGES } from "@/lib/appointment-completion";
 import { DEFAULT_COMMISSION_RATE } from "@/lib/constants";
+import { PLAN_UPGRADE_REQUIRED_CODE } from "@/lib/plan-access";
 import {
   VisitSummaryAvailabilityNote,
   VisitSummaryOwnerOnlyNote,
@@ -250,7 +251,7 @@ export function CompleteAppointmentDialog({
         // Opcję wyłączono po otwarciu okna: tekst serwera, przycisk nieaktywny.
         summaryAvailability.markDisabled();
         toast.error(disabledMessage);
-      } else if (data.code === "PLAN_UPGRADE_REQUIRED") {
+      } else if (data.code === PLAN_UPGRADE_REQUIRED_CODE) {
         // Tekst serwera: brak subskrypcji albo funkcja spoza planu to różne
         // komunikaty tego samego kodu; własny tekst tylko, gdy serwer go nie podał.
         toast.error(aiDenialMessage(data, AI_ACCESS_REQUIRED_MESSAGE));

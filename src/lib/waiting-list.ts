@@ -20,6 +20,7 @@ import {
   salons,
 } from "@/lib/schema";
 import { formatSalonDateTime } from "@/lib/salon-clock";
+import { employeeTakesBookings, receptionExcludedFromBooking } from "@/lib/server/bookable-staff";
 import { getSalonModules } from "@/lib/server/modules";
 import { forSalon } from "@/lib/server/repository";
 import { resolveWaitingListToken } from "@/lib/server/system";
@@ -103,6 +104,18 @@ export function isWaitingListSmsQuietTime(now: Date): boolean {
 
 function errorName(err: unknown): string {
   return err instanceof Error ? err.name : typeof err;
+}
+
+/**
+ * Czy osoba może dostać wizytę z listy oczekujących. Przy włączonym
+ * przełączniku planów recepcja nie przyjmuje klientów
+ * (`@/lib/server/bookable-staff`), więc jej zwolniony termin nie idzie do
+ * listy, a oferta z nią nie zamienia się w wizytę. Przy wyłączonym
+ * przełączniku zawsze `true`, bez odczytu roli (zachowanie sprzed planów).
+ */
+async function offeredEmployeeTakesBookings(gate: SalonGate, salonId: string, employeeId: string): Promise<boolean> {
+  if (!receptionExcludedFromBooking()) return true;
+  return gate.raw((tx) => employeeTakesBookings(tx, salonId, employeeId));
 }
 
 /**
@@ -524,6 +537,14 @@ export async function notifyWaitingList(
 
     const gate = forSalon(salonId);
 
+    // Termin osoby, która nie przyjmuje klientów (recepcja przy włączonym
+    // przełączniku planów), nie trafia do listy: przyjęcie oferty i tak
+    // skończyłoby się odmową. Bez odczytu wpisów i bez zapisu.
+    if (params.employeeId && !(await offeredEmployeeTakesBookings(gate, salonId, params.employeeId))) {
+      logger.info("Freed slot belongs to non-bookable staff; waiting list not notified", { salonId });
+      return result;
+    }
+
     // Build conditions for matching waiting list entries:
     // - Same salon (required)
     // - Wpis z potwierdzoną prośbą klienta (clientRequestConfirmedAt is not null);
@@ -656,6 +677,9 @@ export async function notifyWaitingList(
 
 // ─── Accept earlier slot ─────────────────────────────────────────────────────
 
+/** Odmowa przyjęcia oferty, gdy wykonawca oferty nie może już dostać wizyty (usunięty, recepcja). */
+const OFFERED_SLOT_UNAVAILABLE_MESSAGE = "Proponowany termin nie jest juz dostepny";
+
 interface AcceptResult {
   success: boolean;
   message: string;
@@ -758,9 +782,18 @@ export async function acceptEarlierSlot(
   // zmian. Bez przejścia na preferredEmployeeId (ta osoba mogła w tym czasie
   // nie pracować) i bez przesuwania wizyty bez sprawdzenia kolizji.
   if (!entry.offeredEmployeeId) {
-    return { success: false, message: "Proponowany termin nie jest juz dostepny" };
+    return { success: false, message: OFFERED_SLOT_UNAVAILABLE_MESSAGE };
   }
   const employeeId = entry.offeredEmployeeId;
+
+  // Wykonawca oferty musi nadal przyjmować klientów (recepcja przy włączonym
+  // przełączniku planów nie dostaje wizyt — ta sama reguła co rezerwacja
+  // i panel). Także przeniesienie istniejącej wizyty: odmowa, nic nie
+  // zapisane, wpis nierozstrzygnięty.
+  if (!(await offeredEmployeeTakesBookings(gate, salonId, employeeId))) {
+    logger.info("Waiting list offer refused: offered employee does not take bookings", { waitingListId, salonId });
+    return { success: false, message: OFFERED_SLOT_UNAVAILABLE_MESSAGE };
+  }
 
   // Przedział pusty/odwrócony nie trafiłby w warunek kolizji (#165) — odmowa,
   // nic nie zapisane, wpis bez zmian.

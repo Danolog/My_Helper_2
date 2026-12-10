@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/select";
 import { mutationFetch } from "@/lib/api-client";
 import { APPOINTMENT_NOTES_MAX_LENGTH } from "@/lib/appointment-limits";
+import { bookableEmployees } from "@/lib/employee-roles";
 import { checkOutsideSchedule, type DaySchedule } from "@/lib/schedule-utils";
 
 interface Client {
@@ -56,6 +57,7 @@ interface Employee {
   lastName: string;
   color: string | null;
   isActive: boolean;
+  role?: string | null;
 }
 
 interface NewAppointmentDialogProps {
@@ -223,7 +225,8 @@ export function NewAppointmentDialog({
       const res = await fetch(`/api/employees?salonId=${salonId}&activeOnly=true`);
       const data = await res.json();
       if (data.success) {
-        setEmployees(data.data);
+        // Recepcja nie przyjmuje klientów (przy włączonym przełączniku planów).
+        setEmployees(bookableEmployees(data.data as Employee[]));
       }
     } catch {
       // Employee list unavailable

@@ -1,15 +1,15 @@
 /**
- * Interfejs według planu salonu (Basic / Pro). Zakres planu pochodzi z serwera
- * (`planScope` w `/api/subscriptions/current`, przez `useSubscription`);
- * interfejs go nie liczy. Moduł znika dopiero po `loading === false`.
+ * Interfejs według planu salonu (Basic / Pro). Zakres planu liczy serwer
+ * w layoucie panelu (`getSalonPlanScope`) dla każdej roli i podaje go do
+ * `PlanScopeProvider` od pierwszego renderu; interfejs go nie liczy i nie
+ * pyta `/api/subscriptions/current`.
  *
  * - Basic nie widzi pozycji Pro (magazyn, rabaty, raporty zaawansowane)
  *   w menu i palecie, a na ich stronach widzi kartę „Dostępne w planie Pro”
  *   z przyciskiem do zakupu Pro;
- * - Pro (także okres próbny — serwer daje wtedy `planScope: "pro"`) widzi
- *   pozycje przy włączonym module;
- * - ładowanie i błąd odczytu niczego nie ukrywają (przełącznik wyłączony =
- *   interfejs jak dziś).
+ * - Pro (także okres próbny — serwer daje wtedy `pro`) widzi pozycje przy
+ *   włączonym module;
+ * - zakres nieznany (konto bez salonu) niczego nie ukrywa.
  */
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -17,9 +17,14 @@ import { CommandPalette } from "@/components/dashboard/command-palette";
 import { SidebarNav } from "@/components/dashboard/dashboard-sidebar";
 import { ModuleGate } from "@/components/dashboard/module-gate";
 import { ModulesProvider } from "@/components/dashboard/modules-provider";
-import { PlanScopeProvider } from "@/components/dashboard/plan-scope-provider";
+import {
+  PlanScopeProvider,
+  PlanScopeStateProvider,
+  usePlanScopeState,
+} from "@/components/dashboard/plan-scope-provider";
 import { PRO_FEATURE_BADGE } from "@/components/subscription/pro-plan-gate";
 import { MODULES, type ModulesState } from "@/lib/features";
+import type { PlanScope } from "@/lib/plan-access";
 
 vi.mock("next/link", () => ({
   default: ({ children, href, ...props }: { children: React.ReactNode; href: string; [key: string]: unknown }) => (
@@ -38,40 +43,44 @@ vi.mock("@/hooks/use-ai-search", () => ({
   useAISearch: () => ({ results: [], isSearching: false, description: "", error: null }),
 }));
 
-type SubscriptionMock = {
-  loading: boolean;
-  error: string | null;
-  planScope: "basic" | "pro";
-  employeeLimit: number | null;
-  aiAvailable: boolean;
-  aiTier: string;
-};
+/** Zakres planu z serwera (layout panelu); `null` — nieznany (konto bez salonu); `"loading"` — stan pośredni (tylko przez `PlanScopeStateProvider`). */
+type PlanCase = PlanScope | null | "loading";
 
-const BASIC: SubscriptionMock = { loading: false, error: null, planScope: "basic", employeeLimit: 2, aiAvailable: true, aiTier: "cheap" };
-const PRO: SubscriptionMock = { ...BASIC, planScope: "pro", employeeLimit: null, aiTier: "full" };
+const BASIC: PlanCase = "basic";
+const PRO: PlanCase = "pro";
 // Okres próbny: serwer liczy zakres Pro (`planScopeFor`: trialing → pro).
-const TRIAL: SubscriptionMock = { ...PRO, aiTier: "cheap" };
-// W czasie ładowania i przy błędzie hook podaje `basic` (fail-closed) — interfejs nie może go wtedy użyć do ukrycia.
-const LOADING: SubscriptionMock = { ...BASIC, loading: true };
-const ERROR: SubscriptionMock = { ...BASIC, error: "HTTP 404" };
+const TRIAL: PlanCase = "pro";
+const LOADING: PlanCase = "loading";
+// Zakres nieznany (brak salonu w kontekście): interfejs jak przed planami.
+const ERROR: PlanCase = null;
 
-const subscription = vi.hoisted(() => ({ state: null as unknown }));
+const subscription = vi.hoisted(() => ({ state: null as unknown as PlanCase, hook: vi.fn() }));
+// Karta planu (paleta czyta z niej dostęp do AI). Zakres planu nie pochodzi
+// stąd: hook podaje `basic`, a dostawca bierze zakres z layoutu (serwer).
 vi.mock("@/hooks/use-subscription", () => ({
-  useSubscription: () => subscription.state,
+  useSubscription: () => {
+    subscription.hook();
+    return { loading: false, error: null, planScope: "basic", employeeLimit: 2, aiAvailable: true, aiTier: "full" };
+  },
 }));
 
 const ALL_ON = Object.fromEntries(MODULES.map((m) => [m.key, true])) as ModulesState;
 const ALL_OFF = Object.fromEntries(MODULES.map((m) => [m.key, false])) as ModulesState;
 
 function withProviders(ui: React.ReactNode, modules: ModulesState = ALL_ON) {
+  const plan = subscription.state;
   return (
     <ModulesProvider modules={modules}>
-      <PlanScopeProvider>{ui}</PlanScopeProvider>
+      {plan === "loading" ? (
+        <PlanScopeStateProvider value={{ status: "loading", planScope: null, employeeLimit: null }}>{ui}</PlanScopeStateProvider>
+      ) : (
+        <PlanScopeProvider planScope={plan}>{ui}</PlanScopeProvider>
+      )}
     </ModulesProvider>
   );
 }
 
-function sidebarHrefs(state: SubscriptionMock): string[] {
+function sidebarHrefs(state: PlanCase): string[] {
   subscription.state = state;
   const { unmount } = render(withProviders(<SidebarNav pathname="/dashboard" moreDefaultOpen />));
   const result = screen.getAllByRole("link").map((a) => a.getAttribute("href") ?? "");
@@ -117,7 +126,7 @@ describe("paleta poleceń według planu", () => {
     Element.prototype.scrollIntoView ??= function scrollIntoView() {};
   });
 
-  function openPalette(state: SubscriptionMock) {
+  function openPalette(state: PlanCase) {
     subscription.state = state;
     render(withProviders(<CommandPalette />));
     act(() => {
@@ -154,7 +163,7 @@ describe("ModuleGate według planu", () => {
     subscription.state = null;
   });
 
-  function renderGate(state: SubscriptionMock, module: "products" | "promotions" | "reportsAdvanced", modules = ALL_ON) {
+  function renderGate(state: PlanCase, module: "products" | "promotions" | "reportsAdvanced", modules = ALL_ON) {
     subscription.state = state;
     return render(
       withProviders(
@@ -215,5 +224,26 @@ describe("ModuleGate według planu", () => {
       )
     );
     expect(screen.getByText("tresc strony")).toBeInTheDocument();
+  });
+});
+
+describe("PlanScopeProvider — stan z zakresu podanego przez serwer", () => {
+  function Probe() {
+    return <output data-testid="plan-state">{JSON.stringify(usePlanScopeState())}</output>;
+  }
+
+  it.each([
+    ["basic", { status: "known", planScope: "basic", employeeLimit: 2 }],
+    ["pro", { status: "known", planScope: "pro", employeeLimit: null }],
+    [null, { status: "unknown", planScope: null, employeeLimit: null }],
+  ] as const)("zakres %s → %j od pierwszego renderu, bez zapytania o kartę planu", (planScope, expected) => {
+    subscription.hook.mockClear();
+    render(
+      <PlanScopeProvider planScope={planScope}>
+        <Probe />
+      </PlanScopeProvider>
+    );
+    expect(JSON.parse(screen.getByTestId("plan-state").textContent ?? "")).toEqual(expected);
+    expect(subscription.hook).not.toHaveBeenCalled();
   });
 });
