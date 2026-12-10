@@ -540,6 +540,28 @@ const MANUAL_ALWAYS: ReadonlyArray<ManualSection> = [
     link: { label: "Otwórz link do rezerwacji", href: "/dashboard/settings/booking-link" },
   },
   {
+    // Kroki po stronie Google według pomocy Profilu Firmy w Google
+    // (support.google.com/business/answer/6218037, „Zarządzanie linkami firm
+    // działających lokalnie”). Zmiana nazw przycisków u Google = zmiana tutaj.
+    id: "rezerwacja-z-google-maps",
+    title: "Rezerwacja z wizytówki Google Maps",
+    intro:
+      "Klient, który znajdzie Twój salon w Google albo w Mapach Google, może od razu przejść do rezerwacji w MyHelper. Wystarczy wkleić Twój link do rezerwacji w Profilu Firmy w Google (dawniej „wizytówka Google”).",
+    steps: [
+      "W MyHelper przejdź do „Ustawienia” → „Link do rezerwacji” i kliknij „Kopiuj”.",
+      "Otwórz business.google.com i zaloguj się na konto Google, które zarządza wizytówką salonu.",
+      "W wyszukiwarce Google kliknij „Rezerwacja”. Jeśli edytujesz wizytówkę w Mapach Google, kliknij „Edytuj profil” i wybierz „Rezerwacja”.",
+      "Kliknij „Dodaj link” (jeśli jakiś link już jest — „Dodaj inny link”), wklej skopiowany link i kliknij „Zapisz”.",
+      "Jeśli w wizytówce jest więcej linków do rezerwacji, kliknij „Ustaw preferowany link” i wybierz link MyHelper — Google oznaczy go jako „Preferowany przez firmę”.",
+    ],
+    tips: [
+      "Google może pokazać zmianę w wizytówce dopiero po pewnym czasie. Sprawdź ją, wyszukując nazwę salonu w Mapach Google.",
+      "Przycisk „Zarezerwuj” z rezerwacją bezpośrednio w Google działa tylko z partnerami Google. MyHelper nie jest takim partnerem, więc klient po kliknięciu Twojego linku przechodzi na stronę rezerwacji MyHelper i tam wybiera usługę i termin.",
+      "Jeśli w wizytówce pojawiają się linki innych serwisów rezerwacji, możesz je ukryć: w „Rezerwacja” wyłącz przełącznik przy danym serwisie i kliknij „Potwierdź”.",
+    ],
+    link: { label: "Otwórz link do rezerwacji", href: "/dashboard/settings/booking-link" },
+  },
+  {
     id: "ustawienia-sms",
     title: "Ustawienia SMS",
     intro: "Wybierz, czy i jak klienci dostają SMS-y o wizytach.",
