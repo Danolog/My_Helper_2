@@ -38,7 +38,7 @@ export default async function AdminPlansPage() {
         <div>
           <h1 className="text-3xl font-bold">Plany salonów</h1>
           <p className="text-muted-foreground">
-            Zmiana planu bez płatności. Subskrypcje ze Stripe i z zaplanowaną zmianą są wyłączone.
+            Zmiana planu i przedłużenie okresu próbnego bez płatności. Subskrypcje ze Stripe są wyłączone.
           </p>
         </div>
       </div>

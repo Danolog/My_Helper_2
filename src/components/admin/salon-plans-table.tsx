@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { mutationFetch } from "@/lib/api-client";
 import { isDemoSalon } from "@/lib/demo-salon";
 import { isTrialRunning } from "@/lib/subscription-predicates";
+import { ExtendTrialDialog, canExtendTrial } from "./extend-trial-dialog";
 
 /** Wiersz tabeli — pozycja `GET /api/admin/salon-plans` po JSON (data jako napis ISO). */
 export interface SalonPlanRow {
@@ -80,6 +81,9 @@ export function SalonPlansTable({ initialRows }: { initialRows: SalonPlanRow[] }
   const [rows, setRows] = useState(initialRows);
   // Salon, którego zmiana jest w toku — przycisk wyłączony do odpowiedzi (bez podwójnego wysłania).
   const [pendingId, setPendingId] = useState<string | null>(null);
+  // Salon, dla którego jest otwarte okno przedłużenia okresu próbnego.
+  const [extendId, setExtendId] = useState<string | null>(null);
+  const extendRow = rows.find((r) => r.id === extendId) ?? null;
 
   const changePlan = async (row: SalonPlanRow, target: "basic" | "pro") => {
     if (pendingId) return;
@@ -157,7 +161,16 @@ export function SalonPlansTable({ initialRows }: { initialRows: SalonPlanRow[] }
                     "—"
                   )}
                 </td>
-                <td className="px-4 py-3">{formatDate(row.trialEndsAt)}</td>
+                <td className="px-4 py-3">
+                  <div className="flex flex-col items-start gap-1">
+                    {formatDate(row.trialEndsAt)}
+                    {canExtendTrial(row) && (
+                      <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setExtendId(row.id)}>
+                        Przedłuż
+                      </Button>
+                    )}
+                  </div>
+                </td>
                 <td className="px-4 py-3">
                   <div className="flex flex-col items-start gap-1">
                     <Button
@@ -177,6 +190,16 @@ export function SalonPlansTable({ initialRows }: { initialRows: SalonPlanRow[] }
           })}
         </tbody>
       </table>
+      {extendRow && (
+        <ExtendTrialDialog
+          row={extendRow}
+          open
+          onOpenChange={(open) => {
+            if (!open) setExtendId(null);
+          }}
+          onExtended={(updated) => setRows((prev) => prev.map((r) => (r.id === updated.id ? updated : r)))}
+        />
+      )}
     </div>
   );
 }
