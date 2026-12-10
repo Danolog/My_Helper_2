@@ -14,7 +14,10 @@
  * tryb tylko do odczytu ma pierwszeństwo, bo jego komunikat jest ważniejszy.
  *
  * Limit osób przyjmujących klientów: `requireEmployeeSlot` w transakcji
- * `forSalon(salonId).raw`, w której trasa dodaje albo przywraca osobę.
+ * `forSalon(salonId).raw`, w której trasa dodaje albo przywraca osobę
+ * (przekroczony limit czekania na blokadę → `employeeSlotBusyResponse`).
+ * Zejście na plan z limitem (zakup Basic, zmiana planu przez administratora):
+ * `staffOverPlanLimit` + `employeeLimitExceededForPlanResponse`.
  *
  * Fail-closed przy włączonym `PLAN_TIERS_ENFORCED`: błąd odczytu subskrypcji
  * daje zakres `basic` (odmowę), nigdy `pro`. Przy wyłączonym przełączniku
@@ -22,16 +25,19 @@
  * tylko do odczytu (`unavailable` → `read_only`), sprawdzany przed zakresem.
  */
 import { NextResponse } from "next/server";
-import { and, count, eq, notInArray, sql } from "drizzle-orm";
+import { and, count, eq, ne, notInArray, sql } from "drizzle-orm";
 import { NON_PROVIDER_ROLES } from "@/lib/employee-roles";
 import { logger } from "@/lib/logger";
 import {
+  EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN_CODE,
   EMPLOYEE_LIMIT_REACHED_CODE,
   EMPLOYEE_LIMIT_REACHED_MESSAGE,
   PLAN_FEATURE_PRO_ONLY_MESSAGE,
   PLAN_TIERS_ENFORCED,
   PLAN_UPGRADE_REQUIRED_CODE,
+  employeeLimitExceededForPlanMessage,
   employeeLimitFor,
+  parsePlanScope,
   planAllows,
   planScopeFor,
   type PlanFeature,
@@ -69,6 +75,39 @@ export type EmployeeLimitReachedBody = {
  * nie czekało na zakup planu, rezerwację ani bon.
  */
 export const EMPLOYEE_SLOT_LOCK_NAMESPACE = 730_401;
+
+/**
+ * `SET LOCAL lock_timeout` transakcji, która czeka na blokadę limitu osób.
+ * Drugie żądanie tego salonu czeka najwyżej tyle, potem 503 z prośbą
+ * o ponowienie (`employeeSlotBusyResponse`) zamiast trzymać połączenie z puli.
+ * Obowiązuje do końca transakcji wołającego, także przy jego zapisie.
+ */
+export const EMPLOYEE_SLOT_LOCK_TIMEOUT = "5s";
+
+/** Kod 503, gdy blokada limitu osób salonu była zajęta dłużej niż limit czekania. */
+export const EMPLOYEE_SLOT_BUSY_CODE = "EMPLOYEE_SLOT_BUSY";
+
+/** Treść 503 `EMPLOYEE_SLOT_BUSY`. */
+export type EmployeeSlotBusyBody = {
+  success: false;
+  code: typeof EMPLOYEE_SLOT_BUSY_CODE;
+  error: string;
+};
+
+/** Treść 409 `EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN`. */
+export type EmployeeLimitExceededForPlanBody = {
+  success: false;
+  code: typeof EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN_CODE;
+  staff: number;
+  limit: number;
+  error: string;
+};
+
+/** Liczba osób przyjmujących klientów ponad limit planu docelowego. */
+export type StaffOverPlanLimit = { staff: number; limit: number };
+
+/** Opcje liczenia osób: `excludeEmployeeId` — osoba, którą trasa właśnie zmienia (reaktywacja, zmiana roli). */
+export type BookableStaffCountOptions = { excludeEmployeeId?: string };
 
 /**
  * Stan dostępu i zakres planu salonu z jednego odczytu (`readSalonWriteAccess`).
@@ -150,8 +189,15 @@ export async function requireWritablePlanFeature(
  * w Pracownikach (rola `owner`) się liczy. Grafik nie ma znaczenia: osoba
  * aktywna bez grafiku nadal jest w kalendarzu i w formularzu wizyty.
  * Biegnie w transakcji wołającego (`forSalon(salonId).raw`, RLS salonu).
+ *
+ * `excludeEmployeeId`: liczy pozostałe osoby, bez tej, którą trasa zmienia —
+ * ponowna reaktywacja osoby już aktywnej nie zajmuje drugiego miejsca.
  */
-export async function countBookableStaff(tx: DbTx, salonId: string): Promise<number> {
+export async function countBookableStaff(
+  tx: DbTx,
+  salonId: string,
+  options: BookableStaffCountOptions = {}
+): Promise<number> {
   const [row] = await tx
     .select({ value: count() })
     .from(employees)
@@ -159,7 +205,8 @@ export async function countBookableStaff(tx: DbTx, salonId: string): Promise<num
       and(
         eq(employees.salonId, salonId),
         eq(employees.isActive, true),
-        notInArray(employees.role, [...NON_PROVIDER_ROLES])
+        notInArray(employees.role, [...NON_PROVIDER_ROLES]),
+        options.excludeEmployeeId ? ne(employees.id, options.excludeEmployeeId) : undefined
       )
     );
   return Number(row?.value ?? 0);
@@ -173,27 +220,99 @@ export async function countBookableStaff(tx: DbTx, salonId: string): Promise<num
  * (dodanie, przywrócenie, zmiana roli z recepcji). Dodanie recepcji limitu
  * nie dotyczy.
  *
- * Przy limicie bierze `pg_advisory_xact_lock` salonu przed liczeniem, więc
- * dwa równoległe dodania nie przekroczą limitu: wołający zapisuje osobę
- * w tej samej transakcji, a blokada trwa do jej końca.
+ * Przy limicie ustawia `lock_timeout` transakcji i bierze
+ * `pg_advisory_xact_lock` salonu przed liczeniem, więc dwa równoległe dodania
+ * nie przekroczą limitu: wołający zapisuje osobę w tej samej transakcji,
+ * a blokada trwa do jej końca. Blokada zajęta dłużej niż limit czekania →
+ * błąd Postgresa 55P03 do wołającego (transakcja się wycofuje); trasa
+ * rozpoznaje go `isRetryableLockFailure` i odpowiada `employeeSlotBusyResponse`.
+ *
+ * `excludeEmployeeId`: przy reaktywacji i zmianie roli liczy pozostałe osoby
+ * (zmieniana osoba zajmie zwolnione miejsce, a nie drugie).
  */
 export async function requireEmployeeSlot(
   tx: DbTx,
   salonId: string,
-  scope: PlanScope
+  scope: PlanScope,
+  options: BookableStaffCountOptions = {}
 ): Promise<NextResponse<EmployeeLimitReachedBody> | null> {
   const limit = employeeLimitFor(scope);
   if (limit === null) return null;
 
+  await tx.execute(sql.raw(`set local lock_timeout = '${EMPLOYEE_SLOT_LOCK_TIMEOUT}'`));
   await tx.execute(
     sql`select pg_advisory_xact_lock(${sql.raw(String(EMPLOYEE_SLOT_LOCK_NAMESPACE))}, hashtext(${salonId}))`
   );
-  const staff = await countBookableStaff(tx, salonId);
+  const staff = await countBookableStaff(tx, salonId, options);
   if (staff < limit) return null;
 
   logger.info("Employee refused: plan employee limit reached", { salonId, staff, limit });
   return NextResponse.json(
     { success: false, code: EMPLOYEE_LIMIT_REACHED_CODE, limit, error: EMPLOYEE_LIMIT_REACHED_MESSAGE },
     { status: 403 }
+  );
+}
+
+/** 503 `EMPLOYEE_SLOT_BUSY`: inna zmiana zespołu salonu trzymała blokadę dłużej niż limit czekania; nic nie zapisano. */
+export function employeeSlotBusyResponse(): NextResponse<EmployeeSlotBusyBody> {
+  return NextResponse.json(
+    {
+      success: false,
+      code: EMPLOYEE_SLOT_BUSY_CODE,
+      error: "Trwa inna zmiana w zespole salonu. Spróbuj ponownie za chwilę.",
+    },
+    { status: 503 }
+  );
+}
+
+/**
+ * Limit osób planu o danym slugu, gdy przełącznik planów jest włączony;
+ * `null` — bez limitu (Pro albo przełącznik wyłączony). Nieznany slug → limit
+ * Basic. Trasa może po nim pominąć transakcję liczenia, gdy limitu nie ma.
+ */
+export function planEmployeeLimit(planSlug: string): number | null {
+  if (!PLAN_TIERS_ENFORCED) return null;
+  return employeeLimitFor(parsePlanScope(planSlug));
+}
+
+/**
+ * Czy salon zmieści się w limicie osób planu docelowego (`targetPlanSlug`:
+ * slug kupowanego albo ustawianego planu; nieznany → limit Basic). `null`,
+ * gdy przełącznik planów jest wyłączony, plan nie ma limitu albo osób jest
+ * najwyżej tyle, ile limit; inaczej liczba osób i limit.
+ *
+ * Bez blokady limitu osób: zejście na Basic sprawdzamy w chwili zmiany planu,
+ * a dodawanie osób na zakresie Pro (okres próbny, Pro) limitu nie bierze.
+ * Biegnie w transakcji wołającego (`forSalon(salonId).raw`).
+ */
+export async function staffOverPlanLimit(
+  tx: DbTx,
+  salonId: string,
+  targetPlanSlug: string
+): Promise<StaffOverPlanLimit | null> {
+  const limit = planEmployeeLimit(targetPlanSlug);
+  if (limit === null) return null;
+  const staff = await countBookableStaff(tx, salonId);
+  return staff > limit ? { staff, limit } : null;
+}
+
+/**
+ * 409 `EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN` z liczbą osób i limitem.
+ * `nothingCharged`: zakup planu dopisuje, że nic nie zostało pobrane.
+ */
+export function employeeLimitExceededForPlanResponse(
+  over: StaffOverPlanLimit,
+  options: { nothingCharged?: boolean } = {}
+): NextResponse<EmployeeLimitExceededForPlanBody> {
+  const message = employeeLimitExceededForPlanMessage(over.staff);
+  return NextResponse.json(
+    {
+      success: false,
+      code: EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN_CODE,
+      staff: over.staff,
+      limit: over.limit,
+      error: options.nothingCharged ? `${message} Nic nie zostało pobrane.` : message,
+    },
+    { status: 409 }
   );
 }

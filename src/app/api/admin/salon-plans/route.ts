@@ -7,6 +7,7 @@ import { DEMO_SALON_CODE, isDemoSalon } from "@/lib/demo-salon";
 import { logger } from "@/lib/logger";
 import { toErrorIdentity } from "@/lib/safe-error";
 import { salonSubscriptions, salons, subscriptionPlans } from "@/lib/schema";
+import { employeeLimitExceededForPlanResponse, staffOverPlanLimit } from "@/lib/server/plan-gate";
 // Lista wielu salonów naraz: nazwane wyjście puli systemowej (jawne kolumny,
 // bez danych właściciela). Zmiana planu jednego salonu idzie niżej przez
 // forSalon(salonId) w withSalonSubscriptionLock.
@@ -82,7 +83,9 @@ export async function GET() {
 /**
  * POST /api/admin/salon-plans — `{ salonId, plan }` ustawia plan bieżącej
  * subskrypcji salonu. 200 z nowym stanem wiersza; 404 bez salonu albo bez
- * bieżącej subskrypcji; 409 dla salonu demo, Stripe albo tego samego planu.
+ * bieżącej subskrypcji; 409 dla salonu demo, Stripe albo tego samego planu;
+ * 409 `EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN` przy zmianie na Basic, gdy salon ma
+ * więcej osób przyjmujących klientów niż limit (przełącznik planów włączony).
  * Zaplanowana zmiana na wierszu bez Stripe nie blokuje — zapis ją czyści.
  */
 export async function POST(request: Request) {
@@ -156,6 +159,12 @@ export async function POST(request: Request) {
         if (!target) throw new Error("Admin salon plan: target plan missing in subscription_plans");
         if (current.planId === target.id) return fail(409, CONFLICT.samePlan);
         const fromSlug = plans.find((p) => p.id === current.planId)?.slug ?? null;
+
+        // Zejście na plan z limitem osób (Basic przy włączonym przełączniku
+        // planów) tylko, gdy salon się w nim mieści — ta sama reguła co przy
+        // zakupie. O tym, kto zostaje, decyduje salon, nie administrator.
+        const staffOverLimit = await staffOverPlanLimit(tx, salonId, targetSlug);
+        if (staffOverLimit) return { response: employeeLimitExceededForPlanResponse(staffOverLimit) } as const;
 
         // Warunki powtórzone w zapisie (obrona w głąb): zapis nie przejdzie dla
         // wiersza z prawdziwym Stripe ani z planem już docelowym.

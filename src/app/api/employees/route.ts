@@ -2,11 +2,14 @@ import { NextResponse } from "next/server";
 import { eq, and } from "drizzle-orm";
 import { withApiHandler } from "@/lib/api-handler";
 import { createEmployeeSchema } from "@/lib/api-validation";
+import { isServiceProviderRole } from "@/lib/employee-roles";
 import { logger } from "@/lib/logger";
+import { isRetryableLockFailure } from "@/lib/pg-lock-failure";
 import { apiRateLimit } from "@/lib/rate-limit";
 import { getSalonContext, requireSalonStaff } from "@/lib/salon-context";
 import { requireWritableSalon } from "@/lib/salon-write-access";
 import { employees } from "@/lib/schema";
+import { employeeSlotBusyResponse, getSalonPlanScope, requireEmployeeSlot } from "@/lib/server/plan-gate";
 import { forSalon } from "@/lib/server/repository";
 import {
   NON_PROVIDER_ROLES,
@@ -153,42 +156,67 @@ export const POST = withApiHandler(
     // przez PUT /api/employees/[id]/link-account (walidacje cross-tenant).
     const { firstName, lastName, phone, email, photoUrl, role, color } = body;
 
+    const employeeRole = role || "employee";
+    // Limit osób w planie Basic dotyczy tylko osób przyjmujących klientów;
+    // recepcja go nie zajmuje, więc dla niej zakresu planu nie czytamy.
+    const planScope = isServiceProviderRole(employeeRole) ? await getSalonPlanScope(salonId) : null;
+
     // Get next available color if not provided
     const employeeColor = color || await getNextAvailableColor(salonId);
 
     logger.info(`[Employees API] Creating employee in salon ${salonId} with color ${employeeColor}`);
-    const { newEmployee, autoAssignedServices } = await forSalon(salonId).raw(async (tx) => {
-      const [newEmployee] = await tx
-        .insert(employees)
-        .values({
-          salonId,
-          firstName,
-          lastName,
-          phone: phone || null,
-          email: email || null,
-          photoUrl: photoUrl || null,
-          role: role || "employee",
-          color: employeeColor,
-          isActive: true,
-        })
-        .returning();
-
-      // Pierwsza osoba wykonująca usługi przejmuje usługi bez przypisań —
-      // inaczej salon, który dodał usługi przed pracownikiem, ma je niewidoczne
-      // w rezerwacji online. Recepcja nie wykonuje usług, więc jej nie dotyczy.
-      let autoAssignedServices = 0;
-      if (newEmployee && !NON_PROVIDER_ROLES.includes(newEmployee.role ?? "")) {
-        const soleProviderId = await findSoleActiveProviderId(tx, salonId);
-        if (soleProviderId === newEmployee.id) {
-          autoAssignedServices = await assignUnstaffedServicesToEmployee(
-            tx,
-            salonId,
-            newEmployee.id
-          );
+    let created;
+    try {
+      // Sprawdzenie limitu i zapis w JEDNEJ transakcji: requireEmployeeSlot
+      // bierze blokadę salonu do jej końca, więc równoległe dodania liczą
+      // osoby po kolei i nie przekroczą limitu.
+      created = await forSalon(salonId).raw(async (tx) => {
+        if (planScope) {
+          const limitRefusal = await requireEmployeeSlot(tx, salonId, planScope);
+          if (limitRefusal) return { limitRefusal } as const;
         }
+        const [newEmployee] = await tx
+          .insert(employees)
+          .values({
+            salonId,
+            firstName,
+            lastName,
+            phone: phone || null,
+            email: email || null,
+            photoUrl: photoUrl || null,
+            role: employeeRole,
+            color: employeeColor,
+            isActive: true,
+          })
+          .returning();
+
+        // Pierwsza osoba wykonująca usługi przejmuje usługi bez przypisań —
+        // inaczej salon, który dodał usługi przed pracownikiem, ma je niewidoczne
+        // w rezerwacji online. Recepcja nie wykonuje usług, więc jej nie dotyczy.
+        let autoAssignedServices = 0;
+        if (newEmployee && !NON_PROVIDER_ROLES.includes(newEmployee.role ?? "")) {
+          const soleProviderId = await findSoleActiveProviderId(tx, salonId);
+          if (soleProviderId === newEmployee.id) {
+            autoAssignedServices = await assignUnstaffedServicesToEmployee(
+              tx,
+              salonId,
+              newEmployee.id
+            );
+          }
+        }
+        return { newEmployee, autoAssignedServices } as const;
+      });
+    } catch (error) {
+      // Blokadę limitu trzymało inne dodanie dłużej niż limit czekania
+      // (albo zakleszczenie): transakcja wycofana, nic nie zapisano.
+      if (isRetryableLockFailure(error)) {
+        logger.warn("[Employees API] Employee slot lock busy", { salonId });
+        return employeeSlotBusyResponse();
       }
-      return { newEmployee, autoAssignedServices };
-    });
+      throw error;
+    }
+    if ("limitRefusal" in created) return created.limitRefusal;
+    const { newEmployee, autoAssignedServices } = created;
 
     logger.info(`[Employees API] Created employee with id: ${newEmployee?.id}`, {
       autoAssignedServices,

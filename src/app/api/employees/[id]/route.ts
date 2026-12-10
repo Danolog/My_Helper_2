@@ -2,9 +2,13 @@ import { NextResponse } from "next/server";
 import { eq, and } from "drizzle-orm";
 import { withApiHandler } from "@/lib/api-handler";
 import { validateBody, updateEmployeeSchema } from "@/lib/api-validation";
+import { isServiceProviderRole } from "@/lib/employee-roles";
 import { getUserSalonId } from "@/lib/get-user-salon";
+import { logger } from "@/lib/logger";
+import { isRetryableLockFailure } from "@/lib/pg-lock-failure";
 import { requireWritableSalon } from "@/lib/salon-write-access";
 import { employees, employeeServices } from "@/lib/schema";
+import { employeeSlotBusyResponse, getSalonPlanScope, requireEmployeeSlot } from "@/lib/server/plan-gate";
 import { forSalon } from "@/lib/server/repository";
 // GET /api/employees/[id] - Get single employee with assigned services
 export const GET = withApiHandler(
@@ -109,44 +113,72 @@ export const PUT = withApiHandler(
       );
     }
 
+    const nextRole = role || existing.role;
+    const nextIsActive = typeof isActive === "boolean" ? isActive : existing.isActive;
+    // Przybywa osoba przyjmująca klientów: reaktywacja albo zmiana roli
+    // z recepcji przy aktywnej osobie. Tylko wtedy limit planu Basic; edycja
+    // osób już przyjmujących (także ponad limitem po ręcznej zmianie) przechodzi.
+    const addsBookableStaff =
+      nextIsActive &&
+      isServiceProviderRole(nextRole) &&
+      !(existing.isActive && isServiceProviderRole(existing.role));
+    const planScope = addsBookableStaff ? await getSalonPlanScope(salonId) : null;
+
     // Aktualizacja pracownika + przypisan uslug atomowo w jednej transakcji
     // z kontekstem RLS (employeeServices salon-scoped posrednio przez employees).
-    const updated = await forSalon(salonId).raw(async (tx) => {
-      const [row] = await tx
-        .update(employees)
-        .set({
-          firstName: firstName.trim(),
-          lastName: lastName.trim(),
-          email: email?.trim() || null,
-          phone: phone?.trim() || null,
-          role: role || existing.role,
-          isActive: typeof isActive === "boolean" ? isActive : existing.isActive,
-          updatedAt: new Date(),
-        })
-        .where(and(eq(employees.id, id), eq(employees.salonId, salonId)))
-        .returning();
-
-      // Update service assignments if provided
-      if (Array.isArray(serviceIds)) {
-        // Remove all existing assignments
-        await tx
-          .delete(employeeServices)
-          .where(eq(employeeServices.employeeId, id));
-
-        // Insert new assignments
-        if (serviceIds.length > 0) {
-          await tx.insert(employeeServices).values(
-            serviceIds.map((serviceId: string) => ({
-              employeeId: id,
-              serviceId,
-            }))
-          );
+    // Sprawdzenie limitu w tej samej transakcji, pod blokadą salonu do jej końca.
+    let result;
+    try {
+      result = await forSalon(salonId).raw(async (tx) => {
+        if (planScope) {
+          const limitRefusal = await requireEmployeeSlot(tx, salonId, planScope, { excludeEmployeeId: id });
+          if (limitRefusal) return { limitRefusal } as const;
         }
+        const [row] = await tx
+          .update(employees)
+          .set({
+            firstName: firstName.trim(),
+            lastName: lastName.trim(),
+            email: email?.trim() || null,
+            phone: phone?.trim() || null,
+            role: nextRole,
+            isActive: nextIsActive,
+            updatedAt: new Date(),
+          })
+          .where(and(eq(employees.id, id), eq(employees.salonId, salonId)))
+          .returning();
+
+        // Update service assignments if provided
+        if (Array.isArray(serviceIds)) {
+          // Remove all existing assignments
+          await tx
+            .delete(employeeServices)
+            .where(eq(employeeServices.employeeId, id));
+
+          // Insert new assignments
+          if (serviceIds.length > 0) {
+            await tx.insert(employeeServices).values(
+              serviceIds.map((serviceId: string) => ({
+                employeeId: id,
+                serviceId,
+              }))
+            );
+          }
+        }
+
+        return { updated: row } as const;
+      });
+    } catch (error) {
+      // Blokadę limitu trzymała inna zmiana zespołu dłużej niż limit czekania
+      // (albo zakleszczenie): transakcja wycofana, nic nie zapisano.
+      if (isRetryableLockFailure(error)) {
+        logger.warn("[Employees API] Employee slot lock busy", { salonId, employeeId: id });
+        return employeeSlotBusyResponse();
       }
+      throw error;
+    }
+    if ("limitRefusal" in result) return result.limitRefusal;
 
-      return row;
-    });
-
-    return NextResponse.json({ success: true, data: updated });
+    return NextResponse.json({ success: true, data: result.updated });
   }
 );

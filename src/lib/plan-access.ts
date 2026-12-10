@@ -50,6 +50,17 @@ export const PLAN_UPGRADE_REQUIRED_CODE = "PLAN_UPGRADE_REQUIRED";
 /** Kod 403, gdy salon w planie Basic ma już komplet osób przyjmujących klientów. */
 export const EMPLOYEE_LIMIT_REACHED_CODE = "EMPLOYEE_LIMIT_REACHED";
 
+/**
+ * Kod 409, gdy salon przechodzi na plan z limitem osób (zakup Basic, zmiana
+ * planu przez administratora), a ma więcej osób przyjmujących klientów.
+ */
+export const EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN_CODE = "EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN";
+
+/** Komunikat 409 `EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN`: ile osób jest teraz i dwa wyjścia. */
+export function employeeLimitExceededForPlanMessage(staff: number): string {
+  return `Plan Basic obejmuje najwyżej ${BASIC_EMPLOYEE_LIMIT} osoby przyjmujące klientów, a w salonie jest ich teraz ${staff}. Zmniejsz liczbę aktywnych osób albo wybierz plan Pro.`;
+}
+
 /** Komunikat 403 `PLAN_UPGRADE_REQUIRED` dla funkcji planu Pro. */
 export const PLAN_FEATURE_PRO_ONLY_MESSAGE = "Ta funkcja jest w planie Pro.";
 
