@@ -3,6 +3,7 @@ import { ClientImportFlagProvider } from "@/components/dashboard/client-import-f
 import { DashboardChrome } from "@/components/dashboard/dashboard-chrome";
 import { DashboardPaymentFailedBanner, DashboardReadOnlyBanner } from "@/components/dashboard/dashboard-trial-banner";
 import { ModulesProvider } from "@/components/dashboard/modules-provider";
+import { PlanScopeProvider } from "@/components/dashboard/plan-scope-provider";
 import { RoleProvider } from "@/components/dashboard/role-provider";
 import { DemoSalonBanner } from "@/components/demo-salon-banner";
 import { SalonSetupScreen } from "@/components/onboarding/salon-setup-screen";
@@ -60,23 +61,26 @@ export default async function DashboardLayout({
   return (
     <RoleProvider role={role ?? "owner"}>
       <ModulesProvider modules={modules}>
-        <ClientImportFlagProvider enabled={clientImportEnabled}>
-          {/* Nawigacja panelu poza kreatorem (/dashboard/start bez niej — D3). */}
-          <DashboardChrome
-            banners={
-              <>
-                {/* Salon demo: dane zmyślone, wysyłki do klientów wyłączone. */}
-                {ctx && isDemoSalon(ctx.salonId) && <DemoSalonBanner variant="panel" />}
-                {/* Okres próbny po terminie / subskrypcja nieaktywna: panel tylko do odczytu (D2). */}
-                {ctx && <DashboardReadOnlyBanner className="mx-4 mt-4 md:mx-6" />}
-                {/* Nieudana płatność za plan w okresie łaski: zaktualizuj kartę. */}
-                {ctx && <DashboardPaymentFailedBanner className="mx-4 mt-4 md:mx-6" />}
-              </>
-            }
-          >
-            {children}
-          </DashboardChrome>
-        </ClientImportFlagProvider>
+        {/* Zakres planu (Basic/Pro) z karty planu serwera — jeden odczyt dla menu, palety i bramek stron. */}
+        <PlanScopeProvider>
+          <ClientImportFlagProvider enabled={clientImportEnabled}>
+            {/* Nawigacja panelu poza kreatorem (/dashboard/start bez niej — D3). */}
+            <DashboardChrome
+              banners={
+                <>
+                  {/* Salon demo: dane zmyślone, wysyłki do klientów wyłączone. */}
+                  {ctx && isDemoSalon(ctx.salonId) && <DemoSalonBanner variant="panel" />}
+                  {/* Okres próbny po terminie / subskrypcja nieaktywna: panel tylko do odczytu (D2). */}
+                  {ctx && <DashboardReadOnlyBanner className="mx-4 mt-4 md:mx-6" />}
+                  {/* Nieudana płatność za plan w okresie łaski: zaktualizuj kartę. */}
+                  {ctx && <DashboardPaymentFailedBanner className="mx-4 mt-4 md:mx-6" />}
+                </>
+              }
+            >
+              {children}
+            </DashboardChrome>
+          </ClientImportFlagProvider>
+        </PlanScopeProvider>
       </ModulesProvider>
     </RoleProvider>
   );

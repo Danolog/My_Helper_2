@@ -10,8 +10,8 @@ import { PLANS } from "@/lib/constants";
 import { PLANS_ON_SALE, type PlanOnSale } from "@/lib/plan-catalog";
 import { netGrosze } from "@/lib/plan-price";
 import { cn } from "@/lib/utils";
-import type { AllPlansMap } from "../_types";
 import { PlanFeatureAiNote } from "./plan-feature-ai-note";
+import type { AllPlansMap } from "../_types";
 
 /** Nagłówek grupy wyboru planu (także jej dostępna nazwa). */
 export const PLAN_CHOICE_LABEL = "Wybierz plan";
@@ -50,6 +50,12 @@ interface PlanChoiceProps {
   onValueChange: (slug: PlanOnSale) => void;
   disabled?: boolean;
   /**
+   * Plany, których salon nie może wybrać, z wyjaśnieniem (np. Basic przy
+   * zbyt wielu osobach przyjmujących klientów): opcja nieaktywna, a zdanie
+   * stoi pod nią i opisuje pole radio.
+   */
+  blockedPlans?: Partial<Record<PlanOnSale, string>> | undefined;
+  /**
    * Id przypisu o cenach netto, który już stoi w otoczeniu (np. na dole karty
    * planu). Bez niego komponent pokazuje własny przypis pod listą.
    */
@@ -73,6 +79,7 @@ export function PlanChoice({
   value,
   onValueChange,
   disabled = false,
+  blockedPlans,
   footnoteId,
   className,
 }: PlanChoiceProps) {
@@ -102,13 +109,20 @@ export function PlanChoice({
             const checked = slug === value;
             const nameId = `${optionIdBase}-${slug}-name`;
             const featuresId = `${optionIdBase}-${slug}-features`;
+            const blockedText = blockedPlans?.[slug];
+            const blockedId = `${optionIdBase}-${slug}-blocked`;
+            const optionDisabled = disabled || blockedText !== undefined;
+            const describedByIds = [
+              ...(blockedText !== undefined ? [blockedId] : []),
+              ...(features.length > 0 ? [featuresId] : []),
+            ].join(" ");
             return (
               <label
                 key={slug}
                 className={cn(
                   "flex cursor-pointer items-start gap-3 rounded-lg border bg-background p-3 text-sm transition-colors",
                   checked ? "border-primary ring-1 ring-primary" : "hover:bg-muted/50",
-                  disabled && "cursor-not-allowed opacity-60",
+                  optionDisabled && "cursor-not-allowed opacity-60",
                 )}
               >
                 <input
@@ -116,11 +130,11 @@ export function PlanChoice({
                   name={name}
                   value={slug}
                   checked={checked}
-                  disabled={disabled}
+                  disabled={optionDisabled}
                   onChange={() => onValueChange(slug)}
                   // Nazwa opcji = plan i cena; lista funkcji jako opis, nie część nazwy.
                   aria-labelledby={nameId}
-                  aria-describedby={features.length > 0 ? featuresId : undefined}
+                  aria-describedby={describedByIds || undefined}
                   className="mt-0.5 h-4 w-4 accent-primary"
                 />
                 <span className="flex flex-col gap-1">
@@ -141,6 +155,11 @@ export function PlanChoice({
                       </span>
                     )}
                   </span>
+                  {blockedText !== undefined && (
+                    <span id={blockedId} className="text-xs text-foreground" data-testid={`plan-choice-blocked-${slug}`}>
+                      {blockedText}
+                    </span>
+                  )}
                   {/* Funkcje planu z listy planów (te same dane co karta planu): salon widzi, co daje każdy plan. */}
                   {features.length > 0 && (
                     <ul

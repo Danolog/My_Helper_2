@@ -32,6 +32,7 @@ import { VisitPhotoCard } from "@/components/appointments/detail/visit-photo-car
 import { SendSmsFromPhoneCard } from "@/components/appointments/send-sms-from-phone";
 import { VisitLinksRevoke } from "@/components/appointments/visit-links-revoke";
 import { useModuleEnabled } from "@/components/dashboard/modules-provider";
+import { usePlanFeatureState } from "@/components/dashboard/plan-scope-provider";
 import { PageSkeleton } from "@/components/skeletons";
 import { useSalonId } from "@/hooks/use-salon-id";
 import { useTabSync } from "@/hooks/use-tab-sync";
@@ -67,6 +68,10 @@ export default function AppointmentDetailPage() {
   // Faktury to modul z rejestru (src/lib/features.ts) — wylaczony albo
   // zamrozony: strona nie pyta API o fakture i nie laduje dialogu.
   const invoicesEnabled = useModuleEnabled("invoices");
+  // Magazyn (materiały wizyty, lista produktów) jest w planie Pro: na Basic
+  // strona nie pyta tych tras i nie pokazuje sekcji materiałów; w czasie
+  // ładowania planu czeka z zapytaniami.
+  const inventoryAvailable = usePlanFeatureState("inventory") === "available";
 
   const [appointment, setAppointment] = useState<AppointmentDetail | null>(null);
   const [materials, setMaterials] = useState<MaterialRecord[]>([]);
@@ -114,6 +119,7 @@ export default function AppointmentDetailPage() {
   }, [appointmentId, router]);
 
   const fetchMaterials = useCallback(async (signal: AbortSignal | null = null) => {
+    if (!inventoryAvailable) return;
     try {
       const res = await fetch(`/api/appointments/${appointmentId}/materials`, { signal });
       if (!res.ok) return;
@@ -124,10 +130,10 @@ export default function AppointmentDetailPage() {
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") return;
     }
-  }, [appointmentId]);
+  }, [appointmentId, inventoryAvailable]);
 
   const fetchProducts = useCallback(async (signal: AbortSignal | null = null) => {
-    if (!salonId) return;
+    if (!salonId || !inventoryAvailable) return;
     try {
       const res = await fetch(`/api/products?salonId=${salonId}`, { signal });
       if (!res.ok) return;
@@ -138,7 +144,7 @@ export default function AppointmentDetailPage() {
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") return;
     }
-  }, [salonId]);
+  }, [salonId, inventoryAvailable]);
 
   const fetchTreatment = useCallback(async (signal: AbortSignal | null = null) => {
     try {
@@ -198,14 +204,21 @@ export default function AppointmentDetailPage() {
   useEffect(() => {
     const controller = new AbortController();
     fetchAppointment(controller.signal);
-    fetchMaterials(controller.signal);
-    fetchProducts(controller.signal);
     fetchTreatment(controller.signal);
     fetchCommission(controller.signal);
     fetchRefundStatus(controller.signal);
     fetchInvoice(controller.signal);
     return () => controller.abort();
-  }, [fetchAppointment, fetchMaterials, fetchProducts, fetchTreatment, fetchCommission, fetchRefundStatus, fetchInvoice]);
+  }, [fetchAppointment, fetchTreatment, fetchCommission, fetchRefundStatus, fetchInvoice]);
+
+  // Osobno: magazyn zależy od planu, który może dojść po pierwszym renderze —
+  // bez ponownego pobierania reszty strony.
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchMaterials(controller.signal);
+    fetchProducts(controller.signal);
+    return () => controller.abort();
+  }, [fetchMaterials, fetchProducts]);
 
   // Stan zadatku pochodzi z dwoch zrodel: wizyty (badge w karcie) i
   // refund-status (settledOutsideApp, depositPaid dla przycisku oznaczenia).
@@ -328,12 +341,14 @@ export default function AppointmentDetailPage() {
         />
       )}
 
-      <AppointmentMaterials
-        appointment={appointment}
-        materials={materials}
-        availableProducts={availableProducts}
-        onMaterialsChanged={handleMaterialsChanged}
-      />
+      {inventoryAvailable && (
+        <AppointmentMaterials
+          appointment={appointment}
+          materials={materials}
+          availableProducts={availableProducts}
+          onMaterialsChanged={handleMaterialsChanged}
+        />
+      )}
 
       {/* Complete Appointment Dialog */}
       {appointment && (

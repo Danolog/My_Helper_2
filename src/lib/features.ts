@@ -38,8 +38,9 @@
  * Pilnuje tego `__tests__/lib/frozen-modules.test.ts`.
  */
 
-import { decodedCanonicalPath, literalCanonicalPath } from "@/lib/path-normalize";
 import { PAID_TERMS_PUBLISHED } from "@/lib/legal/documents";
+import { decodedCanonicalPath, literalCanonicalPath } from "@/lib/path-normalize";
+import { planAllows, type PlanFeature, type PlanScope } from "@/lib/plan-access";
 import { SUPPORT_CONTACT } from "@/lib/support-contact";
 
 export type ModuleKey =
@@ -689,16 +690,65 @@ export function moduleForRoute(pathname: string): ModuleKey | null {
   return entry ? entry.module : null;
 }
 
+/** Funkcje planu, które w panelu są modułami (limit osób nie jest modułem). */
+export type PlanModuleFeature = Exclude<PlanFeature, "unlimitedEmployees">;
+
+/**
+ * Moduły, które daje dopiero plan Pro (`@/lib/plan-access`). Przełącznik
+ * modułu zostaje preferencją wyglądu („chudy panel”); widoczność w panelu =
+ * plan daje funkcję ORAZ moduł jest włączony. Serwer sprawdza tylko plan.
+ */
+export const MODULE_PLAN_FEATURES: Readonly<Partial<Record<ModuleKey, PlanModuleFeature>>> = {
+  products: "inventory",
+  promotions: "promotions",
+  reportsAdvanced: "reportsAdvanced",
+};
+
+/** Funkcja planu, od której zależy moduł (null = moduł w każdym planie). */
+export function planFeatureForModule(key: ModuleKey): PlanModuleFeature | null {
+  return MODULE_PLAN_FEATURES[key] ?? null;
+}
+
+const REPORTS_PREFIX = "/dashboard/reports/";
+
+/**
+ * Funkcja planu potrzebna stronie panelu (null = strona w każdym planie):
+ * strony modułów Pro z `ROUTE_MODULE_MAP` oraz podstrony raportów spoza
+ * `BASIC_REPORT_SLUGS` (raporty zaawansowane).
+ */
+export function planFeatureForRoute(href: string): PlanModuleFeature | null {
+  const key = moduleForRoute(href);
+  if (key !== null) return planFeatureForModule(key);
+  if (href.startsWith(REPORTS_PREFIX)) {
+    const slug = href.slice(REPORTS_PREFIX.length).split(/[/?#]/)[0] ?? "";
+    if (slug && !BASIC_REPORT_SLUGS.includes(slug)) return "reportsAdvanced";
+  }
+  return null;
+}
+
 /**
  * Czy pozycja nawigacji prowadząca pod `href` ma być widoczna przy danym
  * stanie modułów salonu: trasa rdzenia zawsze, trasa modułu tylko gdy moduł
  * jest włączony i niezamrożony. Jedyny warunek filtra — wołają go menu
  * boczne, dolna nawigacja i paleta poleceń (pilnuje
  * `__tests__/components/DashboardNavFilter.test.tsx`).
+ *
+ * `planScope` — zakres planu salonu z serwera; `null`, gdy jeszcze go nie
+ * znamy (ładowanie, błąd odczytu, konto bez dostępu do karty planu). Przy
+ * znanym zakresie pozycja funkcji spoza planu (`planFeatureForRoute`) znika;
+ * przy nieznanym filtr działa jak przed planami — pozycja nie miga
+ * salonowi Pro w czasie ładowania, a dostępu i tak pilnuje serwer.
  */
-export function isRouteEnabledForModules(href: string, modules: ModulesState): boolean {
+export function isRouteEnabledForModules(
+  href: string,
+  modules: ModulesState,
+  planScope: PlanScope | null = null
+): boolean {
   const key = moduleForRoute(href);
-  return key === null || (modules[key] === true && !isModuleFrozen(key));
+  const moduleOn = key === null || (modules[key] === true && !isModuleFrozen(key));
+  if (!moduleOn || planScope === null) return moduleOn;
+  const feature = planFeatureForRoute(href);
+  return feature === null || planAllows(planScope, feature);
 }
 
 /**

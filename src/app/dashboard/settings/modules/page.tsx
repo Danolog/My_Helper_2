@@ -5,6 +5,9 @@ import { useRouter } from "next/navigation";
 import { Blocks, Save, CheckCircle } from "lucide-react";
 import { toast } from "sonner";
 import { BACK_TARGETS, BackLink } from "@/components/dashboard/back-link";
+import { usePlanScope } from "@/components/dashboard/plan-scope-provider";
+import { PlanProAction } from "@/components/subscription/plan-feature-gate";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useSalonId } from "@/hooks/use-salon-id";
@@ -12,9 +15,14 @@ import { mutationFetch } from "@/lib/api-client";
 import {
   FROZEN_MODULES_NOTICE,
   TOGGLEABLE_MODULES,
+  planFeatureForModule,
   type ModuleKey,
   type ModulesState,
 } from "@/lib/features";
+import { planAllows } from "@/lib/plan-access";
+
+/** Oznaczenie modułu, którego plan salonu nie daje (Basic: magazyn, rabaty, raporty zaawansowane). */
+const MODULE_PRO_ONLY_LABEL = "W planie Pro";
 
 export default function ModulesSettingsPage() {
   const router = useRouter();
@@ -26,6 +34,13 @@ export default function ModulesSettingsPage() {
   const [saving, setSaving] = useState(false);
   const [savedSuccessfully, setSavedSuccessfully] = useState(false);
   const [modules, setModules] = useState<ModulesState | null>(null);
+  // Zakres planu z serwera; null (ładowanie, błąd) = przełączniki jak przed planami.
+  const planScope = usePlanScope();
+  const isProOnly = (key: ModuleKey) => {
+    const feature = planFeatureForModule(key);
+    return planScope !== null && feature !== null && !planAllows(planScope, feature);
+  };
+  const hasProOnlyModule = TOGGLEABLE_MODULES.some((mod) => isProOnly(mod.key));
 
   // Fetch resolved modules state
   const fetchModules = useCallback(async () => {
@@ -148,23 +163,44 @@ export default function ModulesSettingsPage() {
       {/* Toggleable modules */}
       <div className="border border-border rounded-lg p-6 mb-6">
         <div className="space-y-1 divide-y divide-border">
-          {TOGGLEABLE_MODULES.map((mod) => (
-            <div
-              key={mod.key}
-              className="flex items-center justify-between gap-4 py-4 first:pt-0 last:pb-0"
-            >
-              <div>
-                <p className="font-medium">{mod.label}</p>
-                <p className="text-sm text-muted-foreground">{mod.description}</p>
+          {TOGGLEABLE_MODULES.map((mod) => {
+            // Moduł spoza planu: nie da się go włączyć (serwer odmówi), ale
+            // włączony jeszcze w okresie próbnym da się wyłączyć.
+            const proOnly = isProOnly(mod.key);
+            return (
+              <div
+                key={mod.key}
+                className="flex items-center justify-between gap-4 py-4 first:pt-0 last:pb-0"
+              >
+                <div>
+                  <p className="font-medium flex flex-wrap items-center gap-2">
+                    {mod.label}
+                    {proOnly && (
+                      <Badge variant="secondary" data-testid={`module-pro-only-${mod.label}`}>
+                        {MODULE_PRO_ONLY_LABEL}
+                      </Badge>
+                    )}
+                  </p>
+                  <p className="text-sm text-muted-foreground">{mod.description}</p>
+                </div>
+                <Switch
+                  checked={modules[mod.key]}
+                  onCheckedChange={(checked) => handleToggle(mod.key, checked)}
+                  disabled={proOnly && !modules[mod.key]}
+                  aria-label={mod.label}
+                />
               </div>
-              <Switch
-                checked={modules[mod.key]}
-                onCheckedChange={(checked) => handleToggle(mod.key, checked)}
-                aria-label={mod.label}
-              />
-            </div>
-          ))}
+            );
+          })}
         </div>
+        {hasProOnlyModule && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+            <p className="text-sm text-muted-foreground">
+              Magazyn, rabaty i raporty zaawansowane są w planie Pro.
+            </p>
+            <PlanProAction />
+          </div>
+        )}
       </div>
 
       {FROZEN_MODULES_NOTICE && (

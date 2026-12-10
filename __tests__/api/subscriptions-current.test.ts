@@ -347,6 +347,7 @@ describe("GET /api/subscriptions/current — wiersz karty i access", () => {
       // Przełącznik wyłączony (dziś): zakres pro w każdym stanie.
       planScope: "pro",
       employeeLimit: null,
+      staffOverBasicLimit: null,
       purchaseBlockedUntil: null,
     });
   });
@@ -569,7 +570,7 @@ describe("GET /api/subscriptions/current — scheduledPlan z wybranego wiersza",
 });
 
 describe("GET /api/subscriptions/current — kształt odpowiedzi", () => {
-  it("klucze dokładnie dotychczasowe + access + purchaseBlockedUntil + planScope + employeeLimit; until jako ISO", async () => {
+  it("klucze dokładnie dotychczasowe + access + purchaseBlockedUntil + planScope + employeeLimit + staffOverBasicLimit; until jako ISO", async () => {
     const end = new Date(NOW.getTime() + 20 * DAY);
     queue.push([row({ currentPeriodEnd: end })]);
     const b = await body();
@@ -584,6 +585,7 @@ describe("GET /api/subscriptions/current — kształt odpowiedzi", () => {
         "planScope",
         "purchaseBlockedUntil",
         "scheduledPlan",
+        "staffOverBasicLimit",
         "subscription",
         "success",
       ].sort(),
@@ -605,6 +607,7 @@ describe("GET /api/subscriptions/current — kształt odpowiedzi", () => {
       "plan",
       "planScope",
       "purchaseBlockedUntil",
+      "staffOverBasicLimit",
       "subscription",
       "success",
     ]);
@@ -837,6 +840,52 @@ describe("GET /api/subscriptions/current — planScope i employeeLimit (ta sama 
 
   it("błąd odczytu → 500 bez pól zakresu", async () => {
     queue.push(new Error("db down"));
+    const res = await GET();
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual(ERROR_BODY);
+  });
+});
+
+describe("GET /api/subscriptions/current — staffOverBasicLimit (blokada wyboru Basic przy zakupie)", () => {
+  const future = new Date(NOW.getTime() + 7 * DAY);
+
+  it("przełącznik wyłączony: null bez liczenia osób (jedno zapytanie)", async () => {
+    queue.push([row({ status: "trialing", trialEndsAt: future, planId: "plan-basic" }, "basic")], [{ value: 5 }]);
+    const b = await body();
+    expect(b.staffOverBasicLimit).toBeNull();
+    expect(txSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it("przełącznik włączony, 3 osoby przyjmujące klientów → { staff: 3, limit: 2 }", async () => {
+    planTiers.enforced = true;
+    queue.push([row({ status: "trialing", trialEndsAt: future, planId: "plan-basic" }, "basic")], [{ value: 3 }]);
+    const b = await body();
+    expect(b.staffOverBasicLimit).toEqual({ staff: 3, limit: 2 });
+    // Liczy aktywne osoby salonu z rolą inną niż recepcja (ta sama reguła co bramka limitu).
+    const countWhere = log.where.at(-1)!;
+    expect(countWhere.sql).toContain('"employees"."salon_id"');
+    expect(countWhere.sql).toContain('"employees"."is_active"');
+    expect(countWhere.sql).toContain('"employees"."role" not in');
+    expect(countWhere.params).toEqual(expect.arrayContaining(["salon-1", "receptionist", "reception"]));
+  });
+
+  it("przełącznik włączony, 2 osoby (limit) → null", async () => {
+    planTiers.enforced = true;
+    queue.push([row({}, "pro")], [{ value: 2 }]);
+    expect((await body()).staffOverBasicLimit).toBeNull();
+  });
+
+  it("przełącznik włączony, brak subskrypcji, 4 osoby → { staff: 4, limit: 2 }", async () => {
+    planTiers.enforced = true;
+    queue.push([], [{ value: 4 }]);
+    const b = await body();
+    expect(b.subscription).toBeNull();
+    expect(b.staffOverBasicLimit).toEqual({ staff: 4, limit: 2 });
+  });
+
+  it("przełącznik włączony, błąd liczenia osób → 500 (jak każdy błąd odczytu)", async () => {
+    planTiers.enforced = true;
+    queue.push([row({}, "pro")], new Error("db down"));
     const res = await GET();
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual(ERROR_BODY);

@@ -7,6 +7,7 @@ import {
   appointmentClientInfo,
   appointmentToastDescription,
 } from "@/components/calendar/appointment-toast-description";
+import { usePlanFeatureState } from "@/components/dashboard/plan-scope-provider";
 import { useSalonRole } from "@/components/dashboard/role-provider";
 import { mutationFetch } from "@/lib/api-client";
 import { CLIENT_AUTO_BLOCKED_TOAST, isNoShowClientAutoBlocked } from "@/lib/client-block";
@@ -80,6 +81,8 @@ async function markNoShowFromCalendar(
 export function useCalendarNavigation(options: CalendarNavigationOptions = {}) {
   const { appointmentsChangedRef, forceDayView = false } = options;
   const role = useSalonRole();
+  // Magazyn jest w planie Pro: na Basic okno zakończenia nie pyta o materiały.
+  const inventoryAvailable = usePlanFeatureState("inventory") === "available";
   // Wizyty, dla których trwa POST „Nie przyszedł” z okienka (blokada na czas żądania).
   const noShowInFlightRef = useRef<Set<string>>(new Set());
 
@@ -218,6 +221,11 @@ export function useCalendarNavigation(options: CalendarNavigationOptions = {}) {
   // Handle opening complete dialog
   const handleCompleteAppointment = useCallback(async (event: CalendarEvent) => {
     setCompleteAppointment(event.appointment);
+    if (!inventoryAvailable) {
+      setCompleteMaterials([]);
+      setCompleteDialogOpen(true);
+      return;
+    }
     // Fetch materials for this appointment
     try {
       const res = await fetch(`/api/appointments/${event.id}/materials`);
@@ -237,7 +245,7 @@ export function useCalendarNavigation(options: CalendarNavigationOptions = {}) {
       setCompleteMaterials([]);
     }
     setCompleteDialogOpen(true);
-  }, []);
+  }, [inventoryAvailable]);
 
   // Stable callbacks for event cancel/complete (wrapping event -> appointmentId)
   const handleEventCancel = useCallback((event: CalendarEvent) => {

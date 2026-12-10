@@ -2,14 +2,17 @@
 
 import Link from "next/link";
 import { PackageX } from "lucide-react";
+import { PlanCheckingSkeleton, PlanProCard } from "@/components/subscription/plan-feature-gate";
 import { Button } from "@/components/ui/button";
 import {
   MODULES,
   MODULE_DISABLED_MESSAGE,
   isModuleFrozen,
+  planFeatureForModule,
   type ModuleKey,
 } from "@/lib/features";
 import { useModuleEnabled } from "./modules-provider";
+import { usePlanFeatureState } from "./plan-scope-provider";
 
 /**
  * Bramka strony dla modułu opcjonalnego (Faza 2). Gdy moduł jest wyłączony,
@@ -20,6 +23,12 @@ import { useModuleEnabled } from "./modules-provider";
  * mówi tylko, że funkcja jest niedostępna, i prowadzi do pulpitu — bez
  * obietnic. Strony takich modułów proxy i tak przekierowuje na /dashboard;
  * bramka jest drugą linią dla nawigacji po stronie przeglądarki.
+ *
+ * Moduł planu Pro (magazyn, rabaty, raporty zaawansowane;
+ * `planFeatureForModule`) na Basic pokazuje kartę „Dostępne w planie Pro”
+ * z przyciskiem do planu — także przy wyłączonym module, bo jego włączenie
+ * i tak odmówi serwer. W czasie ładowania planu włączony moduł Pro pokazuje
+ * szkielet: strona nie pyta jeszcze tras, które Basic dostałby z 403.
  */
 export function ModuleGate({
   module,
@@ -30,8 +39,16 @@ export function ModuleGate({
 }) {
   const enabled = useModuleEnabled(module);
   const frozen = isModuleFrozen(module);
+  const planFeature = planFeatureForModule(module);
+  const planState = usePlanFeatureState(planFeature);
 
-  if (enabled && !frozen) return <>{children}</>;
+  if (!frozen && planFeature !== null && planState === "pro-only") {
+    return <PlanProCard feature={planFeature} />;
+  }
+
+  if (enabled && !frozen) {
+    return planState === "checking" ? <PlanCheckingSkeleton /> : <>{children}</>;
+  }
 
   if (frozen) {
     return (

@@ -34,6 +34,7 @@ import { Input } from "@/components/ui/input";
 import { useSalonId } from "@/hooks/use-salon-id";
 import { useSession } from "@/lib/auth-client";
 import { generateReportPDF } from "@/lib/pdf-export";
+import { reportErrorMessage, throwIfPlanUpgradeRequired } from "@/lib/plan-refusal";
 
 interface MetricData {
   totalRevenue: string;
@@ -230,6 +231,8 @@ function MonthlyComparisonPageInner() {
         `/api/reports/monthly-comparison?${params.toString()}`
       );
       if (!res.ok) {
+        // Raport zaawansowany na Basic: 403 PLAN_UPGRADE_REQUIRED, ponowienie nic nie zmieni.
+        await throwIfPlanUpgradeRequired(res);
         throw new Error("Nie udało się pobrać porównania");
       }
       const json = await res.json();
@@ -237,8 +240,8 @@ function MonthlyComparisonPageInner() {
         throw new Error("Nie udało się pobrać porównania. Spróbuj ponownie później.");
       }
       setComparisonData(json.data as ComparisonData);
-    } catch {
-      const message = "Nie udało się załadować porównania. Spróbuj ponownie później.";
+    } catch (err) {
+      const message = reportErrorMessage(err, "Nie udało się załadować porównania. Spróbuj ponownie później.");
       setError(message);
       toast.error(message);
     } finally {

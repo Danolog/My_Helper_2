@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { Menu, Plus } from "lucide-react";
 import { PRIMARY_NAV, SidebarNav, type NavItem } from "@/components/dashboard/dashboard-sidebar";
 import { useModules } from "@/components/dashboard/modules-provider";
+import { usePlanScope } from "@/components/dashboard/plan-scope-provider";
 import { useSalonRole } from "@/components/dashboard/role-provider";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -15,10 +16,11 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { isRouteEnabledForModules } from "@/lib/features";
-import { isRouteAllowedForRole } from "@/lib/role-access";
-import { cn } from "@/lib/utils";
 import type { ModulesState } from "@/lib/features";
+import type { PlanScope } from "@/lib/plan-access";
+import { isRouteAllowedForRole } from "@/lib/role-access";
 import type { SalonRole } from "@/lib/salon-context";
+import { cn } from "@/lib/utils";
 
 /** Pozycje paska z menu bocznego: Dziś, Kalendarz, Klienci (te same etykiety i aktywność). */
 const BOTTOM_NAV_HREFS = ["/dashboard", "/dashboard/calendar", "/dashboard/clients"];
@@ -32,8 +34,8 @@ const BOTTOM_NAV_ITEMS: ReadonlyArray<NavItem> = PRIMARY_NAV.filter((item) =>
  */
 const ADD_APPOINTMENT_HREF = "/dashboard/booking";
 
-function isVisible(href: string, role: SalonRole, modules: ModulesState): boolean {
-  return isRouteAllowedForRole(href, role) && isRouteEnabledForModules(href, modules);
+function isVisible(href: string, role: SalonRole, modules: ModulesState, planScope: PlanScope | null): boolean {
+  return isRouteAllowedForRole(href, role) && isRouteEnabledForModules(href, modules, planScope);
 }
 
 function BottomNavLink({ item, pathname }: { item: NavItem; pathname: string }) {
@@ -66,11 +68,12 @@ export function DashboardBottomNav() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const modules = useModules();
   const role = useSalonRole();
-  const visibleItems = BOTTOM_NAV_ITEMS.filter((item) => isVisible(item.href, role, modules));
+  const planScope = usePlanScope();
+  const visibleItems = BOTTOM_NAV_ITEMS.filter((item) => isVisible(item.href, role, modules, planScope));
   // Środkowy przycisk wchodzi między drugą a trzecią pozycję (po Kalendarzu).
   const leftItems = visibleItems.slice(0, 2);
   const rightItems = visibleItems.slice(2);
-  const showAddAppointment = isVisible(ADD_APPOINTMENT_HREF, role, modules);
+  const showAddAppointment = isVisible(ADD_APPOINTMENT_HREF, role, modules, planScope);
   const addActive = pathname.startsWith(ADD_APPOINTMENT_HREF);
 
   return (

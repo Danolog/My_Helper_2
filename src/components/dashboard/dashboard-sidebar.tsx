@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { useModules } from "@/components/dashboard/modules-provider";
+import { usePlanScope } from "@/components/dashboard/plan-scope-provider";
 import { useSalonRole } from "@/components/dashboard/role-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -40,10 +41,11 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { isRouteEnabledForModules } from "@/lib/features";
-import { isRouteAllowedForRole } from "@/lib/role-access";
-import { cn } from "@/lib/utils";
 import type { ModulesState } from "@/lib/features";
+import type { PlanScope } from "@/lib/plan-access";
+import { isRouteAllowedForRole } from "@/lib/role-access";
 import type { SalonRole } from "@/lib/salon-context";
+import { cn } from "@/lib/utils";
 import type { LucideIcon } from "lucide-react";
 
 export interface NavItem {
@@ -201,15 +203,17 @@ export const MORE_NAV: ReadonlyArray<NavItem> = [
  * Pozycje widoczne dla roli i stanu modułów salonu. Jedna ścieżka filtra dla
  * menu bocznego i dolnego paska: rola (`isRouteAllowedForRole`, te same
  * reguły co `RoleGate`) i moduły (`isRouteEnabledForModules`, bez pozycji
- * modułów wyłączonych i zamrożonych).
+ * modułów wyłączonych i zamrożonych, a przy znanym zakresie planu — bez
+ * funkcji spoza planu).
  */
 export function filterNavItems(
   items: ReadonlyArray<NavItem>,
   role: SalonRole,
-  modules: ModulesState
+  modules: ModulesState,
+  planScope: PlanScope | null = null
 ): NavItem[] {
   return items.filter(
-    (item) => isRouteAllowedForRole(item.href, role) && isRouteEnabledForModules(item.href, modules)
+    (item) => isRouteAllowedForRole(item.href, role) && isRouteEnabledForModules(item.href, modules, planScope)
   );
 }
 
@@ -260,8 +264,9 @@ export function SidebarNav({
 }) {
   const modules = useModules();
   const role = useSalonRole();
-  const primaryItems = filterNavItems(PRIMARY_NAV, role, modules);
-  const moreItems = filterNavItems(MORE_NAV, role, modules);
+  const planScope = usePlanScope();
+  const primaryItems = filterNavItems(PRIMARY_NAV, role, modules, planScope);
+  const moreItems = filterNavItems(MORE_NAV, role, modules, planScope);
   // Na podstronie z „Więcej” grupa startuje rozwinięta, żeby aktywna
   // pozycja była widoczna.
   const moreHasActive = moreItems.some((item) => item.isActive(pathname));

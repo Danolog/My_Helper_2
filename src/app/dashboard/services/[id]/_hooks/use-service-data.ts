@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { usePlanFeatureState } from "@/components/dashboard/plan-scope-provider";
 import type {
   ServiceDetail,
   Employee,
@@ -26,6 +27,11 @@ interface UseServiceDataReturn {
   allEmployees: Employee[];
   serviceProductLinks: ServiceProductLink[];
   allProducts: Product[];
+  /**
+   * Magazyn w planie salonu (produkty przypięte do usługi). Na Basic hook nie
+   * pyta tras magazynu, a strona nie pokazuje karty produktów.
+   */
+  inventoryAvailable: boolean;
   galleryPhotos: GalleryPhoto[];
   refetchService: () => Promise<void>;
   refetchEmployeePrices: () => Promise<void>;
@@ -37,6 +43,9 @@ export function useServiceData({
   salonId,
 }: UseServiceDataParams): UseServiceDataReturn {
   const router = useRouter();
+  const inventoryState = usePlanFeatureState("inventory");
+  const inventoryAvailable = inventoryState === "available";
+  const planChecking = inventoryState === "checking";
 
   const [service, setService] = useState<ServiceDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -136,6 +145,7 @@ export function useServiceData({
 
   const fetchServiceProductLinks = useCallback(
     async (signal: AbortSignal | null = null) => {
+      if (!inventoryAvailable) return;
       try {
         const res = await fetch(`/api/services/${serviceId}/products`, {
           signal,
@@ -149,12 +159,12 @@ export function useServiceData({
         if (error instanceof Error && error.name === "AbortError") return;
       }
     },
-    [serviceId],
+    [serviceId, inventoryAvailable],
   );
 
   const fetchAllProducts = useCallback(
     async (signal: AbortSignal | null = null) => {
-      if (!salonId) return;
+      if (!salonId || !inventoryAvailable) return;
       try {
         const res = await fetch(`/api/products?salonId=${salonId}`, { signal });
         if (!res.ok) return;
@@ -166,7 +176,7 @@ export function useServiceData({
         if (error instanceof Error && error.name === "AbortError") return;
       }
     },
-    [salonId],
+    [salonId, inventoryAvailable],
   );
 
   const fetchGalleryPhotos = useCallback(
@@ -190,6 +200,9 @@ export function useServiceData({
   );
 
   useEffect(() => {
+    // Plan jeszcze się ładuje: strona czeka (szkielet), zamiast pobrać dane
+    // dwa razy albo zapytać tras magazynu, których Basic nie ma.
+    if (planChecking) return;
     const controller = new AbortController();
     async function loadData() {
       setLoading(true);
@@ -207,6 +220,7 @@ export function useServiceData({
     loadData();
     return () => controller.abort();
   }, [
+    planChecking,
     fetchService,
     fetchEmployeeAssignments,
     fetchEmployeePrices,
@@ -239,6 +253,7 @@ export function useServiceData({
     allEmployees,
     serviceProductLinks,
     allProducts,
+    inventoryAvailable,
     galleryPhotos,
     refetchService,
     refetchEmployeePrices,

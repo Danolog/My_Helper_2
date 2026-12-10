@@ -26,6 +26,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useSalonId } from "@/hooks/use-salon-id";
 import { useSession } from "@/lib/auth-client";
 import { generateReportPDF } from "@/lib/pdf-export";
+import { reportErrorMessage, throwIfPlanUpgradeRequired } from "@/lib/plan-refusal";
 
 interface PromotionData {
   promotionId: string;
@@ -125,6 +126,8 @@ function PromotionsReportPageInner() {
 
       const res = await fetch(`/api/reports/promotions?${params.toString()}`);
       if (!res.ok) {
+        // Raport zaawansowany na Basic: 403 PLAN_UPGRADE_REQUIRED, ponowienie nic nie zmieni.
+        await throwIfPlanUpgradeRequired(res);
         throw new Error("Nie udało się pobrać raportu");
       }
       const json = await res.json();
@@ -132,8 +135,8 @@ function PromotionsReportPageInner() {
         throw new Error("Nie udało się pobrać raportu. Spróbuj ponownie później.");
       }
       setReportData(json.data);
-    } catch {
-      setError("Nie udało się załadować raportu. Spróbuj ponownie później.");
+    } catch (err) {
+      setError(reportErrorMessage(err, "Nie udało się załadować raportu. Spróbuj ponownie później."));
     } finally {
       setLoading(false);
     }
