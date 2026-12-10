@@ -3,7 +3,7 @@
  * POST /api/beta-signup — zapis salonu do bety ze strony `/beta`.
  *
  * - 200: jedna wiadomość na adres obsługi z danymi, datą (Europe/Warsaw),
- *   wersją zgody Z1 i pełnym tekstem zgody; `salonId: null`;
+ *   wersją zgody Z2 i pełnym tekstem zgody; `salonId: null`;
  * - 400: brak zgody, zgoda inna niż `true`, zły e-mail, brak pól, za długa
  *   wiadomość, zły JSON, za duże ciało, nieznane pole — bez wysyłki;
  * - pułapka: 200 bez wysyłki;
@@ -82,8 +82,9 @@ describe("POST /api/beta-signup", () => {
     expect(msg.text).toContain("Adres e-mail: ania@example.com");
     expect(msg.text).toContain("Wiadomość: Mamy dwa stanowiska.");
     expect(msg.text).toContain("2026-12-10T12:30:00+01:00");
-    expect(msg.text).toContain("Wersja zgody: Z1");
+    expect(msg.text).toContain("Wersja zgody: Z2");
     expect(msg.text).toContain(BETA_CONSENT_TEXT);
+    expect(msg.text).toContain(`Tekst zgody: Zgadzam się, żeby AMD Dariusz Gradzik (MyHelper) wysłał na podany adres e-mail zaproszenie do pilotażu MyHelper i wiadomości o tym pilotażu; zgodę mogę w każdej chwili wycofać, odpisując NIE.`);
     // HTML: wartości wpisane przez osobę escapowane.
     expect(msg.html).toContain("Studio Urody &lt;Ania&gt;");
     expect(msg.html).not.toContain("<Ania>");

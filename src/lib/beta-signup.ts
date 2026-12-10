@@ -2,18 +2,18 @@ import { z } from "zod";
 import { escapeHtml } from "@/lib/escape-html";
 
 /**
- * Zapis salonu do bezpłatnych testów (beta) ze strony `/beta`, do której
+ * Zapis salonu do pilotażu (beta) ze strony `/beta`, do której
  * prowadzi kod QR z ulotki i listu. Zgłoszenie nie trafia do bazy: trasa
  * `POST /api/beta-signup` wysyła jedną wiadomość na adres obsługi, a ta
  * wiadomość jest zapisem zgody (wersja, pełny tekst, data i godzina).
  */
 
 /** Wersja tekstu zgody. Zmiana tekstu = nowa wersja (Z2, Z3…), żeby zapis w poczcie wskazywał, na co ktoś się zgodził. */
-export const BETA_CONSENT_VERSION = "Z1";
+export const BETA_CONSENT_VERSION = "Z2";
 
 /** Pełny tekst zgody, pokazywany przy polu wyboru i kopiowany do wiadomości. */
 export const BETA_CONSENT_TEXT =
-  "Zgadzam się, żeby AMD Dariusz Gradzik (MyHelper) wysłał na podany adres e-mail zaproszenie do bezpłatnych testów MyHelper i wiadomości o tych testach; zgodę mogę w każdej chwili wycofać, odpisując NIE.";
+  "Zgadzam się, żeby AMD Dariusz Gradzik (MyHelper) wysłał na podany adres e-mail zaproszenie do pilotażu MyHelper i wiadomości o tym pilotażu; zgodę mogę w każdej chwili wycofać, odpisując NIE.";
 
 /** Link do informacji o danych pod formularzem. */
 export const BETA_PRIVACY_HREF = "/privacy#kontakt-z-salonami";
@@ -92,7 +92,7 @@ export function formatWarsawIsoTimestamp(date: Date): string {
 }
 
 /** Stały temat: nie niesie danych zgłoszenia, bo temat trafia do logu wysyłki. */
-export const BETA_SIGNUP_EMAIL_SUBJECT = "Zgłoszenie salonu do bety MyHelper";
+export const BETA_SIGNUP_EMAIL_SUBJECT = "Zgłoszenie salonu do pilotażu MyHelper";
 
 /**
  * Wiadomość do obsługi: dane zgłoszenia oraz zapis zgody (wersja i pełny
