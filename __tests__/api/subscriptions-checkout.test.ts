@@ -187,12 +187,14 @@ vi.mock("@/lib/server/repository", () => {
     let joined = false;
     let salonRead = false;
     let acceptanceRead = false;
+    let staffRead = false;
     for (const method of ["orderBy", "limit"]) {
       builder[method] = () => builder;
     }
     builder.from = (table: unknown) => {
       salonRead = tableName(table) === "salons";
       acceptanceRead = tableName(table) === "legal_acceptances";
+      staffRead = tableName(table) === "employees";
       return builder;
     };
     builder.innerJoin = () => {
@@ -207,6 +209,11 @@ vi.mock("@/lib/server/repository", () => {
       resolve: (value: unknown[]) => unknown,
       reject: (reason: unknown) => unknown,
     ) => {
+      if (staffRead) {
+        staffCount.reads += 1;
+        consent.events.push("staff-count");
+        return Promise.resolve([{ value: staffCount.value }]).then(resolve, reject);
+      }
       if (acceptanceRead) {
         consent.events.push("dpa-read");
         const rows = consent.dpaRows;
@@ -290,6 +297,23 @@ vi.mock("@/lib/legal/documents", async (importOriginal) => {
     ...actual,
     get LEGAL_DOCS_PUBLISHED() {
       return legalDocs.published;
+    },
+  };
+});
+
+// Przełącznik planów według wielkości salonu: domyślnie wyłączony (jak w module);
+// blok „limit osób przy zakupie Basic” włącza go. Liczba osób przyjmujących
+// klientów (`from(employees)` w `forSalon(...).raw`) z `staffCount.value`.
+const { tiers, staffCount } = vi.hoisted(() => ({
+  tiers: { enforced: false },
+  staffCount: { value: 0, reads: 0 },
+}));
+vi.mock("@/lib/plan-access", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/plan-access")>();
+  return {
+    ...actual,
+    get PLAN_TIERS_ENFORCED() {
+      return tiers.enforced;
     },
   };
 });
@@ -405,6 +429,9 @@ describe("POST /api/subscriptions/checkout", () => {
     vi.stubEnv("STRIPE_PRICE_BASIC", "");
     vi.stubEnv("STRIPE_PRICE_PRO", "");
     purchase.open = true;
+    tiers.enforced = false;
+    staffCount.value = 0;
+    staffCount.reads = 0;
     selectQueue.length = 0;
     selectWheres.length = 0;
     accessQueue.length = 0;
@@ -2957,6 +2984,70 @@ describe("POST /api/subscriptions/checkout", () => {
       expect(res.status).toBe(503);
       expect(body.code).toBe("STRIPE_PRICE_NOT_CONFIGURED");
       expect(mockSessionsCreate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("limit osób przy zakupie Basic (przełącznik planów włączony)", () => {
+    beforeEach(() => {
+      tiers.enforced = true;
+      mockGetStripe.mockReturnValue(stripeClient());
+    });
+
+    it("basic przy 3 osobach przyjmujących klientów → 409 EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN przed Stripe i przed zapisem zgody", async () => {
+      staffCount.value = 3;
+      selectQueue.push([PLAN_BASIC], [subscriptionRow({ status: "trialing", stripeSubscriptionId: null })]);
+
+      const res = await POST(checkoutRequest("basic"));
+      const body = await res.json();
+
+      expect(res.status).toBe(409);
+      expect(body).toEqual({
+        success: false,
+        code: "EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN",
+        staff: 3,
+        limit: 2,
+        error:
+          "Plan Basic obejmuje najwyżej 2 osoby przyjmujące klientów, a w salonie jest ich teraz 3. Zmniejsz liczbę aktywnych osób albo wybierz plan Pro. Nic nie zostało pobrane.",
+      });
+      expect(mockPricesRetrieve).not.toHaveBeenCalled();
+      expect(mockSessionsList).not.toHaveBeenCalled();
+      expect(mockSessionsCreate).not.toHaveBeenCalled();
+      expect(consent.inserts).toEqual([]);
+      expect(consent.events).toEqual(["staff-count"]);
+      expectNoWrites();
+    });
+
+    it("basic przy 2 osobach → sesja Checkout (200); liczenie przed zapisem zgody", async () => {
+      staffCount.value = 2;
+      selectQueue.push([PLAN_BASIC], []);
+
+      const res = await POST(checkoutRequest("basic"));
+
+      expect(res.status).toBe(200);
+      expect(mockSessionsCreate).toHaveBeenCalledTimes(1);
+      expect(consent.events.slice(0, 3)).toEqual(["staff-count", "dpa-read", "consent-insert"]);
+    });
+
+    it("pro przy 3 osobach → sesja Checkout (200), bez liczenia osób", async () => {
+      staffCount.value = 3;
+      selectQueue.push([PLAN_PRO], []);
+
+      const res = await POST(checkoutRequest("pro"));
+
+      expect(res.status).toBe(200);
+      expect(mockSessionsCreate).toHaveBeenCalledTimes(1);
+      expect(staffCount.reads).toBe(0);
+    });
+
+    it("przełącznik wyłączony: basic przy 3 osobach → sesja Checkout (200), bez liczenia osób", async () => {
+      tiers.enforced = false;
+      staffCount.value = 3;
+      selectQueue.push([PLAN_BASIC], []);
+
+      const res = await POST(checkoutRequest("basic"));
+
+      expect(res.status).toBe(200);
+      expect(staffCount.reads).toBe(0);
     });
   });
 });

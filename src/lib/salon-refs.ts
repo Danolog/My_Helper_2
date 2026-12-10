@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { logger } from "@/lib/logger";
 import { clients, employees, serviceCategories, services, serviceVariants } from "@/lib/schema";
+import { bookableRoleCondition } from "@/lib/server/bookable-staff";
 import { forSalon } from "@/lib/server/repository";
 import { isValidUuid } from "@/lib/validations";
 
@@ -30,6 +31,13 @@ export interface SalonRefs {
    * a ta usługa — do salonu. Wariant bez usługi = odmowa.
    */
   variantId?: string | null | undefined;
+  /**
+   * `employeeId` to wykonawca wizyty (rezerwacja z panelu i online, pakiet,
+   * zadatki): osoba z rolą nieprzyjmującą klientów (recepcja) daje ten sam
+   * 400 co obcy pracownik — przy włączonym przełączniku planów
+   * (`@/lib/server/bookable-staff`). Bez flagi (np. galeria) rola bez znaczenia.
+   */
+  employeeMustTakeBookings?: boolean | undefined;
 }
 
 /** Jedyny komunikat błędu — celowo niezdradzający, który ref i dlaczego. */
@@ -77,10 +85,12 @@ export async function assertSalonRefs(
   const missing = await forSalon(salonId).raw(async (tx) => {
     for (const [key, id] of provided) {
       const table = TABLES[key];
+      const roleCondition =
+        key === "employeeId" && refs.employeeMustTakeBookings ? bookableRoleCondition() : undefined;
       const rows = await tx
         .select({ id: table.id })
         .from(table)
-        .where(and(eq(table.id, id), eq(table.salonId, salonId)))
+        .where(and(eq(table.id, id), eq(table.salonId, salonId), roleCondition))
         .limit(1);
       if (rows.length === 0) return key;
     }

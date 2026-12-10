@@ -72,7 +72,20 @@ vi.mock("@/lib/features", async (importOriginal) => ({
   isPlanPurchaseOpen: () => purchase.open,
 }));
 
+// Przełącznik planów według wielkości salonu: domyślnie wyłączony (jak w module).
+const tiers = vi.hoisted(() => ({ enforced: false }));
+vi.mock("@/lib/plan-access", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/plan-access")>();
+  return {
+    ...actual,
+    get PLAN_TIERS_ENFORCED() {
+      return tiers.enforced;
+    },
+  };
+});
+
 const PLAN_PRO = { id: "plan-pro", name: "Pro", slug: "pro", priceMonthly: "149.00", isActive: true };
+const PLAN_BASIC = { id: "plan-basic", name: "Basic", slug: "basic", priceMonthly: "49.00", isActive: true };
 // Okres ze Stripe celowo NIE jest „teraz + miesiąc”.
 const PERIOD_START = 1783296000; // 2026-07-06T00:00:00Z
 const PERIOD_END = 1785888000; // 2026-08-05T00:00:00Z
@@ -140,6 +153,7 @@ beforeEach(() => {
   f.reset();
   eqCalls.length = 0;
   purchase.open = true;
+  tiers.enforced = false;
   mockRequireAuth.mockResolvedValue({ user: { id: "owner-1" } });
   mockIsAuthError.mockReturnValue(false);
   mockGetUserSalonId.mockResolvedValue("salon-1");
@@ -762,5 +776,57 @@ describe("POST /api/subscriptions/confirm — opłacona sesja przy zamkniętym z
 
     expect(status).toBe(200);
     expect(logger.error).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/subscriptions/confirm — zakup Basic a liczba osób (okno płatności, przełącznik planów włączony)", () => {
+  const STAFF_WARNING = "Subscription purchased while staff exceeds plan limit — salon keeps the plan, new staff blocked until within limit";
+
+  beforeEach(() => {
+    tiers.enforced = true;
+  });
+
+  it("Basic opłacony, a w trakcie płatności salon ma 3 osoby → 200 (bez odmowy po zapłacie) i ostrzeżenie: salonId + liczba", async () => {
+    withStripe(checkoutSession({ metadata: { salonId: "salon-1", planId: PLAN_BASIC.id } }));
+    f.selects.push([], [PLAN_BASIC], [], [{ value: 3 }]); // brak płatności, plan, brak wierszy, liczba osób
+
+    const { status, body } = await confirm();
+
+    expect(status).toBe(200);
+    expect(body.success).toBe(true);
+    expect(subWrites()).toHaveLength(1);
+    expect(logger.warn).toHaveBeenCalledWith(STAFF_WARNING, { salonId: "salon-1", staff: 3, limit: 2 });
+  });
+
+  it("Basic przy 2 osobach → 200 bez ostrzeżenia", async () => {
+    withStripe(checkoutSession({ metadata: { salonId: "salon-1", planId: PLAN_BASIC.id } }));
+    f.selects.push([], [PLAN_BASIC], [], [{ value: 2 }]);
+
+    const { status } = await confirm();
+
+    expect(status).toBe(200);
+    expect(logger.warn).not.toHaveBeenCalledWith(STAFF_WARNING, expect.anything());
+  });
+
+  it("Pro → bez liczenia osób (transakcja tylko zapisu planu)", async () => {
+    withStripe(checkoutSession());
+    f.selects.push([], [PLAN_PRO], []);
+
+    const { status } = await confirm();
+
+    expect(status).toBe(200);
+    expect(f.state.transactions).toBe(1);
+    expect(logger.warn).not.toHaveBeenCalledWith(STAFF_WARNING, expect.anything());
+  });
+
+  it("przełącznik wyłączony: Basic bez liczenia osób", async () => {
+    tiers.enforced = false;
+    withStripe(checkoutSession({ metadata: { salonId: "salon-1", planId: PLAN_BASIC.id } }));
+    f.selects.push([], [PLAN_BASIC], []);
+
+    const { status } = await confirm();
+
+    expect(status).toBe(200);
+    expect(f.state.transactions).toBe(1);
   });
 });

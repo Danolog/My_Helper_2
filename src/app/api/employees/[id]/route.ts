@@ -2,9 +2,19 @@ import { NextResponse } from "next/server";
 import { eq, and } from "drizzle-orm";
 import { withApiHandler } from "@/lib/api-handler";
 import { validateBody, updateEmployeeSchema } from "@/lib/api-validation";
+import { isServiceProviderRole } from "@/lib/employee-roles";
 import { getUserSalonId } from "@/lib/get-user-salon";
+import { logger } from "@/lib/logger";
+import { isRetryableLockFailure } from "@/lib/pg-lock-failure";
+import { PLAN_TIERS_ENFORCED } from "@/lib/plan-access";
 import { requireWritableSalon } from "@/lib/salon-write-access";
 import { employees, employeeServices } from "@/lib/schema";
+import { canTakeBookings, nonProviderServicesResponse } from "@/lib/server/bookable-staff";
+import {
+  employeeSlotBusyResponse,
+  requireEmployeeSlot,
+  setEmployeeSlotLockTimeout,
+} from "@/lib/server/plan-gate";
 import { forSalon } from "@/lib/server/repository";
 // GET /api/employees/[id] - Get single employee with assigned services
 export const GET = withApiHandler(
@@ -99,54 +109,102 @@ export const PUT = withApiHandler(
       );
     }
 
-    // Check employee exists in the caller's salon
-    const existing = await forSalon(salonId).findOne(employees, id);
+    // Czy żądanie MOŻE dodać osobę przyjmującą klientów (reaktywacja albo rola
+    // przyjmująca w body). Wtedy limit czekania obejmuje już blokadę wiersza.
+    // O tym, czy osoba faktycznie przybywa, decyduje wiersz zablokowany niżej.
+    const mayAddBookableStaff =
+      PLAN_TIERS_ENFORCED && (isActive === true || (typeof role === "string" && isServiceProviderRole(role)));
 
-    if (!existing) {
+    // Odczyt osoby, decyzja o limicie, sprawdzenie limitu i zapis — w JEDNEJ
+    // transakcji z kontekstem RLS (employeeServices salon-scoped pośrednio
+    // przez employees). Wiersz czytany z FOR UPDATE: równoległa zmiana tej
+    // samej osoby (np. dezaktywacja) czeka albo jest już widoczna, więc
+    // ani nie obejdzie limitu, ani nie zostanie cofnięta starym stanem.
+    let result;
+    try {
+      result = await forSalon(salonId).raw(async (tx) => {
+        if (mayAddBookableStaff) await setEmployeeSlotLockTimeout(tx);
+        const [current] = await tx
+          .select()
+          .from(employees)
+          .where(and(eq(employees.id, id), eq(employees.salonId, salonId)))
+          .limit(1)
+          .for("update");
+        if (!current) return { notFound: true } as const;
+
+        const nextRole: string = role || current.role;
+        const nextIsActive: boolean = typeof isActive === "boolean" ? isActive : current.isActive;
+
+        // Recepcja nie wykonuje usług (przy włączonym przełączniku planów):
+        // przypisanie usług roli nieprzyjmującej to obejście limitu osób.
+        if (Array.isArray(serviceIds) && serviceIds.length > 0 && !canTakeBookings(nextRole)) {
+          return { nonProviderServices: true } as const;
+        }
+
+        // Przybywa osoba przyjmująca klientów: reaktywacja albo zmiana roli
+        // z recepcji przy aktywnej osobie. Tylko wtedy limit planu Basic; edycja
+        // osób już przyjmujących (także ponad limitem po ręcznej zmianie) przechodzi.
+        const addsBookableStaff =
+          nextIsActive &&
+          isServiceProviderRole(nextRole) &&
+          !(current.isActive && isServiceProviderRole(current.role));
+        if (addsBookableStaff) {
+          const limitRefusal = await requireEmployeeSlot(tx, salonId, { excludeEmployeeId: id });
+          if (limitRefusal) return { limitRefusal } as const;
+        }
+
+        const [row] = await tx
+          .update(employees)
+          .set({
+            firstName: firstName.trim(),
+            lastName: lastName.trim(),
+            email: email?.trim() || null,
+            phone: phone?.trim() || null,
+            role: nextRole,
+            isActive: nextIsActive,
+            updatedAt: new Date(),
+          })
+          .where(and(eq(employees.id, id), eq(employees.salonId, salonId)))
+          .returning();
+
+        // Update service assignments if provided
+        if (Array.isArray(serviceIds)) {
+          // Remove all existing assignments
+          await tx
+            .delete(employeeServices)
+            .where(eq(employeeServices.employeeId, id));
+
+          // Insert new assignments
+          if (serviceIds.length > 0) {
+            await tx.insert(employeeServices).values(
+              serviceIds.map((serviceId: string) => ({
+                employeeId: id,
+                serviceId,
+              }))
+            );
+          }
+        }
+
+        return { updated: row } as const;
+      });
+    } catch (error) {
+      // Blokadę wiersza albo limitu trzymała inna zmiana zespołu dłużej niż
+      // limit czekania (albo zakleszczenie): transakcja wycofana, nic nie zapisano.
+      if (isRetryableLockFailure(error)) {
+        logger.warn("[Employees API] Employee slot lock busy", { salonId, employeeId: id });
+        return employeeSlotBusyResponse();
+      }
+      throw error;
+    }
+    if ("notFound" in result) {
       return NextResponse.json(
         { success: false, error: "Nie znaleziono pracownika" },
         { status: 404 }
       );
     }
+    if ("nonProviderServices" in result) return nonProviderServicesResponse();
+    if ("limitRefusal" in result) return result.limitRefusal;
 
-    // Aktualizacja pracownika + przypisan uslug atomowo w jednej transakcji
-    // z kontekstem RLS (employeeServices salon-scoped posrednio przez employees).
-    const updated = await forSalon(salonId).raw(async (tx) => {
-      const [row] = await tx
-        .update(employees)
-        .set({
-          firstName: firstName.trim(),
-          lastName: lastName.trim(),
-          email: email?.trim() || null,
-          phone: phone?.trim() || null,
-          role: role || existing.role,
-          isActive: typeof isActive === "boolean" ? isActive : existing.isActive,
-          updatedAt: new Date(),
-        })
-        .where(and(eq(employees.id, id), eq(employees.salonId, salonId)))
-        .returning();
-
-      // Update service assignments if provided
-      if (Array.isArray(serviceIds)) {
-        // Remove all existing assignments
-        await tx
-          .delete(employeeServices)
-          .where(eq(employeeServices.employeeId, id));
-
-        // Insert new assignments
-        if (serviceIds.length > 0) {
-          await tx.insert(employeeServices).values(
-            serviceIds.map((serviceId: string) => ({
-              employeeId: id,
-              serviceId,
-            }))
-          );
-        }
-      }
-
-      return row;
-    });
-
-    return NextResponse.json({ success: true, data: updated });
+    return NextResponse.json({ success: true, data: result.updated });
   }
 );

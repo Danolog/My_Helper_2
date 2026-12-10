@@ -439,7 +439,14 @@ export async function PUT(
     // P1 (audyt bezpieczeństwa): klient, pracownik i usluga z body musza nalezec do salonu
     // z sesji — inaczej wizyta wskazywalaby cudzego klienta (dane w GET) lub
     // blokowala kalendarz pracownika innego salonu. null = wyczyszczenie pola.
-    const refsError = await assertSalonRefs(salonId, { clientId, employeeId, serviceId });
+    // Nowy wykonawca musi przyjmować klientów (recepcja → ten sam 400); wizyta
+    // już przypisana do recepcji (sprzed przełącznika planów) da się edytować.
+    const refsError = await assertSalonRefs(salonId, {
+      clientId,
+      employeeId,
+      serviceId,
+      employeeMustTakeBookings: Boolean(employeeId) && employeeId !== existing.employeeId,
+    });
     if (refsError) return refsError;
 
     // If times or employee changed, check for conflicts

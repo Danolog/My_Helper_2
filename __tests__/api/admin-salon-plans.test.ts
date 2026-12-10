@@ -28,6 +28,17 @@ vi.mock("next/headers", () => ({ headers: vi.fn(async () => new Headers()) }));
 vi.mock("@/lib/auth", () => ({ auth: { api: { getSession: h.getSession } } }));
 vi.mock("@/lib/server/system", () => ({ listSalonPlansForAdmin: h.listSalonPlansForAdmin }));
 vi.mock("@/lib/logger", () => ({ logger: h.logger }));
+// Przełącznik planów według wielkości salonu: domyślnie wyłączony (jak w module).
+const tiers = vi.hoisted(() => ({ enforced: false }));
+vi.mock("@/lib/plan-access", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/plan-access")>();
+  return {
+    ...actual,
+    get PLAN_TIERS_ENFORCED() {
+      return tiers.enforced;
+    },
+  };
+});
 
 const ADMIN = { id: "admin-user-1", email: "admin@example.com", emailVerified: true };
 // Właściciel salonu docelowego, ale spoza ADMIN_EMAILS.
@@ -82,6 +93,7 @@ const ORIGINAL_ADMINS = process.env.ADMIN_EMAILS;
 beforeEach(() => {
   vi.clearAllMocks();
   f.reset();
+  tiers.enforced = false;
   process.env.ADMIN_EMAILS = "admin@example.com";
   h.getSession.mockResolvedValue({ user: ADMIN });
 });
@@ -483,5 +495,84 @@ describe("POST /api/admin/salon-plans — zmiana planu", () => {
     expect(body.code).toBe("LOCK_BUSY");
     expect(f.log).not.toContain("select");
     expect(f.committed).toEqual([]);
+  });
+});
+
+describe("POST /api/admin/salon-plans — zmiana na Basic a limit osób (przełącznik planów włączony)", () => {
+  beforeEach(() => {
+    tiers.enforced = true;
+  });
+
+  it("Pro → Basic przy 3 osobach przyjmujących klientów → 409 EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN, plan bez zmian", async () => {
+    queueHappyPath(currentRow({ planId: PLAN_PRO.id, status: "active", trialEndsAt: null }));
+    f.selects.push([{ value: 3 }]);
+
+    const { status, body } = await post({ salonId: SALON_ID, plan: "basic" });
+
+    expect(status).toBe(409);
+    expect(body).toEqual({
+      success: false,
+      code: "EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN",
+      staff: 3,
+      limit: 2,
+      error:
+        "Plan Basic obejmuje najwyżej 2 osoby przyjmujące klientów, a w salonie jest ich teraz 3. Zmniejsz liczbę aktywnych osób albo wybierz plan Pro.",
+    });
+    expect(subWrites()).toEqual([]);
+    // Liczenie pod blokadą subskrypcji i pod blokadą limitu osób (ta sama co
+    // przy dodaniu osoby), po odczycie planów, przed zapisem.
+    expect(f.log).toEqual([
+      ...LOCKED_PREFIX,
+      "select",
+      "for:update",
+      "select",
+      "select",
+      `lock:employee_slots:${SALON_ID}`,
+      "select",
+      "commit",
+    ]);
+  });
+
+  it("Pro → Basic przy 2 osobach → 200", async () => {
+    queueHappyPath(currentRow({ planId: PLAN_PRO.id, status: "active", trialEndsAt: null }));
+    f.selects.push([{ value: 2 }]);
+
+    const { status } = await post({ salonId: SALON_ID, plan: "basic" });
+
+    expect(status).toBe(200);
+    expect(subWrites()).toEqual([{ op: "update", table: "salon_subscriptions", values: { planId: PLAN_BASIC.id } }]);
+    // Równoległe dodanie osoby (ta sama blokada) czeka do końca zmiany planu
+    // i czyta już zakres Basic.
+    const lockAt = f.log.indexOf(`lock:employee_slots:${SALON_ID}`);
+    expect(lockAt).toBeGreaterThan(-1);
+    expect(lockAt).toBeLessThan(f.log.indexOf("update:salon_subscriptions"));
+  });
+
+  it("Basic → Pro → 200 bez liczenia osób (Pro bez limitu)", async () => {
+    queueHappyPath();
+
+    const { status } = await post({ salonId: SALON_ID, plan: "pro" });
+
+    expect(status).toBe(200);
+    expect(f.log).toEqual([
+      ...LOCKED_PREFIX,
+      "select",
+      "for:update",
+      "select",
+      "select",
+      "update:salon_subscriptions",
+      "commit",
+    ]);
+  });
+
+  it("przełącznik wyłączony: Pro → Basic bez liczenia osób → 200", async () => {
+    tiers.enforced = false;
+    queueHappyPath(currentRow({ planId: PLAN_PRO.id, status: "active", trialEndsAt: null }));
+
+    const { status } = await post({ salonId: SALON_ID, plan: "basic" });
+
+    expect(status).toBe(200);
+    expect(f.log.filter((x) => x === "select")).toHaveLength(3);
+    expect(f.log.filter((x) => x.startsWith("lock:employee_slots"))).toEqual([]);
   });
 });

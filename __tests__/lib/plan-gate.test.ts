@@ -36,18 +36,29 @@ vi.mock("@/lib/logger", () => ({
 }));
 
 import { logger } from "@/lib/logger";
-import { EMPLOYEE_LIMIT_REACHED_MESSAGE, PLAN_FEATURE_KEYS, PLAN_FEATURE_PRO_ONLY_MESSAGE } from "@/lib/plan-access";
+import {
+  EMPLOYEE_LIMIT_REACHED_MESSAGE,
+  PLAN_FEATURE_KEYS,
+  PLAN_FEATURE_PRO_ONLY_MESSAGE,
+  employeeLimitExceededForPlanMessage,
+} from "@/lib/plan-access";
 import { salonReadOnlyMessage } from "@/lib/salon-read-only";
 import {
   EMPLOYEE_SLOT_LOCK_NAMESPACE,
+  EMPLOYEE_SLOT_LOCK_TIMEOUT,
   countBookableStaff,
+  employeeLimitExceededForPlanResponse,
+  employeeSlotBusyResponse,
+  planEmployeeLimit,
   getSalonPlanAccess,
   getSalonPlanScope,
+  lockEmployeeSlots,
   planFeatureRefusal,
   requireEmployeeSlot,
   requirePlanFeature,
   requireWritablePlanFeature,
   salonHasPlanFeature,
+  staffOverPlanLimit,
 } from "@/lib/server/plan-gate";
 import type { DbTx } from "@/lib/server/repository";
 import { SUBSCRIPTION_LOCK_NAMESPACE } from "@/lib/subscription-lock-namespace";
@@ -70,7 +81,7 @@ const ACCESS: Record<string, SalonAccess> = {
 };
 
 /** Atrapa transakcji: `execute` (blokada) i `select … from … where` (liczba osób). */
-function fakeTx(staff: number | Error) {
+function fakeTx(staff: number | Error, executeFailure: Error | null = null) {
   const calls: string[] = [];
   const where: { sql: string; params: unknown[] }[] = [];
   const executed: { sql: string; params: unknown[] }[] = [];
@@ -78,6 +89,7 @@ function fakeTx(staff: number | Error) {
     execute: vi.fn(async (q: SQL) => {
       calls.push("execute");
       executed.push(dialect.sqlToQuery(q));
+      if (executeFailure && executed.length === 2) throw executeFailure;
       return [];
     }),
     select: vi.fn(() => {
@@ -309,28 +321,82 @@ describe("countBookableStaff", () => {
     const { tx } = fakeTx(new Error("boom"));
     await expect(countBookableStaff(tx, SALON)).rejects.toThrow("boom");
   });
+
+  it("excludeEmployeeId: liczy pozostałe osoby (bez zmienianej osoby)", async () => {
+    const { tx, where } = fakeTx(1);
+    expect(await countBookableStaff(tx, SALON, { excludeEmployeeId: "emp-9" })).toBe(1);
+    const q = where[0]!;
+    expect(q.sql).toContain('"employees"."id" <> $5');
+    expect(q.params).toEqual([SALON, true, "receptionist", "reception", "emp-9"]);
+  });
 });
 
 describe("requireEmployeeSlot", () => {
-  it("Pro: bez limitu, bez blokady i bez liczenia", async () => {
+  /** Odczyt zakresu planu dopisuje się do kolejności operacji transakcji. */
+  function scopeAfter(calls: string[], access: SalonAccess) {
+    mockReadAccess.mockImplementation(async () => {
+      calls.push("scope");
+      return access;
+    });
+  }
+
+  it("przełącznik wyłączony: bez blokady, bez odczytu zakresu i bez liczenia", async () => {
+    flags.enforced = false;
     const { tx, calls } = fakeTx(10);
-    expect(await requireEmployeeSlot(tx, SALON, "pro")).toBeNull();
+    expect(await requireEmployeeSlot(tx, SALON)).toBeNull();
     expect(calls).toEqual([]);
+    expect(mockReadAccess).not.toHaveBeenCalled();
   });
 
-  it.each([0, 1])("Basic z %i osobami → null; blokada salonu przed liczeniem", async (staff) => {
+  it.each([
+    ["Pro", ACCESS.activePro],
+    ["okres próbny", ACCESS.trialBasic],
+  ])("%s: blokada salonu, zakres czytany pod nią, bez liczenia", async (_name, access) => {
+    const { tx, calls } = fakeTx(10);
+    scopeAfter(calls, access!);
+    expect(await requireEmployeeSlot(tx, SALON)).toBeNull();
+    expect(calls).toEqual(["execute", "execute", "scope"]);
+  });
+
+  it.each([0, 1])("Basic z %i osobami → null; limit czekania, blokada salonu, zakres, potem liczenie", async (staff) => {
     const { tx, calls, executed } = fakeTx(staff);
-    expect(await requireEmployeeSlot(tx, SALON, "basic")).toBeNull();
-    expect(calls).toEqual(["execute", "select"]);
-    expect(executed[0]).toMatchObject({
+    scopeAfter(calls, ACCESS.activeBasic!);
+    expect(await requireEmployeeSlot(tx, SALON)).toBeNull();
+    expect(calls).toEqual(["execute", "execute", "scope", "select"]);
+    expect(EMPLOYEE_SLOT_LOCK_TIMEOUT).toBe("5s");
+    expect(executed[0]).toMatchObject({ sql: "set local lock_timeout = '5s'", params: [] });
+    expect(executed[1]).toMatchObject({
       sql: `select pg_advisory_xact_lock(${EMPLOYEE_SLOT_LOCK_NAMESPACE}, hashtext($1))`,
       params: [SALON],
     });
   });
 
+  it("excludeEmployeeId przechodzi do liczenia (reaktywacja i zmiana roli nie liczą zmienianej osoby)", async () => {
+    const { tx, where } = fakeTx(1);
+    mockReadAccess.mockResolvedValue(ACCESS.activeBasic);
+    expect(await requireEmployeeSlot(tx, SALON, { excludeEmployeeId: "emp-9" })).toBeNull();
+    expect(where[0]!.params).toEqual([SALON, true, "receptionist", "reception", "emp-9"]);
+  });
+
+  it("błąd odczytu zakresu pod blokadą → limit Basic (fail-closed)", async () => {
+    const { tx } = fakeTx(2);
+    mockReadAccess.mockRejectedValue(new Error("db down"));
+    const res = await requireEmployeeSlot(tx, SALON);
+    expect(res?.status).toBe(403);
+  });
+
+  it("blokada zajęta dłużej niż limit (55P03) → błąd do wołającego, bez odczytu zakresu i liczenia", async () => {
+    const lockTimeout = Object.assign(new Error("canceling statement due to lock timeout"), { code: "55P03" });
+    const { tx, calls } = fakeTx(0, lockTimeout);
+    await expect(requireEmployeeSlot(tx, SALON)).rejects.toMatchObject({ code: "55P03" });
+    expect(calls).toEqual(["execute", "execute"]);
+    expect(mockReadAccess).not.toHaveBeenCalled();
+  });
+
   it.each([2, 3])("Basic z %i osobami → 403 EMPLOYEE_LIMIT_REACHED", async (staff) => {
     const { tx } = fakeTx(staff);
-    const res = await requireEmployeeSlot(tx, SALON, "basic");
+    mockReadAccess.mockResolvedValue(ACCESS.activeBasic);
+    const res = await requireEmployeeSlot(tx, SALON);
     expect(res?.status).toBe(403);
     expect(await res!.json()).toEqual({
       success: false,
@@ -340,8 +406,106 @@ describe("requireEmployeeSlot", () => {
     });
   });
 
+  it("employeeSlotBusyResponse → 503 EMPLOYEE_SLOT_BUSY z prośbą o ponowienie i Retry-After", async () => {
+    const res = employeeSlotBusyResponse();
+    expect(res.status).toBe(503);
+    expect(res.headers.get("Retry-After")).toBe("5");
+    expect(await res.json()).toEqual({
+      success: false,
+      code: "EMPLOYEE_SLOT_BUSY",
+      error: "Trwa inna zmiana w zespole salonu. Spróbuj ponownie za chwilę.",
+    });
+  });
+
+  it("przestrzeń blokady zgodna z atrapą bazy subskrypcji (`subscription-db-fake`)", async () => {
+    const { EMPLOYEE_SLOT_LOCK_NAMESPACE_IN_FAKE } = await import("../api/subscription-db-fake");
+    expect(EMPLOYEE_SLOT_LOCK_NAMESPACE_IN_FAKE).toBe(EMPLOYEE_SLOT_LOCK_NAMESPACE);
+  });
+
   it("przestrzeń blokady inna niż subskrypcji, rezerwacji BLIK i bonów", () => {
     const taken = [...Object.values(SUBSCRIPTION_LOCK_NAMESPACE), 730_201, 730_301, 730_302];
     expect(taken).not.toContain(EMPLOYEE_SLOT_LOCK_NAMESPACE);
+  });
+});
+
+describe("lockEmployeeSlots — blokada limitu osób dla zmiany planu", () => {
+  it("sama blokada salonu (bez lock_timeout — ustawia go transakcja wołającego)", async () => {
+    const { tx, calls, executed } = fakeTx(0);
+    await lockEmployeeSlots(tx, SALON);
+    expect(calls).toEqual(["execute"]);
+    expect(executed[0]).toMatchObject({
+      sql: `select pg_advisory_xact_lock(${EMPLOYEE_SLOT_LOCK_NAMESPACE}, hashtext($1))`,
+      params: [SALON],
+    });
+  });
+});
+
+describe("planEmployeeLimit", () => {
+  it("przełącznik włączony: basic i nieznany slug → 2, pro → null", () => {
+    expect(planEmployeeLimit("basic")).toBe(2);
+    expect(planEmployeeLimit("gold")).toBe(2);
+    expect(planEmployeeLimit("pro")).toBeNull();
+  });
+
+  it("przełącznik wyłączony → null dla każdego planu", () => {
+    flags.enforced = false;
+    expect(planEmployeeLimit("basic")).toBeNull();
+    expect(planEmployeeLimit("pro")).toBeNull();
+  });
+});
+
+describe("staffOverPlanLimit — zejście do planu z limitem osób", () => {
+  it("przełącznik wyłączony → null bez zapytania (limit nieaktywny)", async () => {
+    flags.enforced = false;
+    const { tx, calls } = fakeTx(5);
+    expect(await staffOverPlanLimit(tx, SALON, "basic")).toBeNull();
+    expect(calls).toEqual([]);
+  });
+
+  it("plan pro → null bez zapytania (bez limitu)", async () => {
+    const { tx, calls } = fakeTx(10);
+    expect(await staffOverPlanLimit(tx, SALON, "pro")).toBeNull();
+    expect(calls).toEqual([]);
+  });
+
+  it.each([0, 1, 2])("basic przy %i osobach → null (mieści się w limicie)", async (staff) => {
+    const { tx } = fakeTx(staff);
+    expect(await staffOverPlanLimit(tx, SALON, "basic")).toBeNull();
+  });
+
+  it.each([3, 7])("basic przy %i osobach → liczba osób i limit", async (staff) => {
+    const { tx, calls } = fakeTx(staff);
+    expect(await staffOverPlanLimit(tx, SALON, "basic")).toEqual({ staff, limit: 2 });
+    expect(calls).toEqual(["select"]);
+  });
+
+  it("nieznany slug → limit Basic (fail-closed)", async () => {
+    const { tx } = fakeTx(3);
+    expect(await staffOverPlanLimit(tx, SALON, "gold")).toEqual({ staff: 3, limit: 2 });
+  });
+});
+
+describe("employeeLimitExceededForPlanResponse", () => {
+  it("409 EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN z liczbą osób i limitem", async () => {
+    const res = employeeLimitExceededForPlanResponse({ staff: 3, limit: 2 });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({
+      success: false,
+      code: "EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN",
+      staff: 3,
+      limit: 2,
+      error: employeeLimitExceededForPlanMessage(3),
+    });
+  });
+
+  it("nothingCharged dopisuje zdanie o braku obciążenia (zakup planu)", async () => {
+    const res = employeeLimitExceededForPlanResponse({ staff: 4, limit: 2 }, { nothingCharged: true });
+    expect((await res.json()).error).toBe(`${employeeLimitExceededForPlanMessage(4)} Nic nie zostało pobrane.`);
+  });
+
+  it("komunikat: liczba osób, limit Basic i dwa wyjścia (mniej osób albo Pro)", () => {
+    expect(employeeLimitExceededForPlanMessage(3)).toBe(
+      "Plan Basic obejmuje najwyżej 2 osoby przyjmujące klientów, a w salonie jest ich teraz 3. Zmniejsz liczbę aktywnych osób albo wybierz plan Pro."
+    );
   });
 });

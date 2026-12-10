@@ -497,6 +497,8 @@ describe("201 — wizyta scheduled/false z danymi BLIK", () => {
       employeeId: EMPLOYEE,
       serviceId: SERVICE,
       variantId: VARIANT,
+      // Wykonawca wizyty musi przyjmować klientów (recepcja → ten sam 400).
+      employeeMustTakeBookings: true,
     });
   });
 

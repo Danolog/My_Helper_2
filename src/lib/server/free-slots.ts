@@ -18,6 +18,7 @@
 import { and, asc, eq, gt, gte, inArray, lt, not } from "drizzle-orm";
 import { salonDayStart, addDaysToDayKey } from "@/lib/salon-clock";
 import { appointments, employeeServices, employees, salons, services, timeBlocks, workSchedules } from "@/lib/schema";
+import { bookableRoleCondition } from "@/lib/server/bookable-staff";
 import { forSalon } from "@/lib/server/repository";
 import {
   computeFreeDays,
@@ -84,7 +85,8 @@ export async function loadFreeSlots(salonId: string, options: LoadFreeSlotsOptio
     if (!firstDay || !lastDay) return { found: true as const, salon, service, days: [] };
 
     // Pracownicy, których klient może wybrać w rezerwacji: aktywni,
-    // przypisani do aktywnej usługi salonu (tej wybranej albo dowolnej).
+    // przypisani do aktywnej usługi salonu (tej wybranej albo dowolnej),
+    // bez recepcji (przy włączonym przełączniku planów, `bookable-staff`).
     const assignments = await tx
       .select({ employeeId: employeeServices.employeeId, duration: services.baseDuration })
       .from(employeeServices)
@@ -96,6 +98,7 @@ export async function loadFreeSlots(salonId: string, options: LoadFreeSlotsOptio
           eq(services.isActive, true),
           eq(employees.salonId, salonId),
           eq(employees.isActive, true),
+          bookableRoleCondition(),
           ...(service ? [eq(services.id, service.id)] : []),
         ),
       );

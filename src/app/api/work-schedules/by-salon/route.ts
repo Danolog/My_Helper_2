@@ -4,6 +4,7 @@ import { withApiHandler } from "@/lib/api-handler";
 import { logger } from "@/lib/logger";
 import { getSalonContext } from "@/lib/salon-context";
 import { workSchedules, employees } from "@/lib/schema";
+import { bookableRoleCondition } from "@/lib/server/bookable-staff";
 import { forSalon } from "@/lib/server/repository";
 // GET /api/work-schedules/by-salon?salonId=xxx&dayOfWeek=1
 // Returns all work schedules for active employees in a salon, optionally filtered by day
@@ -42,11 +43,12 @@ export const GET = withApiHandler(
     // workSchedules nie ma kolumny salonId — scope przez tabelę nadrzędną
     // employees (jawny eq(employees.salonId, salonId)) w jednej transakcji RLS.
     const allSchedules = await forSalon(salonId).raw(async (tx) => {
-      // Get all active employees for the salon
+      // Aktywne osoby przyjmujące klientów: grafik recepcji (przy włączonym
+      // przełączniku planów) nie jest dostępnością w kalendarzu.
       const activeEmployees = await tx
         .select({ id: employees.id })
         .from(employees)
-        .where(and(eq(employees.salonId, salonId), eq(employees.isActive, true)));
+        .where(and(eq(employees.salonId, salonId), eq(employees.isActive, true), bookableRoleCondition()));
 
       const employeeIds = activeEmployees.map((e) => e.id);
 

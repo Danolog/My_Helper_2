@@ -2,7 +2,11 @@ import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { isPlanPurchaseOpen } from "@/lib/features";
 import { logger } from "@/lib/logger";
+import { toErrorIdentity } from "@/lib/safe-error";
 import { salonSubscriptions, subscriptionPayments, subscriptionPlans } from "@/lib/schema";
+import { planEmployeeLimit, staffOverPlanLimit } from "@/lib/server/plan-gate";
+// Liczenie osób salonu przy aktywacji planu: rola aplikacji i RLS salonu.
+import { forSalon } from "@/lib/server/repository";
 import { stripeAmountToColumns } from "@/lib/stripe-amount";
 import { stripeSubscriptionPeriod, type StripeSubscriptionPeriodSource } from "@/lib/stripe-period";
 import {
@@ -100,6 +104,31 @@ export interface ConfirmSubscriptionOptions {
 }
 
 class PaymentAlreadyRecorded extends Error {}
+
+/**
+ * Okno płatności zakupu Basic: checkout odmawia przy więcej niż limit osób,
+ * ale salon może dodać osobę, zanim zapłaci (sesja Checkout trwa do 35 min,
+ * dodawanie na zakresie próbnym/Pro limitu nie ma). Po zapłacie nie
+ * odmawiamy — plan zostaje, a kolejnych osób salon nie doda, dopóki nie
+ * zejdzie do limitu. Ponowne liczenie przy aktywacji (webhook i strona
+ * sukcesu, obie przez tę funkcję) zostawia ślad do obsługi: tylko salonId
+ * i liczby, bez danych osobowych. Błąd liczenia nie zmienia wyniku
+ * potwierdzenia (płatność już zapisana).
+ */
+async function warnIfStaffOverPurchasedPlan(salonId: string, planSlug: string): Promise<void> {
+  if (planEmployeeLimit(planSlug) === null) return;
+  try {
+    const over = await forSalon(salonId).raw((tx) => staffOverPlanLimit(tx, salonId, planSlug));
+    if (over) {
+      logger.warn(
+        "Subscription purchased while staff exceeds plan limit — salon keeps the plan, new staff blocked until within limit",
+        { salonId, staff: over.staff, limit: over.limit }
+      );
+    }
+  } catch (error) {
+    logger.error("Staff count after subscription purchase failed", { salonId, error: toErrorIdentity(error) });
+  }
+}
 
 /**
  * Stany lokalne, po których subskrypcja Stripe nie wraca do życia przez
@@ -409,6 +438,7 @@ export async function confirmSubscriptionCheckout(
       subscriptionId: result.record.id,
       planSlug: plan.slug,
     });
+    await warnIfStaffOverPurchasedPlan(salonId, plan.slug);
     return { ok: true, alreadyConfirmed: false, subscription: result.record, plan };
   } catch (error) {
     if (isSubscriptionLockFailure(error)) {

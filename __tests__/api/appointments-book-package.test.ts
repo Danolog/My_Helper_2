@@ -211,6 +211,8 @@ describe("POST /api/appointments/book-package — referencje z salonu (P1)", () 
     expect(mockAssertSalonRefs).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, {
       clientId: TEST_IDS.CLIENT_UUID,
       employeeId: TEST_IDS.EMPLOYEE_UUID,
+      // Wykonawca pakietu musi przyjmować klientów (recepcja → ten sam 400).
+      employeeMustTakeBookings: true,
     });
     expect(mockInsertValues).toHaveBeenCalledTimes(2);
     expect(mockInsertValues.mock.calls[0]![0]).toMatchObject({

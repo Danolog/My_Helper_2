@@ -21,6 +21,7 @@ import { grossGrosze } from "@/lib/plan-price";
 import { strictRateLimit, getClientIp } from "@/lib/rate-limit";
 import { toErrorIdentity } from "@/lib/safe-error";
 import { legalAcceptances, subscriptionPlans, salonSubscriptions, salons } from "@/lib/schema";
+import { employeeLimitExceededForPlanResponse, planEmployeeLimit, staffOverPlanLimit } from "@/lib/server/plan-gate";
 // Salon wyłącznie z sesji: wszystkie odczyty przez forSalon (rola aplikacji, RLS salonu), wiersze salonu z jawnym eq(salonId); plan z tabeli bez salonu (rola aplikacji ma na niej SELECT)
 import { forSalon } from "@/lib/server/repository";
 import { getStripe } from "@/lib/stripe";
@@ -244,6 +245,12 @@ function stripeUnavailableResponse() {
  * plan's net price; a price Stripe reports as missing counts as a mismatch,
  * any other read error → 503 STRIPE_UNAVAILABLE. Checked right after the price
  * ID, before reading previous subscriptions and before the Checkout Session.
+ *
+ * 409 EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN (with `staff`, `limit`): plan tiers
+ * enforced (`PLAN_TIERS_ENFORCED`) and the purchased plan has an employee
+ * limit (Basic) lower than the salon's active staff who take clients
+ * (`staffOverPlanLimit`). Checked after the purchase blocks, before the
+ * billing data, the consent write and any Stripe call. Pro is never refused.
  *
  * 409 BILLING_DATA_MISSING (with `missing`: field keys from
  * src/lib/billing-data.ts): the salon has no full company name, valid NIP or
@@ -500,6 +507,26 @@ export async function POST(request: Request) {
         },
         { status: 409 },
       );
+    }
+
+    // Plan z limitem osób (Basic, przy włączonym przełączniku planów): salon
+    // z większą liczbą osób przyjmujących klientów nie przejdzie na niego,
+    // także z okresu próbnego na zakresie Pro. Odmowa przed zapisem zgody
+    // i przed jakimkolwiek wywołaniem Stripe; decyzję, kto zostaje, podejmuje
+    // salon (dezaktywacja nadmiarowych osób) albo wybiera Pro.
+    // Bez limitu (Pro albo przełącznik wyłączony) — bez transakcji liczenia.
+    const staffOverLimit =
+      planEmployeeLimit(plan.slug) === null
+        ? null
+        : await salon.raw((tx) => staffOverPlanLimit(tx, salonId, plan.slug));
+    if (staffOverLimit) {
+      logger.warn("Subscription checkout refused: employee count exceeds plan limit", {
+        salonId,
+        planSlug: plan.slug,
+        staff: staffOverLimit.staff,
+        limit: staffOverLimit.limit,
+      });
+      return employeeLimitExceededForPlanResponse(staffOverLimit, { nothingCharged: true });
     }
 
     // Dane firmy do faktury (faktura ręczna): bez pełnej nazwy firmy, NIP albo
