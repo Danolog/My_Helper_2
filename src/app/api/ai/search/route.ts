@@ -8,6 +8,7 @@ import {
   type SearchResultGroup,
 } from "@/lib/ai/search";
 import { logger } from "@/lib/logger";
+import { getSalonPlanScope } from "@/lib/server/plan-gate";
 import { toErrorIdentity } from "@/lib/safe-error";
 
 // ────────────────────────────────────────────────────────────
@@ -87,10 +88,16 @@ export async function POST(req: Request) {
       );
     }
 
+    // Zakres planu: produkty (magazyn) tylko w planie Pro. Bramka AI daje tylko
+    // poziom AI, nie zakres funkcji, stąd osobny odczyt; nie rzuca, a błąd
+    // odczytu przy włączonym przełączniku daje `basic` (fail-closed).
+    const planScope = await getSalonPlanScope(salonId);
+
     // Execute the safe DB query based on the parsed entity type
     const results: SearchResultGroup[] | null = await searchByIntent(
       salonId,
       parsedIntent,
+      planScope,
     );
     if (!results) {
       return Response.json(

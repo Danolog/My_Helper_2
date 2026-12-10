@@ -4,8 +4,8 @@ import { withApiHandler } from "@/lib/api-handler";
 import { validateBody, serviceProductLinkSchema } from "@/lib/api-validation";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
-import { requireWritableSalon } from "@/lib/salon-write-access";
 import { serviceProducts, products, services } from "@/lib/schema";
+import { requirePlanFeature, requireWritablePlanFeature } from "@/lib/server/plan-gate";
 import { forSalon } from "@/lib/server/repository";
 
 /** Verify the service belongs to the caller's salon; returns true if owned. */
@@ -29,6 +29,8 @@ export const GET = withApiHandler(
         { status: 404 }
       );
     }
+    const planRefusal = await requirePlanFeature(salonId, "inventory");
+    if (planRefusal) return planRefusal;
 
     const serviceId = params.id!; // segment [id] zawsze obecny (noUncheckedIndexedAccess)
 
@@ -81,8 +83,8 @@ export const POST = withApiHandler(
         { status: 404 }
       );
     }
-    const salonReadOnly = await requireWritableSalon(salonId);
-    if (salonReadOnly) return salonReadOnly;
+    const salonRefusal = await requireWritablePlanFeature(salonId, "inventory");
+    if (salonRefusal) return salonRefusal;
 
     const serviceId = params.id!; // segment [id] zawsze obecny (noUncheckedIndexedAccess)
     // Walidacja celowo w handlerze (po sprawdzeniu salonu) — jak dotąd.
@@ -182,8 +184,8 @@ export const DELETE = withApiHandler(
         { status: 404 }
       );
     }
-    const salonReadOnly = await requireWritableSalon(salonId);
-    if (salonReadOnly) return salonReadOnly;
+    const salonRefusal = await requireWritablePlanFeature(salonId, "inventory");
+    if (salonRefusal) return salonRefusal;
 
     const serviceId = params.id!; // segment [id] zawsze obecny (noUncheckedIndexedAccess)
     const { searchParams } = new URL(request.url);

@@ -5,7 +5,7 @@
  * - POST /api/appointments/[id]/complete (complete appointment with treatment,
  *   commission, stock deduction, loyalty points)
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   createMockRequest as createBaseMockRequest,
   createRouteParams,
@@ -57,6 +57,19 @@ vi.mock("@/lib/visit-link", async (orig) => ({
   ...(await orig<typeof import("@/lib/visit-link")>()),
   revokeVisitTokensInTx: (...a: unknown[]) => visitLinkSpy.revoke(...a),
 }));
+
+// Przełącznik planów: domyślnie wyłączony (zachowanie dzisiejsze, zakres Pro);
+// blok „magazyn w planie” włącza go, żeby sprawdzić salon w planie Basic.
+const planTiers = vi.hoisted(() => ({ enforced: false }));
+vi.mock("@/lib/plan-access", async (importActual) => {
+  const actual = await importActual<typeof import("@/lib/plan-access")>();
+  return {
+    ...actual,
+    get PLAN_TIERS_ENFORCED() {
+      return planTiers.enforced;
+    },
+  };
+});
 
 const savepoints = vi.hoisted(() => ({ count: 0 }));
 const commit = vi.hoisted(() => ({ fails: false }));
@@ -213,6 +226,8 @@ import {
   NO_SHOW_RESTORED_STATUS,
   NO_SHOW_STATUS,
 } from "@/lib/no-show";
+import { readSalonWriteAccess, requireWritableSalon } from "@/lib/salon-write-access";
+import type { SalonAccess } from "@/lib/subscription-predicates";
 
 // -------------------------------------------------------
 // Tests
@@ -3124,5 +3139,158 @@ describe("POST /api/appointments/[id]/complete — linki „Twoja wizyta”", ()
     const { status } = await parseResponse(await completeAppointment(request, createRouteParams(TEST_IDS.APPOINTMENT_UUID)));
     expect(status).toBe(404);
     expect(visitLinkSpy.revoke).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/appointments/[id]/complete — magazyn w planie", () => {
+  const ACCESS = {
+    basic: { state: "active", mode: "full", planSlug: "basic", until: null },
+    pro: { state: "active", mode: "full", planSlug: "pro", until: null },
+    trial: { state: "trialing", mode: "full", planSlug: "basic", until: new Date("2027-01-01T00:00:00.000Z") },
+  } satisfies Record<string, SalonAccess>;
+
+  // Produkt przypięty do usługi (np. z czasów, gdy salon miał magazyn).
+  const linkedProduct = {
+    linkId: "sp-1",
+    productId: TEST_IDS.PRODUCT_UUID,
+    defaultQuantity: "2",
+    productName: "Szampon",
+    productQuantity: "3",
+    productUnit: "ml",
+    productMinQuantity: "5",
+    productSalonId: TEST_IDS.SALON_UUID,
+  };
+
+  /** Zapytania przed krokiem zużycia: wizyta, historia zabiegu, status, prowizja. */
+  function arrangeUntilStock() {
+    const appointment = makeAppointment({ status: "scheduled" });
+    const service = makeService({ basePrice: "200.00" });
+    mockDbSelect.mockReturnValueOnce(chainMock([{ appointment, service }]));
+    mockDbSelect.mockReturnValueOnce(chainMock([]));
+    mockDbInsert.mockReturnValueOnce(chainMock([{ id: "treatment-1", appointmentId: TEST_IDS.APPOINTMENT_UUID }]));
+    mockDbUpdate.mockReturnValueOnce(chainMock([{ ...appointment, status: "completed" }]));
+    mockDbSelect.mockReturnValueOnce(chainMock([{ commissionRate: "50.00" }]));
+    mockDbSelect.mockReturnValueOnce(chainMock([]));
+    mockDbSelect.mockReturnValueOnce(chainMock([]));
+    mockDbInsert.mockReturnValueOnce(chainMock([{ id: "comm-1", amount: "100.00", percentage: "50.00" }]));
+  }
+
+  const loyaltySettings = () => chainMock([{ id: TEST_IDS.SALON_UUID, settingsJson: null }]);
+
+  async function complete() {
+    const request = createMockRequest(
+      `http://localhost:3000/api/appointments/${TEST_IDS.APPOINTMENT_UUID}/complete`,
+      { method: "POST", body: {} }
+    );
+    const response = await completeAppointment(request, createRouteParams(TEST_IDS.APPOINTMENT_UUID));
+    return parseResponse(response);
+  }
+
+  const insertedTables = () => mockDbInsert.mock.calls.map((c) => (c[0] as { _table?: string })?._table);
+  const updatedTables = () => mockDbUpdate.mock.calls.map((c) => (c[0] as { _table?: string })?._table);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    loyaltyThaw.on = false;
+    commit.fails = false;
+    planTiers.enforced = true;
+  });
+
+  afterEach(() => {
+    planTiers.enforced = false;
+  });
+
+  it("Basic: 200, wizyta zakończona, stan produktu bez zmian, bez wiersza zużycia i bez alertu", async () => {
+    vi.mocked(readSalonWriteAccess).mockResolvedValueOnce({ ...ACCESS.basic });
+    arrangeUntilStock();
+    // Następne zapytanie to już ustawienia lojalności: produktów usługi trasa nie czyta.
+    mockDbSelect.mockReturnValueOnce(loyaltySettings());
+
+    const { status, body } = await complete();
+
+    expect(status).toBe(200);
+    expect(body.success).toBe(true);
+    const data = (body as { data: { appointment: { status: string }; stockDeductions: unknown[] } }).data;
+    expect(data.appointment.status).toBe("completed");
+    expect(data.stockDeductions).toEqual([]);
+    expect(updatedTables()).toEqual(["appointments"]);
+    expect(insertedTables()).not.toContain("appointmentMaterials");
+    expect(insertedTables()).not.toContain("notifications");
+    // wizyta, historia zabiegu, 3× prowizja, ustawienia lojalności — bez serviceProducts
+    expect(mockDbSelect).toHaveBeenCalledTimes(6);
+  });
+
+  it("Basic: zakres liczony dla salonu z sesji", async () => {
+    vi.mocked(readSalonWriteAccess).mockResolvedValueOnce({ ...ACCESS.basic });
+    arrangeUntilStock();
+    mockDbSelect.mockReturnValueOnce(loyaltySettings());
+
+    await complete();
+
+    expect(readSalonWriteAccess).toHaveBeenCalledWith(TEST_IDS.SALON_UUID);
+  });
+
+  it.each(["pro", "trial"] as const)("%s: zużycie przypiętego produktu jak dotąd (stan, wiersz zużycia, alert)", async (scope) => {
+    vi.mocked(readSalonWriteAccess).mockResolvedValueOnce({ ...ACCESS[scope] });
+    arrangeUntilStock();
+    mockDbSelect.mockReturnValueOnce(chainMock([linkedProduct]));
+    mockDbUpdate.mockReturnValueOnce(chainMock([]));
+    mockDbInsert.mockReturnValueOnce(chainMock([]));
+    // alert niskiego stanu: 3 - 2 = 1 <= 5, brak alertu z ostatnich 24 h, zapis alertu
+    mockDbSelect.mockReturnValueOnce(chainMock([]));
+    mockDbInsert.mockReturnValueOnce(chainMock([{ id: "notif-1" }]));
+    mockDbSelect.mockReturnValueOnce(loyaltySettings());
+
+    const { status, body } = await complete();
+
+    expect(status).toBe(200);
+    const data = (body as { data: { stockDeductions: Array<{ newQuantity: number; lowStockAlert: { notificationSent: boolean } | null }> } }).data;
+    expect(data.stockDeductions).toHaveLength(1);
+    expect(data.stockDeductions[0]!.newQuantity).toBe(1);
+    expect(data.stockDeductions[0]!.lowStockAlert?.notificationSent).toBe(true);
+    expect(updatedTables()).toEqual(["appointments", "products"]);
+    expect(insertedTables()).toContain("appointmentMaterials");
+    expect(insertedTables()).toContain("notifications");
+  });
+
+  it("jeden odczyt subskrypcji: tryb i zakres z getSalonPlanAccess, bez requireWritableSalon", async () => {
+    vi.mocked(readSalonWriteAccess).mockResolvedValueOnce({ ...ACCESS.basic });
+    arrangeUntilStock();
+    mockDbSelect.mockReturnValueOnce(loyaltySettings());
+
+    const { status } = await complete();
+
+    expect(status).toBe(200);
+    expect(readSalonWriteAccess).toHaveBeenCalledTimes(1);
+    expect(requireWritableSalon).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])("tryb tylko do odczytu (przełącznik %s) → 403 SALON_READ_ONLY przed bazą", async (enforced) => {
+    planTiers.enforced = enforced;
+    vi.mocked(readSalonWriteAccess).mockResolvedValueOnce({ state: "expired", mode: "read_only", planSlug: null, until: null });
+
+    const { status, body } = await complete();
+
+    expect(status).toBe(403);
+    expect(body).toMatchObject({ success: false, code: "SALON_READ_ONLY" });
+    expect(mockDbSelect).not.toHaveBeenCalled();
+    expect(mockDbInsert).not.toHaveBeenCalled();
+    expect(readSalonWriteAccess).toHaveBeenCalledTimes(1);
+  });
+
+  it("przełącznik wyłączony: salon w planie Basic zużywa materiały jak dotąd", async () => {
+    planTiers.enforced = false;
+    vi.mocked(readSalonWriteAccess).mockResolvedValueOnce({ ...ACCESS.basic });
+    arrangeUntilStock();
+    mockDbSelect.mockReturnValueOnce(chainMock([{ ...linkedProduct, productQuantity: "10" }]));
+    mockDbUpdate.mockReturnValueOnce(chainMock([]));
+    mockDbInsert.mockReturnValueOnce(chainMock([]));
+    mockDbSelect.mockReturnValueOnce(loyaltySettings());
+
+    const { status, body } = await complete();
+
+    expect(status).toBe(200);
+    expect((body as { data: { stockDeductions: unknown[] } }).data.stockDeductions).toHaveLength(1);
+    expect(updatedTables()).toEqual(["appointments", "products"]);
   });
 });

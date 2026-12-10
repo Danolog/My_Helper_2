@@ -13,6 +13,7 @@ import { z } from "zod";
 import type { ChatModel } from "@/lib/ai/model";
 import { wrapUntrustedData } from "@/lib/ai/untrusted-data";
 import { logger } from "@/lib/logger";
+import { planAllows, type PlanScope } from "@/lib/plan-access";
 import {
   clients,
   appointments,
@@ -613,17 +614,25 @@ const queryExecutors: Record<string, (sId: string, intent: AIIntent) => Promise<
 /**
  * Execute the safe DB query based on the parsed entity type and build the
  * grouped result. Returns `null` for an unknown entity (route maps to 400).
+ *
+ * `planScope`: zakres planu salonu (`getSalonPlanScope`). Produkty to magazyn,
+ * czyli funkcja planu Pro: bez niej grupa produktów jest pusta i zapytania do
+ * `products` nie ma (nazwy i bieżące stany nie wychodzą do salonu Basic).
+ * Pusta grupa zamiast zmiany promptu: model nadal może rozpoznać intencję,
+ * a wywołanie liczy się do limitu jak każda odpowiedź modelu.
  */
 export async function searchByIntent(
   salonId: string,
   intent: AIIntent,
+  planScope: PlanScope,
 ): Promise<SearchResultGroup[] | null> {
   const executor = queryExecutors[intent.entity];
   if (!executor) {
     return null;
   }
 
-  const items = await executor(salonId, intent);
+  const hiddenByPlan = intent.entity === "products" && !planAllows(planScope, "inventory");
+  const items = hiddenByPlan ? [] : await executor(salonId, intent);
 
   return [
     {

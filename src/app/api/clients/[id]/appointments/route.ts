@@ -64,7 +64,6 @@ export async function GET(
         id: string;
         name: string;
         category: string | null;
-        quantity: string | null;
         unit: string | null;
         pricePerUnit: string | null;
       } | null;
@@ -75,7 +74,16 @@ export async function GET(
         tx
           .select({
             material: appointmentMaterials,
-            product: products,
+            // Jawne kolumny: bez bieżącego stanu magazynu (`quantity`, `minQuantity`).
+            // Historia pokazuje zużycie z wizyty i cenę, stan to praca w magazynie
+            // (plan Pro), a ta trasa działa w każdym planie.
+            product: {
+              id: products.id,
+              name: products.name,
+              category: products.category,
+              unit: products.unit,
+              pricePerUnit: products.pricePerUnit,
+            },
           })
           .from(appointmentMaterials)
           .leftJoin(products, eq(appointmentMaterials.productId, products.id))
@@ -95,16 +103,7 @@ export async function GET(
           quantityUsed: row.material.quantityUsed,
           notes: row.material.notes,
           createdAt: row.material.createdAt,
-          product: row.product
-            ? {
-                id: row.product.id,
-                name: row.product.name,
-                category: row.product.category,
-                quantity: row.product.quantity,
-                unit: row.product.unit,
-                pricePerUnit: row.product.pricePerUnit,
-              }
-            : null,
+          product: row.product,
         });
       }
     }

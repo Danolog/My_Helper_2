@@ -106,6 +106,20 @@ vi.mock("drizzle-orm", () => ({
   ),
 }));
 
+// Przełącznik planów: domyślnie wyłączony (zakres Pro); blok „magazyn w planie”
+// włącza go, żeby sprawdzić salon w planie Basic. Zakres liczy prawdziwa bramka
+// (`getSalonPlanScope`) z atrapy `readSalonWriteAccess` z __tests__/setup.ts.
+const planTiers = vi.hoisted(() => ({ enforced: false }));
+vi.mock("@/lib/plan-access", async (importActual) => {
+  const actual = await importActual<typeof import("@/lib/plan-access")>();
+  return {
+    ...actual,
+    get PLAN_TIERS_ENFORCED() {
+      return planTiers.enforced;
+    },
+  };
+});
+
 vi.mock("@/lib/logger", () => ({
   logger: {
     debug: vi.fn(),
@@ -123,6 +137,8 @@ import { POST } from "@/app/api/ai/search/route";
 import { AI_ERROR_MESSAGES } from "@/lib/ai/model";
 import { logger } from "@/lib/logger";
 import { and } from "drizzle-orm";
+import { readSalonWriteAccess } from "@/lib/salon-write-access";
+import type { SalonAccess } from "@/lib/subscription-predicates";
 
 // -------------------------------------------------------
 // Chain builder
@@ -660,6 +676,93 @@ describe("POST /api/ai/search", () => {
       expect(status).toBe(200);
       const conditions = vi.mocked(and).mock.calls[0] as unknown[];
       expect(conditions.some((c) => (c as { type?: string }).type === "sql")).toBe(false);
+    });
+  });
+
+  describe("magazyn w planie (produkty tylko w planie Pro)", () => {
+    const ACCESS = {
+      basic: { state: "active", mode: "full", planSlug: "basic", until: null },
+      pro: { state: "active", mode: "full", planSlug: "pro", until: null },
+      trial: { state: "trialing", mode: "full", planSlug: "basic", until: new Date("2027-01-01T00:00:00.000Z") },
+    } satisfies Record<string, SalonAccess>;
+
+    const LOW_STOCK_INTENT = {
+      entity: "products",
+      filters: { nameContains: null, status: null, dateFrom: null, dateTo: null },
+      sort: null,
+      limit: 10,
+      description: "Produkty, niski stan magazynowy",
+    };
+    const PRODUCT_ROW = { id: TEST_IDS.PRODUCT_UUID, name: "Szampon", quantity: "2", unit: "szt." };
+
+    beforeEach(() => {
+      planTiers.enforced = true;
+      setupAuthenticatedPro();
+      useModel(textModel(JSON.stringify(LOW_STOCK_INTENT)));
+    });
+
+    afterEach(() => {
+      planTiers.enforced = false;
+    });
+
+    it("Basic: „niski stan” → 200, pusta grupa produktów, bez zapytania do products, zużycie zapisane", async () => {
+      vi.mocked(readSalonWriteAccess).mockResolvedValueOnce({ ...ACCESS.basic });
+      mockDbSelect.mockReturnValue(chainMock([PRODUCT_ROW]));
+
+      const { status, body } = await parseResponse(await postSearch("produkty z niskim stanem"));
+
+      expect(status).toBe(200);
+      expect((body as { results: unknown }).results).toEqual([{ type: "products", label: "Produkty", items: [] }]);
+      expect(mockDbSelect).not.toHaveBeenCalled();
+      expect(mockTrackAIUsage).toHaveBeenCalledTimes(1);
+      expect(readSalonWriteAccess).toHaveBeenCalledWith(TEST_IDS.SALON_UUID);
+    });
+
+    it("Basic: inne encje bez zmian (klienci)", async () => {
+      vi.mocked(readSalonWriteAccess).mockResolvedValueOnce({ ...ACCESS.basic });
+      useModel(textModel(JSON.stringify(CLIENT_INTENT)));
+      mockDbSelect.mockReturnValue(chainMock([{ id: TEST_IDS.CLIENT_UUID, firstName: "Anna", lastName: "Kowalska", phone: null, email: null }]));
+
+      const { status, body } = await parseResponse(await postSearch("Kowalska"));
+
+      expect(status).toBe(200);
+      expect(mockDbSelect).toHaveBeenCalled();
+      expect((body as { results: Array<{ items: unknown[] }> }).results[0]!.items).toHaveLength(1);
+    });
+
+    it.each(["pro", "trial"] as const)("%s: produkty jak dotąd (stan w podtytule)", async (scope) => {
+      vi.mocked(readSalonWriteAccess).mockResolvedValueOnce({ ...ACCESS[scope] });
+      mockDbSelect.mockReturnValue(chainMock([PRODUCT_ROW]));
+
+      const { status, body } = await parseResponse(await postSearch("produkty z niskim stanem"));
+
+      expect(status).toBe(200);
+      expect(mockDbSelect).toHaveBeenCalledTimes(1);
+      const items = (body as { results: Array<{ items: Array<{ title: string; subtitle: string }> }> }).results[0]!.items;
+      expect(items).toEqual([expect.objectContaining({ title: "Szampon", subtitle: "2 szt." })]);
+    });
+
+    it("przełącznik wyłączony: salon w planie Basic widzi produkty jak dotąd", async () => {
+      planTiers.enforced = false;
+      vi.mocked(readSalonWriteAccess).mockResolvedValueOnce({ ...ACCESS.basic });
+      mockDbSelect.mockReturnValue(chainMock([PRODUCT_ROW]));
+
+      const { status, body } = await parseResponse(await postSearch("produkty z niskim stanem"));
+
+      expect(status).toBe(200);
+      expect(mockDbSelect).toHaveBeenCalledTimes(1);
+      expect((body as { results: Array<{ items: unknown[] }> }).results[0]!.items).toHaveLength(1);
+    });
+
+    it("błąd odczytu subskrypcji przy włączonym przełączniku → bez produktów (fail-closed)", async () => {
+      vi.mocked(readSalonWriteAccess).mockRejectedValueOnce(new Error("db down"));
+      mockDbSelect.mockReturnValue(chainMock([PRODUCT_ROW]));
+
+      const { status, body } = await parseResponse(await postSearch("produkty z niskim stanem"));
+
+      expect(status).toBe(200);
+      expect(mockDbSelect).not.toHaveBeenCalled();
+      expect((body as { results: Array<{ items: unknown[] }> }).results[0]!.items).toEqual([]);
     });
   });
 
