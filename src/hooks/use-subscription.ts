@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { parseAITier, type AITier } from "@/lib/ai/plan-ai-limits";
 import { PLANS } from "@/lib/constants";
+import { BASIC_EMPLOYEE_LIMIT, parsePlanScope, type PlanScope } from "@/lib/plan-access";
 import type { SalonAccessState } from "@/lib/subscription-predicates";
 
 type PlanData = {
@@ -45,6 +46,17 @@ type SubscriptionState = {
    * a zapis i tak blokuje serwer (`requireWritableSalon`).
    */
   readOnly: boolean;
+  /**
+   * Zakres funkcji planu — pole `planScope` z serwera (ta sama reguła co bramka
+   * planu tras). Brak pola, inna wartość, ładowanie albo błąd odczytu = `basic`.
+   */
+  planScope: PlanScope;
+  /**
+   * Limit osób przyjmujących klientów — pole `employeeLimit` z serwera;
+   * `null` = bez limitu, tylko przy zakresie `pro`. Brak pola, wartość
+   * niepoprawna, sprzeczna z zakresem, ładowanie albo błąd = limit Basic.
+   */
+  employeeLimit: number | null;
   /** Stan dostępu z serwera (`access.state`) albo null, gdy go nie ma. */
   accessState: SalonAccessState | null;
   /** Koniec pełnego dostępu z serwera (`access.until`, ISO) albo null. */
@@ -53,6 +65,17 @@ type SubscriptionState = {
   trialEndsAt: string | null;
   trialDaysRemaining: number | null;
 };
+
+/**
+ * Limit osób z odpowiedzi serwera. Bez limitu (`null`) tylko przy zakresie
+ * Pro; inaczej nieujemna liczba całkowita, a każda inna wartość daje limit
+ * Basic (fail-closed).
+ */
+function parseEmployeeLimit(scope: PlanScope, value: unknown): number | null {
+  if (value === null && scope === "pro") return null;
+  if (typeof value === "number" && Number.isInteger(value) && value >= 0) return value;
+  return BASIC_EMPLOYEE_LIMIT;
+}
 
 /**
  * Hook to get the current subscription plan for the salon.
@@ -72,6 +95,8 @@ export function useSubscription(): SubscriptionState {
   const [readOnly, setReadOnly] = useState(false);
   const [accessState, setAccessState] = useState<SalonAccessState | null>(null);
   const [accessUntil, setAccessUntil] = useState<string | null>(null);
+  const [planScope, setPlanScope] = useState<PlanScope>("basic");
+  const [employeeLimit, setEmployeeLimit] = useState<number | null>(BASIC_EMPLOYEE_LIMIT);
 
   useEffect(() => {
     async function fetchPlan() {
@@ -87,6 +112,9 @@ export function useSubscription(): SubscriptionState {
         setReadOnly(data.access?.mode === "read_only");
         setAccessState(typeof data.access?.state === "string" ? (data.access.state as SalonAccessState) : null);
         setAccessUntil(typeof data.access?.until === "string" ? data.access.until : null);
+        const scope = parsePlanScope(data.planScope);
+        setPlanScope(scope);
+        setEmployeeLimit(parseEmployeeLimit(scope, data.employeeLimit));
         if (data.plan) {
           setPlan({
             slug: data.plan.slug,
@@ -111,6 +139,8 @@ export function useSubscription(): SubscriptionState {
         setReadOnly(false);
         setAccessState(null);
         setAccessUntil(null);
+        setPlanScope("basic");
+        setEmployeeLimit(BASIC_EMPLOYEE_LIMIT);
         setPlan({ slug: PLANS.basic.slug, name: PLANS.basic.name, priceMonthly: String(PLANS.basic.priceMonthly) + ".00", features: [] });
       } finally {
         setLoading(false);
@@ -140,6 +170,8 @@ export function useSubscription(): SubscriptionState {
     readOnly,
     accessState,
     accessUntil,
+    planScope,
+    employeeLimit,
     isTrialing,
     trialEndsAt,
     trialDaysRemaining,

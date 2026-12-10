@@ -3,6 +3,7 @@ import { eq, desc } from "drizzle-orm";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
+import { PLAN_TIERS_ENFORCED, employeeLimitFor, planScopeFor } from "@/lib/plan-access";
 import { featuresFor } from "@/lib/plan-features";
 import { priceFor } from "@/lib/plan-price";
 import { salonSubscriptions, subscriptionPlans } from "@/lib/schema";
@@ -41,6 +42,7 @@ function toAccessRow(source: SubscriptionWithPlan): AccessRow {
  *   { subscription: {...} | null, plan: {...} | null, scheduledPlan (gdy jest
  *     wiersz), effectivePlanSlug, access: { state, mode, planSlug, until },
  *     aiAvailable: boolean, aiTier: "none" | "cheap" | "full",
+ *     planScope: "basic" | "pro", employeeLimit: number | null,
  *     purchaseBlockedUntil: string | null }
  *
  * `plan` opisuje plan wybranego wiersza; cena planów Basic i Pro pochodzi
@@ -55,6 +57,11 @@ function toAccessRow(source: SubscriptionWithPlan): AccessRow {
  * `aiTierFor` z `access` — ta sama reguła co bramka tras AI (`requireProAI`),
  * więc interfejs nie liczy dostępu sam. `aiAvailable` (= `aiTier` inny niż
  * `none`) zostaje dla zgodności i jest liczone z tego samego odczytu poziomu.
+ * `planScope` to zakres funkcji planu (magazyn, rabaty, raporty zaawansowane,
+ * limit osób), a `employeeLimit` — limit osób przyjmujących klientów (`null`
+ * = bez limitu). Liczy je `planScopeFor` z `access` z przełącznikiem
+ * `PLAN_TIERS_ENFORCED`, ta sama reguła co bramka planu
+ * (`src/lib/server/plan-gate.ts`), więc interfejs nie liczy zakresu sam.
  * `purchaseBlockedUntil` (ISO albo null) to termin, do
  * którego trasa zakupu odmawia nowego zakupu; liczy go `purchaseBlock`, ta
  * sama funkcja co odmowę, na tych samych wierszach i w tej samej chwili co
@@ -112,6 +119,8 @@ export async function GET() {
     const aiTier = aiTierFor(access);
     const aiAvailable = aiTier !== "none";
     const purchaseBlockedUntil = purchaseBlock(rows, now)?.until.toISOString() ?? null;
+    const planScope = planScopeFor(access, PLAN_TIERS_ENFORCED);
+    const employeeLimit = employeeLimitFor(planScope);
 
     if (!picked) {
       return NextResponse.json({
@@ -122,6 +131,8 @@ export async function GET() {
         access,
         aiAvailable,
         aiTier,
+        planScope,
+        employeeLimit,
         purchaseBlockedUntil,
       });
     }
@@ -167,6 +178,8 @@ export async function GET() {
       access,
       aiAvailable,
       aiTier,
+      planScope,
+      employeeLimit,
       purchaseBlockedUntil,
     });
   } catch (error) {
