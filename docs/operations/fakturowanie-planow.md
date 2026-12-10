@@ -69,7 +69,7 @@ Co zrobić: tego samego dnia, w którym zobaczymy ostrzeżenie, **oddajemy cał�
 
 Pytania do księgowej (wpłata nienależna, okres na fakturze, JPK przy zwrocie na przełomie miesięcy) są otwarte, a do czasu odpowiedzi obowiązuje faktura i korekta.
 
-### Odstąpienie od umowy (punkt 14.3 regulaminu)
+### Odstąpienie od umowy (punkty 14.1–14.3 regulaminu)
 
 Każde oświadczenie o odstąpieniu złożone w terminie, czyli w ciągu czternastu dni od zakupu, od salonu prowadzonego jako jednoosobowa działalność przyjmujemy bez sprawdzania, czy umowa ma dla niego charakter zawodowy. Przy zakupie tego nie pytamy, więc nie ma czego sprawdzać. Odmowę spółce rozstrzyga Darek. Salon, którego oświadczenie przyjęliśmy, dostaje **pełny zwrot** całej zapłaconej kwoty. Pieniądze muszą wrócić najpóźniej w ciągu czternastu dni od dnia, w którym dostaliśmy oświadczenie o odstąpieniu. Robimy to wcześniej, najlepiej w dniu otrzymania oświadczenia. Czternaście dni to granica, a nie cel. Korekta do zera tego samego dnia co zwrot. Tego samego dnia odpisujemy też salonowi: że jego oświadczenie do nas dotarło, kiedy nastąpi zwrot, oraz że po zwrocie panel przechodzi w tryb tylko do odczytu, a dane salonu zostają.
 
@@ -77,7 +77,7 @@ Subskrypcji nie anulujemy ręcznie. Pełny zwrot płatności za plan w Stripe sa
 
 Pełny zwrot dowolnej płatności za plan, także odnowienia (np. zwrot z dobrej woli albo za podwójnie pobraną opłatę miesięczną), kończy plan od razu; zwrot bez końca planu robimy jako zwrot częściowy.
 
-Zanim zrobimy pełny zwrot odnowienia z dobrej woli albo w ramach reklamacji (punkt 18 regulaminu), piszemy do salonu, że plan skończy się od razu. Salon może wtedy kupić plan ponownie albo wybrać zwrot częściowy, po którym plan zostaje. Do czasu wdrożenia poprawki „spóźnione potwierdzenie płatności” operator godzinę po pełnym zwrocie odnowienia sprawdza, że panel salonu jest w trybie tylko do odczytu.
+Zanim zrobimy pełny zwrot odnowienia z dobrej woli albo w ramach reklamacji (punkt 18 regulaminu), piszemy do salonu, że plan skończy się od razu. Salon może wtedy kupić plan ponownie albo wybrać zwrot częściowy, po którym plan zostaje. Jest jeden rzadki przypadek, w którym plan może wrócić: Stripe czasem dostarcza potwierdzenie zapłaty za odnowienie dopiero po zwrocie, a aplikacja przywraca wtedy salonowi opłacony okres. Poprawkę przygotowuje Ethan i wejdzie przed pierwszym odnowieniem planu na produkcji. Do tego czasu osoba, która zrobiła zwrot, godzinę po pełnym zwrocie odnowienia sprawdza, że panel salonu jest w trybie tylko do odczytu.
 
 Przed każdym pełnym zwrotem przy podwójnym zakupie sprawdzamy w Stripe, że płatność należy do subskrypcji anulowanej jako duplikat: w szczegółach subskrypcji z faktury tej płatności powód anulowania ma komentarz `duplicate_checkout`. Pełny zwrot złej płatności, czyli płatności za główny plan salonu zamiast za duplikat, zakończyłby główny plan od razu, a salon zostałby bez planu, choć zapłacił.
 
@@ -85,7 +85,7 @@ Zwrot części płatności subskrypcji nie kończy. Takie zwroty robimy przy roz
 
 Ręczne anulowanie w Stripe („Cancel subscription”, opcja natychmiast) robimy tylko wtedy, gdy automat nie zadziałał: w logach jest błąd `PLAN_REFUND_CANCEL_FAILED` powtarzający się dłużej niż godzinę albo po zwrocie subskrypcja w Stripe nadal ma stan aktywny. Pierwszy przypadek oznacza, że Stripe nie mógł przyjąć anulowania i sam ponawia próbę. Drugi zwykle oznacza, że w ustawieniach webhooka brakuje zdarzenia `charge.refunded` (docs/operations/otwarcie-sprzedazy-pr5.md, krok 1f). Po ręcznym anulowaniu w Stripe salon zachowuje plan do końca dawnego okresu i nie kupi nowego przed jego końcem; jeśli salon chce kupić plan wcześniej, zgłaszamy to Ethanowi.
 
-Liczbę odstąpień Felix pokazuje w raporcie tygodniowym, liczoną osobno dla każdego salonu, a nie tylko jako sumę. Drugie odstąpienie tego samego salonu trafia do Darka. Jeśli przekroczy jedną dziesiątą zakupów, Felix wraca z propozycją zmian. Przyczyna: czternaście dni okresu próbnego i czternaście dni na odstąpienie dają razem prawie miesiąc pełnego planu bez zapłaty.
+Liczbę odstąpień Felix pokazuje w raporcie tygodniowym, liczoną osobno dla każdego salonu, a nie tylko jako sumę. Drugie odstąpienie tego samego salonu trafia do Darka. Jeśli liczba odstąpień przekroczy jedną dziesiątą zakupów, Felix wraca z propozycją zmian. Przyczyna: czternaście dni okresu próbnego i czternaście dni na odstąpienie dają razem prawie miesiąc pełnego planu bez zapłaty.
 
 ### Rozwiązanie umowy przez nas (punkty 6.5 i 16.4 regulaminu)
 
