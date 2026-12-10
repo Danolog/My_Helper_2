@@ -6,8 +6,8 @@ import { isPromotionTypeFrozen } from "@/lib/features";
 import { logger } from "@/lib/logger";
 import { apiRateLimit } from "@/lib/rate-limit";
 import { requireSalonStaff } from "@/lib/salon-context";
-import { requireWritableSalon } from "@/lib/salon-write-access";
 import { promoCodes, promotions } from "@/lib/schema";
+import { requirePlanFeature, requireWritablePlanFeature } from "@/lib/server/plan-gate";
 import { forSalon } from "@/lib/server/repository";
 import type { z } from "zod";
 /**
@@ -38,6 +38,9 @@ export const GET = withApiHandler(
     });
     if (guard.error) return guard.error;
     const salonId = guard.ctx.salonId;
+    // Rabaty są w planie Pro (plan Basic: 403 PLAN_UPGRADE_REQUIRED).
+    const planRefusal = await requirePlanFeature(salonId, "promotions");
+    if (planRefusal) return planRefusal;
 
     const result = await forSalon(salonId).raw((tx) =>
       tx
@@ -88,8 +91,9 @@ export const POST = withApiHandler(
       requestedSalonId: body.salonId,
     });
     if (guard.error) return guard.error;
-    const salonReadOnly = await requireWritableSalon(guard.ctx.salonId);
-    if (salonReadOnly) return salonReadOnly;
+    // Tryb tylko do odczytu, potem plan (rabaty tylko w Pro) — jeden odczyt subskrypcji.
+    const writeRefusal = await requireWritablePlanFeature(guard.ctx.salonId, "promotions");
+    if (writeRefusal) return writeRefusal;
     const salonId = guard.ctx.salonId;
     const { code, promotionId, usageLimit, expiresAt } = body;
 

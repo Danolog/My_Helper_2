@@ -7,11 +7,29 @@
  * promotionId/startTime; UI wysyła clientId: null przy braku klienta).
  * Body w testach spełnia OBA kształty — tak samo musiałby zrobić atakujący.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { POST as bookPackage } from "@/app/api/appointments/book-package/route";
+import { PLAN_FEATURE_PRO_ONLY_MESSAGE, PLAN_UPGRADE_REQUIRED_CODE } from "@/lib/plan-access";
+import { readSalonWriteAccess } from "@/lib/salon-write-access";
 import { createMockRequest, parseResponse, TEST_IDS } from "./helpers";
 import { sqlMatches } from "./sql-predicate";
 import { deadlock, wrapped } from "./deadlock-fixture";
+
+/**
+ * Przełącznik planów: domyślnie wyłączony (dzisiejsze zachowanie), blok
+ * „bramka planu” włącza go sam. Stan dostępu salonu podaje atrapa
+ * `readSalonWriteAccess` z setup.ts; bramka planu jest prawdziwa.
+ */
+const planFlags = vi.hoisted(() => ({ enforced: false }));
+vi.mock("@/lib/plan-access", async (importActual) => {
+  const actual = await importActual<typeof import("@/lib/plan-access")>();
+  return {
+    ...actual,
+    get PLAN_TIERS_ENFORCED() {
+      return planFlags.enforced;
+    },
+  };
+});
 
 /**
  * Moduł `complexPromotions` jest zamrożony (B2) i trasa odpowiada 404 zanim
@@ -470,5 +488,87 @@ describe("POST /api/appointments/book-package — kolizja półotwarta (#165)", 
     const { status, body } = await parseResponse(await bookPackage(request()));
     expect(status).toBe(409);
     expect(body.error).toBe("Employee has time block during the requested period");
+  });
+});
+
+describe("POST /api/appointments/book-package — bramka planu (rabaty tylko w Pro)", () => {
+  const BASIC = { state: "active", mode: "full", planSlug: "basic", until: new Date("2099-01-01T00:00:00.000Z") } as const;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    txQueue.length = 0;
+    txQueue.push([], []);
+    mockAssertSalonRefs.mockImplementation(async () => null);
+    mockGetSalonContext.mockResolvedValue({ salonId: TEST_IDS.SALON_UUID, role: "owner" });
+    mockCalcDeposit.mockResolvedValue({ ok: true, required: false, amount: 0, serviceName: "A" });
+    mockFindOne.mockResolvedValue({
+      id: PROMOTION,
+      salonId: TEST_IDS.SALON_UUID,
+      name: "Pakiet",
+      type: "package",
+      isActive: true,
+      startDate: null,
+      endDate: null,
+      value: "150.00",
+      conditionsJson: { packageServiceIds: [SERVICE_1, SERVICE_2] },
+    });
+    mockListOwned.mockResolvedValue([
+      { id: SERVICE_1, name: "A", basePrice: "100.00", baseDuration: 30 },
+      { id: SERVICE_2, name: "B", basePrice: "80.00", baseDuration: 45 },
+    ]);
+    vi.mocked(readSalonWriteAccess).mockResolvedValue({ ...BASIC });
+  });
+
+  afterEach(() => {
+    planFlags.enforced = false;
+    vi.mocked(readSalonWriteAccess).mockResolvedValue({ state: "active", mode: "full", planSlug: null, until: null });
+  });
+
+  it("przełącznik włączony, salon Basic → 403 PLAN_UPGRADE_REQUIRED bez odczytu promocji i zapisu", async () => {
+    planFlags.enforced = true;
+
+    const res = await bookPackage(request());
+    const { status, body } = await parseResponse(res);
+
+    expect(status).toBe(403);
+    expect(body).toEqual({
+      success: false,
+      code: PLAN_UPGRADE_REQUIRED_CODE,
+      feature: "promotions",
+      error: PLAN_FEATURE_PRO_ONLY_MESSAGE,
+    });
+    expect(readSalonWriteAccess).toHaveBeenCalledWith(TEST_IDS.SALON_UUID);
+    expect(mockAssertSalonRefs).not.toHaveBeenCalled();
+    expect(mockFindOne).not.toHaveBeenCalled();
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("przełącznik włączony, salon Pro → 201 jak dotąd", async () => {
+    planFlags.enforced = true;
+    vi.mocked(readSalonWriteAccess).mockResolvedValue({ ...BASIC, planSlug: "pro" });
+
+    const res = await bookPackage(request());
+
+    expect(res.status).toBe(201);
+    expect(mockInsertValues).toHaveBeenCalledTimes(2);
+  });
+
+  it("przełącznik wyłączony, salon Basic → 201 bez zmian", async () => {
+    const res = await bookPackage(request());
+
+    expect(res.status).toBe(201);
+    expect(mockInsertValues).toHaveBeenCalledTimes(2);
+  });
+
+  it("tryb tylko do odczytu → 403 SALON_READ_ONLY (pierwszeństwo przed planem)", async () => {
+    planFlags.enforced = true;
+    vi.mocked(readSalonWriteAccess).mockResolvedValue({ state: "expired", mode: "read_only", planSlug: null, until: null });
+
+    const res = await bookPackage(request());
+    const { status, body } = await parseResponse(res);
+
+    expect(status).toBe(403);
+    expect(body.code).toBe("SALON_READ_ONLY");
+    expect(mockInsertValues).not.toHaveBeenCalled();
   });
 });
