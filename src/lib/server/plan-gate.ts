@@ -40,6 +40,7 @@ import { logger } from "@/lib/logger";
 import {
   EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN_CODE,
   EMPLOYEE_LIMIT_REACHED_CODE,
+  EMPLOYEE_SLOT_BUSY_CODE,
   EMPLOYEE_LIMIT_REACHED_MESSAGE,
   PLAN_FEATURE_PRO_ONLY_MESSAGE,
   PLAN_TIERS_ENFORCED,
@@ -56,6 +57,7 @@ import { SALON_READ_ONLY_CODE, salonReadOnlyMessage, type SalonReadOnlyBody, typ
 import { readSalonWriteAccess } from "@/lib/salon-write-access";
 import { employees } from "@/lib/schema";
 import type { DbTx } from "@/lib/server/repository";
+import { readSalonAccessInTx } from "@/lib/server/salon-access-tx";
 import { SALON_ACCESS_UNAVAILABLE, type SalonAccess } from "@/lib/subscription-predicates";
 
 /** Stan dostępu salonu i zakres planu z jednego odczytu subskrypcji. */
@@ -92,9 +94,6 @@ export const EMPLOYEE_SLOT_LOCK_NAMESPACE = 730_401;
  * Obowiązuje do końca transakcji wołającego, także przy jego zapisie.
  */
 export const EMPLOYEE_SLOT_LOCK_TIMEOUT = "5s";
-
-/** Kod 503, gdy blokada limitu osób salonu była zajęta dłużej niż limit czekania. */
-export const EMPLOYEE_SLOT_BUSY_CODE = "EMPLOYEE_SLOT_BUSY";
 
 /** Treść 503 `EMPLOYEE_SLOT_BUSY`. */
 export type EmployeeSlotBusyBody = {
@@ -281,12 +280,29 @@ export async function setEmployeeSlotLockTimeout(tx: DbTx): Promise<void> {
  *
  * Kolejność blokad jest jedna: najpierw subskrypcja salonu (zmiana planu),
  * potem osoby. Trasy pracowników nie biorą blokady subskrypcji, a zakres planu
- * czytają zwykłym odczytem, więc zakleszczenia nie ma.
+ * czytają zwykłym odczytem (bez blokady) w swojej transakcji, więc zakleszczenia nie ma.
  */
 export async function lockEmployeeSlots(tx: DbTx, salonId: string): Promise<void> {
   await tx.execute(
     sql`select pg_advisory_xact_lock(${sql.raw(String(EMPLOYEE_SLOT_LOCK_NAMESPACE))}, hashtext(${salonId}))`
   );
+}
+
+/**
+ * Zakres planu salonu odczytany w transakcji wołającego (`readSalonAccessInTx`,
+ * punkt zapisu — błąd odczytu nie psuje transakcji). Nie rzuca: błąd odczytu
+ * → `basic` przy włączonym przełączniku (fail-closed).
+ */
+async function planScopeInTx(tx: DbTx, salonId: string): Promise<PlanScope> {
+  let access: SalonAccess;
+  try {
+    access = await readSalonAccessInTx(tx, salonId);
+  } catch (error) {
+    // readSalonAccessInTx nie rzuca z założenia; obrona na wypadek zmiany.
+    logger.error("Error reading salon plan scope in transaction", { error, salonId });
+    access = { ...SALON_ACCESS_UNAVAILABLE };
+  }
+  return planScopeFor(access, PLAN_TIERS_ENFORCED);
 }
 
 /**
@@ -311,9 +327,13 @@ export async function lockEmployeeSlots(tx: DbTx, salonId: string): Promise<void
  * (np. wiersza przy zapisie) też kończy się tym samym 503 — wynik dla salonu
  * poprawny (nic nie zapisano), choć log mówi o blokadzie limitu.
  *
- * Zakres planu czyta `getSalonPlanScope` osobnym odczytem po zdobyciu
- * blokady (zmiana planu jest już zatwierdzona albo czeka na tę blokadę).
- * Błąd odczytu → `basic` (fail-closed).
+ * Zakres planu czyta `readSalonAccessInTx` po zdobyciu blokady, w tej samej
+ * transakcji (to samo połączenie): pod blokadą żądanie nie sięga po drugie
+ * połączenie z puli, więc kilka równoległych zmian zespołu nie zajmie całej
+ * puli, czekając na siebie nawzajem. Odczyt w READ COMMITTED po zdobyciu
+ * blokady widzi zatwierdzoną zmianę planu przez administratora (zmiana planu
+ * jest już zatwierdzona albo czeka na tę blokadę). Błąd odczytu → `basic`
+ * (fail-closed).
  *
  * `excludeEmployeeId`: przy reaktywacji i zmianie roli liczy pozostałe osoby
  * (zmieniana osoba zajmie zwolnione miejsce, a nie drugie).
@@ -327,7 +347,7 @@ export async function requireEmployeeSlot(
 
   await setEmployeeSlotLockTimeout(tx);
   await lockEmployeeSlots(tx, salonId);
-  const limit = employeeLimitFor(await getSalonPlanScope(salonId));
+  const limit = employeeLimitFor(await planScopeInTx(tx, salonId));
   if (limit === null) return null;
 
   const staff = await countBookableStaff(tx, salonId, options);

@@ -140,10 +140,19 @@ vi.mock("@/lib/db", async () => {
   };
 });
 
-vi.mock("@/lib/salon-write-access", () => ({
-  readSalonWriteAccess: async () => {
+// Odczyt zakresu planu pod blokadą idzie transakcją zapisu (to samo połączenie).
+vi.mock("@/lib/server/salon-access-tx", () => ({
+  readSalonAccessInTx: async () => {
     // Odczyt zakresu planu: w której transakcji (ostatnio otwartej) i po czym.
     st.log.push(`${st.transactions}:scope`);
+    return ctl.access;
+  },
+}));
+
+vi.mock("@/lib/salon-write-access", () => ({
+  readSalonWriteAccess: async () => {
+    // Odczyt z puli (osobne połączenie) — pod blokadą limitu osób nie wolno.
+    st.log.push(`${st.transactions}:pool-scope`);
     return ctl.access;
   },
   requireWritableSalon: async () => ctl.readOnly,

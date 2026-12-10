@@ -733,8 +733,8 @@ export function planFeatureForRoute(href: string): PlanModuleFeature | null {
  * boczne, dolna nawigacja i paleta poleceń (pilnuje
  * `__tests__/components/DashboardNavFilter.test.tsx`).
  *
- * `planScope` — zakres planu salonu z serwera; `null`, gdy jeszcze go nie
- * znamy (ładowanie, błąd odczytu, konto bez dostępu do karty planu). Przy
+ * `planScope` — zakres planu salonu z serwera (layout panelu); `null`, gdy
+ * go nie znamy (brak salonu w kontekście, komponent poza dostawcą). Przy
  * znanym zakresie pozycja funkcji spoza planu (`planFeatureForRoute`) znika;
  * przy nieznanym filtr działa jak przed planami — pozycja nie miga
  * salonowi Pro w czasie ładowania, a dostępu i tak pilnuje serwer.

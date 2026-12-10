@@ -13,16 +13,21 @@
  * Gdzie: `GET /api/available-slots`, `loadFreeSlots`, lista osób usługi
  * w rezerwacji online, grafiki kalendarza panelu, `assertSalonRefs` z
  * `employeeMustTakeBookings` (wizyta, pakiet, zadatki), przypisanie usług
- * (`PUT /api/employees/[id]`, `employee-assignments`, `POST /api/services`).
+ * (`PUT /api/employees/[id]`, `employee-assignments`, `POST /api/services`),
+ * lista oczekujących (`employeeTakesBookings` w `src/lib/waiting-list.ts`:
+ * oferta zwolnionego terminu i jej przyjęcie) oraz wybór wykonawcy w panelu
+ * (`bookableEmployees` z `@/lib/employee-roles`).
  */
 import { NextResponse } from "next/server";
-import { notInArray, type SQL } from "drizzle-orm";
-import { NON_PROVIDER_ROLES, isServiceProviderRole } from "@/lib/employee-roles";
-import { PLAN_TIERS_ENFORCED } from "@/lib/plan-access";
+import { and, eq, notInArray, type SQL } from "drizzle-orm";
+import { NON_PROVIDER_ROLES, canTakeBookings, receptionExcludedFromBooking } from "@/lib/employee-roles";
+import { NON_PROVIDER_SERVICES_CODE } from "@/lib/plan-access";
 import { employees } from "@/lib/schema";
+import type { DbTx } from "@/lib/server/repository";
 
-/** Kod 400, gdy żądanie przypisuje usługi osobie z rolą nieprzyjmującą klientów. */
-export const NON_PROVIDER_SERVICES_CODE = "NON_PROVIDER_SERVICES";
+// Reguła roli żyje w `@/lib/employee-roles` (bez zależności serwerowych), żeby
+// panel filtrował wybór wykonawcy tą samą funkcją; tu ją udostępniamy trasom.
+export { canTakeBookings, receptionExcludedFromBooking, NON_PROVIDER_SERVICES_CODE };
 
 /** Komunikat 400 `NON_PROVIDER_SERVICES`. */
 export const NON_PROVIDER_SERVICES_MESSAGE =
@@ -36,14 +41,6 @@ export type NonProviderServicesBody = {
 };
 
 /**
- * Czy recepcja jest wykluczona z rezerwacji. Czytane przy każdym wywołaniu
- * (nie stała modułu), żeby test mógł przełączyć `PLAN_TIERS_ENFORCED` atrapą.
- */
-export function receptionExcludedFromBooking(): boolean {
-  return PLAN_TIERS_ENFORCED;
-}
-
-/**
  * Warunek `employees.role NOT IN (recepcja)` do zapytań o osoby do rezerwacji;
  * `undefined` przy wyłączonym przełączniku (`and(...)` go pomija).
  */
@@ -51,9 +48,19 @@ export function bookableRoleCondition(): SQL | undefined {
   return receptionExcludedFromBooking() ? notInArray(employees.role, [...NON_PROVIDER_ROLES]) : undefined;
 }
 
-/** Czy osoba z tą rolą może mieć wizyty, wolne terminy i usługi. */
-export function canTakeBookings(role: string | null | undefined): boolean {
-  return !receptionExcludedFromBooking() || isServiceProviderRole(role);
+/**
+ * Czy osoba salonu może dostać wizytę (`canTakeBookings` dla jej roli),
+ * odczytane w transakcji wołającego (`forSalon(salonId).raw`). Osoby nie ma
+ * w salonie → `false`. Wołający pyta tylko przy włączonym przełączniku
+ * (`receptionExcludedFromBooking`) — przy wyłączonym bez odczytu.
+ */
+export async function employeeTakesBookings(tx: DbTx, salonId: string, employeeId: string): Promise<boolean> {
+  const [row] = await tx
+    .select({ role: employees.role })
+    .from(employees)
+    .where(and(eq(employees.id, employeeId), eq(employees.salonId, salonId)))
+    .limit(1);
+  return row !== undefined && canTakeBookings(row.role);
 }
 
 /** 400 `NON_PROVIDER_SERVICES`: usługi dla roli nieprzyjmującej klientów. */

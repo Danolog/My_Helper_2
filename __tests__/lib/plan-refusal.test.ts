@@ -5,14 +5,13 @@
  * `EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN` (zakup Basic przy zbyt wielu osobach).
  */
 import { describe, expect, it } from "vitest";
-import { EMPLOYEE_LIMIT_REACHED_MESSAGE } from "@/lib/plan-access";
+import { EMPLOYEE_LIMIT_REACHED_MESSAGE, EMPLOYEE_SLOT_BUSY_CODE } from "@/lib/plan-access";
 import {
-  EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN_CODE,
-  EMPLOYEE_SLOT_BUSY_CODE,
   PlanUpgradeRequiredError,
+  PROMO_CODE_PRO_ONLY_MESSAGE,
   REPORT_PRO_ONLY_MESSAGE,
-  basicPlanStaffBlockText,
   employeeChangeRefusal,
+  isPlanUpgradeRequired,
   reportErrorMessage,
   throwIfPlanUpgradeRequired,
 } from "@/lib/plan-refusal";
@@ -86,17 +85,21 @@ describe("employeeChangeRefusal", () => {
   });
 });
 
-describe("basicPlanStaffBlockText", () => {
-  it("z liczbą osób: ile jest teraz i dwa wyjścia", () => {
-    expect(EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN_CODE).toBe("EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN");
-    expect(basicPlanStaffBlockText(3)).toBe(
-      "Plan Basic obejmuje najwyżej 2 osoby przyjmujące klientów, a w salonie jest ich teraz 3. Wybierz plan Pro albo dezaktywuj nadmiarowe osoby w Pracownikach."
-    );
+describe("isPlanUpgradeRequired", () => {
+  it("403 z kodem PLAN_UPGRADE_REQUIRED → true", () => {
+    expect(isPlanUpgradeRequired(403, { success: false, code: "PLAN_UPGRADE_REQUIRED" })).toBe(true);
   });
 
-  it("bez liczby (np. tylko kod odmowy) — zdanie bez liczby", () => {
-    expect(basicPlanStaffBlockText(null)).toBe(
-      "Plan Basic obejmuje najwyżej 2 osoby przyjmujące klientów, a w salonie jest ich więcej. Wybierz plan Pro albo dezaktywuj nadmiarowe osoby w Pracownikach."
-    );
+  it.each([
+    [403, { code: "SALON_READ_ONLY" }],
+    [400, { code: "PLAN_UPGRADE_REQUIRED" }],
+    [403, null],
+    [403, "PLAN_UPGRADE_REQUIRED"],
+  ])("%i %j → false", (status, body) => {
+    expect(isPlanUpgradeRequired(status, body)).toBe(false);
+  });
+
+  it("komunikat kodu rabatowego w salonie bez rabatów", () => {
+    expect(PROMO_CODE_PRO_ONLY_MESSAGE).toBe("Kody rabatowe są w planie Pro.");
   });
 });

@@ -516,7 +516,7 @@ describe("POST /api/admin/salon-plans — zmiana na Basic a limit osób (przeł�
       staff: 3,
       limit: 2,
       error:
-        "Plan Basic obejmuje najwyżej 2 osoby przyjmujące klientów, a w salonie jest ich teraz 3. Zmniejsz liczbę aktywnych osób albo wybierz plan Pro.",
+        "Plan Basic obejmuje najwyżej 2 osoby przyjmujące klientów, a w salonie jest ich teraz 3. Wybierz plan Pro albo dezaktywuj nadmiarowe osoby w Pracownikach.",
     });
     expect(subWrites()).toEqual([]);
     // Liczenie pod blokadą subskrypcji i pod blokadą limitu osób (ta sama co

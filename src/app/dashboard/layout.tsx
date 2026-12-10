@@ -12,6 +12,7 @@ import { DEFAULT_MODULES, clientHomePath, isOnboardingWizardOn, isOwnerMarketing
 import { getSalonContext } from "@/lib/salon-context";
 import { isClientImportEnabled } from "@/lib/server/client-import-flag";
 import { getSalonModules } from "@/lib/server/modules";
+import { getSalonPlanScope } from "@/lib/server/plan-gate";
 import { requireDashboardAccess } from "@/lib/session";
 
 export default async function DashboardLayout({
@@ -54,6 +55,12 @@ export default async function DashboardLayout({
   // widziec moduly SWOJEGO salonu. Brak salonu = domyślny chudy interfejs.
   const ctx = await getSalonContext();
   const modules = ctx ? await getSalonModules(ctx.salonId) : DEFAULT_MODULES;
+  // Zakres planu (Basic/Pro) liczony tu, na serwerze, dla każdej roli — ta sama
+  // reguła co bramki tras (`getSalonPlanScope`, nie rzuca). Do przeglądarki
+  // idzie sam zakres, bez danych rozliczeniowych; panel nie czeka na kartę
+  // planu z `/api/subscriptions/current` (tylko dla właściciela). Brak salonu
+  // = zakres nieznany.
+  const planScope = ctx ? await getSalonPlanScope(ctx.salonId) : null;
   // Flaga importu klientek liczona na serwerze (czyta zmienną serwera, która
   // nie może trafić do przeglądarki); interfejs dostaje tylko true/false.
   const clientImportEnabled = isClientImportEnabled();
@@ -61,8 +68,8 @@ export default async function DashboardLayout({
   return (
     <RoleProvider role={role ?? "owner"}>
       <ModulesProvider modules={modules}>
-        {/* Zakres planu (Basic/Pro) z karty planu serwera — jeden odczyt dla menu, palety i bramek stron. */}
-        <PlanScopeProvider>
+        {/* Zakres planu (Basic/Pro) z serwera — jeden odczyt na wejście do panelu dla menu, palety i bramek stron. */}
+        <PlanScopeProvider planScope={planScope}>
           <ClientImportFlagProvider enabled={clientImportEnabled}>
             {/* Nawigacja panelu poza kreatorem (/dashboard/start bez niej — D3). */}
             <DashboardChrome

@@ -3,7 +3,9 @@
 import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
 import { mutationFetch } from "@/lib/api-client";
+import { bookableEmployees } from "@/lib/employee-roles";
 import { isPromotionTypeFrozen } from "@/lib/features";
+import { PROMO_CODE_PRO_ONLY_MESSAGE, isPlanUpgradeRequired } from "@/lib/plan-refusal";
 import type {
   Service,
   Employee,
@@ -107,7 +109,8 @@ export function useServiceBooking({ salonId }: UseServiceBookingParams) {
         const employees: Employee[] = data.data
           .map((assignment: { employee: Employee | null }) => assignment.employee)
           .filter((emp: Employee | null): emp is Employee => emp !== null && emp.isActive);
-        setAvailableEmployees(employees);
+        // Recepcja nie przyjmuje klientów (przy włączonym przełączniku planów).
+        setAvailableEmployees(bookableEmployees(employees));
       }
     } catch {
     } finally {
@@ -320,7 +323,11 @@ export function useServiceBooking({ salonId }: UseServiceBookingParams) {
         }),
       });
       const data = await res.json();
-      if (data.success && data.data) {
+      if (isPlanUpgradeRequired(res.status, data)) {
+        // Salon bez rabatów (Basic): ponowienie nic nie zmieni, więc jasny powód.
+        toast.error(PROMO_CODE_PRO_ONLY_MESSAGE);
+        setPromoCodeValidation(null);
+      } else if (data.success && data.data) {
         setPromoCodeValidation(data.data);
         if (data.data.valid) {
           toast.success(`Kod "${data.data.code}" zastosowany! ${data.data.promotionName || "Zniżka aktywna"}`);
@@ -389,6 +396,10 @@ export function useServiceBooking({ salonId }: UseServiceBookingParams) {
         // Refresh slots to show the newly booked slot as unavailable
         fetchAvailableSlots(selectedEmployeeId, selectedDate, selectedService.baseDuration);
         setSelectedTimeSlot("");
+        handleClearPromoCode();
+      } else if (isPlanUpgradeRequired(res.status, data)) {
+        // Kod rabatowy odrzucony z powodu planu: bez kodu wizytę da się zapisać.
+        toast.error(PROMO_CODE_PRO_ONLY_MESSAGE);
         handleClearPromoCode();
       } else {
         toast.error(data.error || "Nie udało się zarezerwować wizyty");

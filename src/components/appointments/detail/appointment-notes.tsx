@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { AI_ACCESS_REQUIRED_MESSAGE, aiDenialMessage } from "@/lib/ai/access-message";
 import { mutationFetch } from "@/lib/api-client";
+import { PLAN_UPGRADE_REQUIRED_CODE } from "@/lib/plan-access";
 import {
   VisitSummaryAvailabilityNote,
   VisitSummaryOwnerOnlyNote,
@@ -60,7 +61,7 @@ export function AppointmentNotes({
         // Opcję wyłączono po otwarciu strony: tekst serwera, przycisk nieaktywny.
         summaryAvailability.markDisabled();
         toast.error(disabledMessage);
-      } else if (data.code === "PLAN_UPGRADE_REQUIRED") {
+      } else if (data.code === PLAN_UPGRADE_REQUIRED_CODE) {
         // Tekst serwera: brak subskrypcji albo funkcja spoza planu to różne
         // komunikaty tego samego kodu; własny tekst tylko, gdy serwer go nie podał.
         toast.error(aiDenialMessage(data, AI_ACCESS_REQUIRED_MESSAGE));
