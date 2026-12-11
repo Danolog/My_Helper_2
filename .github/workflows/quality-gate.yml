@@ -9,12 +9,23 @@ on:
   # jedyna droga, by E2E Full (@full) przeszło przed scaleniem.
   workflow_dispatch:
 
+# Tylko odczyt repozytorium; żaden job nie potrzebuje więcej (artefakty idą
+# tokenem runnera, nie GITHUB_TOKEN).
+permissions:
+  contents: read
+
+# Nowy push do PR anuluje poprzedni, już nieaktualny przebieg tego PR.
+# Push na main i ręczne uruchomienie biegną do końca: każdy commit
+# main ma pełny wynik, a wdrożenie czeka na zielony main.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   typecheck:
+    # timeout-minutes przed name: sonda F9 w quality-gate-db-guard.test.ts
+    # kotwiczy się na "name / runs-on / steps" tego joba.
+    timeout-minutes: 15
     name: TypeScript Check
     runs-on: ubuntu-latest
     steps:
@@ -39,6 +50,8 @@ jobs:
   unit-tests:
     name: Unit Tests
     runs-on: ubuntu-latest
+    # Dziś ~10 min; limit z zapasem, żeby zawieszony job nie wisiał 360 min.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -327,6 +340,7 @@ jobs:
   security:
     name: Security Audit
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
