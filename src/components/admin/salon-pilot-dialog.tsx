@@ -163,7 +163,7 @@ export function SalonPilotDialog({
           <DialogDescription>
             {enabling
               ? `${row.name}. Plan Pro z pełnym AI przez ${PILOT_DURATION_MONTHS} miesiące, do ${formatDay(lastDay)} (włącznie). Okres próbny trwa co najmniej do tego dnia. Włącz dopiero po akceptacji warunków przez salon.`
-              : `${row.name}. Pilotaż do ${formatIso(row.pilotEndsAt)}. Po wyłączeniu pilotaż kończy się dziś, a salon wraca do zwykłego okresu próbnego (tanie AI); okres próbny się nie skraca. Pilotaż przysługuje raz: po wyłączeniu nie da się go włączyć ponownie.`}
+              : `${row.name}. Pilotaż do ${formatIso(row.pilotEndsAt)}. Po wyłączeniu pilotaż kończy się od razu, a salon wraca do zwykłego okresu próbnego (tanie AI); okres próbny się nie skraca. Pilotaż przysługuje raz: po wyłączeniu nie da się go włączyć ponownie.`}
           </DialogDescription>
         </DialogHeader>
 

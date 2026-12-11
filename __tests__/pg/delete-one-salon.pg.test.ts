@@ -382,7 +382,7 @@ describe.skipIf(!INTEGRATION_URL)("blok usunięcia jednego salonu na prawdziwym 
     await db.insert(schema.favoriteSalons).values({ clientUserId: sharedStaff, salonId: B.salonId });
     // Pracownica salonu A z kontem administratora, które włączyło pilotaż salonom A i B
     // (salon_subscriptions.pilot_set_by): ślad poza A, konto zostaje. Zachowana subskrypcja A
-    // traci pilot_set_by jawnie w bloku (konto nie jest usuwane, więc nie robi tego SET NULL).
+    // zachowuje pilot_set_by (dowód, kto przyznał warunki); SET NULL tylko przy usunięciu konta.
     pilotAdmin = `it-delsalon-${RUN}-pilot-admin`;
     await insertAccount(db, pilotAdmin);
     await db.insert(schema.employees).values({ salonId: A.salonId, userId: pilotAdmin, firstName: "IT", lastName: "Administratorka" });
@@ -577,15 +577,15 @@ describe.skipIf(!INTEGRATION_URL)("blok usunięcia jednego salonu na prawdziwym 
     });
 
     // Pilotaż: konto, które włączyło pilotaż salonowi B, zostaje; zachowana subskrypcja A
-    // ma pilot_set_by wyczyszczone przez blok, subskrypcja B bez zmian.
+    // zachowuje pilot_set_by (blok go nie zeruje), subskrypcja B bez zmian.
     const [pilot] = await observer.unsafe(
       `select (select count(*) from "user" where id = $1)::int as admin_kept,
-              (select count(*) from salon_subscriptions where salon_id = $2 and pilot_set_by is null)::int as a_cleared,
+              (select count(*) from salon_subscriptions where salon_id = $2 and pilot_set_by = $1)::int as a_kept,
               (select count(*) from salon_subscriptions where salon_id = $2)::int as a_rows,
               (select count(*) from salon_subscriptions where salon_id = $3 and pilot_set_by = $1)::int as b_kept`,
       [pilotAdmin, A.salonId, B.salonId],
     );
-    expect(pilot).toEqual({ admin_kept: 1, a_cleared: 1, a_rows: 1, b_kept: 1 });
+    expect(pilot).toEqual({ admin_kept: 1, a_kept: 1, a_rows: 1, b_kept: 1 });
   });
 
   it("ponowne uruchomienie po usunięciu: odmowa (salon nie ma już właściciela), baza bez zmian", async () => {

@@ -213,10 +213,10 @@ export const DELETE_SALON_SCOPES: Readonly<Record<string, DeleteSalonScope>> = {
     where: `${inSalon} AND NOT ${subscriptionHasPayments}`,
     anonymize: {
       where: `${inSalon} AND ${subscriptionHasPayments}`,
-      set: "status = 'canceled', canceled_at = coalesce(t.canceled_at, now()), scheduled_plan_id = NULL, scheduled_change_at = NULL, pilot_set_by = NULL",
-      done: "t.status = 'canceled' AND t.canceled_at IS NOT NULL AND t.scheduled_plan_id IS NULL AND t.scheduled_change_at IS NULL AND t.pilot_set_by IS NULL",
+      set: "status = 'canceled', canceled_at = coalesce(t.canceled_at, now()), scheduled_plan_id = NULL, scheduled_change_at = NULL",
+      done: "t.status = 'canceled' AND t.canceled_at IS NOT NULL AND t.scheduled_plan_id IS NULL AND t.scheduled_change_at IS NULL",
       reason:
-        "Subskrypcja z płatnościami jest rodzicem płatności (klucz obcy z kaskadą), więc zostaje jako anulowana, a subskrypcja bez płatności znika. Konto, które włączyło pilotaż, odpina blok jawnie (pilot_set_by = NULL), zamiast zostawiać to kaskadzie SET NULL.",
+        "Subskrypcja z płatnościami jest rodzicem płatności (klucz obcy z kaskadą), więc zostaje jako anulowana, a subskrypcja bez płatności znika. Identyfikator konta, które włączyło pilotaż (pilot_set_by), zostaje jako dowód, kto przyznał warunki; czyści go tylko SET NULL przy usunięciu tego konta.",
     },
   },
   salons: {
