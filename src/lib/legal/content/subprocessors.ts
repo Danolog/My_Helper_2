@@ -12,7 +12,7 @@ import { SUPPORT_CONTACT } from "@/lib/support-contact";
 import { type LegalTextChange, withLegalChanges } from "./variant";
 
 /** Lista podprocesorów bez płatnej subskrypcji. */
-export const SUBPROCESSORS_CONTENT_WITHOUT_PAYMENTS = `Stan na: 10.12.2026
+export const SUBPROCESSORS_CONTENT_WITHOUT_PAYMENTS = `Stan na: 11.12.2026
 
 Na tej liście są firmy, które przetwarzają dane osobowe w imieniu MyHelper, gdy świadczymy usługę. Firmy, które przetwarzają dane powierzone nam przez salony, są też w załączniku A do [umowy powierzenia przetwarzania danych](/dpa). Upstash, Inc. i Google Workspace przetwarzają wyłącznie dane, za które odpowiada MyHelper jako administrator (ochrona przed nadużyciami, poczta e-mail), dlatego nie ma ich w załączniku A. Tekst z darmowego narzędzia „opis profilu z AI” to też dane, za które odpowiada MyHelper, a nie salon.
 
@@ -26,7 +26,7 @@ O planowanej zmianie listy informujemy właścicieli salonów e-mailem co najmni
 | SMSAPI (LINK Mobility Poland sp. z o.o., Gliwice) | Polska | numer telefonu odbiorcy i treść SMS-a | zapasowa wysyłka SMS-ów: tylko wtedy, gdy wysyłka przez JustSend jest wyłączona | brak przekazania |
 | Resend (Plus Five Five, Inc.) | USA | adres e-mail odbiorcy, temat i treść wiadomości (w tym link do decyzji o zdjęciu z wizyty i do wycofania tej zgody, który pokazuje to zdjęcie), a przy bonie podarunkowym także załącznik PDF z kodem bonu, imieniem osoby obdarowanej i dedykacją | e-maile z aplikacji, w tym wiadomości salonów o wolnych terminach | EU-U.S. Data Privacy Framework (decyzja Komisji (UE) 2023/1795); firma jest na oficjalnej liście programu |
 | Upstash, Inc. | dane w regionie eu-central-1 (Frankfurt, Niemcy); spółka w USA | adres IP osoby sprawdzającej wolne terminy albo saldo bonu, korzystającej z opisu profilu z AI albo otwierającej link w sprawie zgody (zdjęcie z wizyty, wypisanie z wiadomości) oraz skrót (HMAC) adresu e-mail odbiorcy wiadomości o bonie, użyte jako klucze liczników | ochrona przed nadużyciami (dane, za które odpowiada MyHelper) | dostęp z USA (np. przy wsparciu technicznym) jest możliwy: standardowe klauzule umowne (decyzja Komisji (UE) 2021/914, moduł 2), włączone do umowy powierzenia z Upstash |
-| Google Workspace (Google LLC) | centra danych Google, także poza EOG, w tym w USA | adres e-mail nadawcy, treść wiadomości i załączniki przesłane na ${SUPPORT_CONTACT}, odpowiedzi MyHelper, zgłoszenia z formularza /beta | poczta e-mail MyHelper (dane, za które odpowiada MyHelper) | EU-U.S. Data Privacy Framework (decyzja Komisji (UE) 2023/1795); firma jest na oficjalnej liście programu; dodatkowo standardowe klauzule umowne w umowie z Google |
+| Google Workspace (Google Cloud Poland sp. z o.o., Warszawa; dane przetwarza też Google LLC, USA) | centra danych Google, także poza EOG, w tym w USA | adres e-mail nadawcy, treść wiadomości i załączniki przesłane na ${SUPPORT_CONTACT}, odpowiedzi MyHelper, zgłoszenia z formularza /beta | poczta e-mail MyHelper (dane, za które odpowiada MyHelper) | EU-U.S. Data Privacy Framework (decyzja Komisji (UE) 2023/1795); firma jest na oficjalnej liście programu; dodatkowo standardowe klauzule umowne w umowie z Google |
 
 Google może przechowywać zapytania do funkcji AI do 90 dni w Unii Europejskiej, wyłącznie w celu wykrywania nadużyć usługi, i w tym celu mogą je przejrzeć upoważnieni pracownicy Google.
 

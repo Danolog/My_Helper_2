@@ -41,11 +41,11 @@ export const PAID_DOCS_VERSION = "2026-12-11"; // dzień wdrożenia
  * Wersja (data) polityki prywatności z płatną subskrypcją. Osobna od regulaminu: polityki się
  * nie akceptuje, więc jej podbicie nie zmienia wersji regulaminu i nie daje 409 przy zakupie.
  */
-export const PRIVACY_VERSION_WITH_PAYMENTS = "2026-12-10"; // dzień wdrożenia
+export const PRIVACY_VERSION_WITH_PAYMENTS = "2026-12-11"; // dzień wdrożenia
 
 /** Wersje obowiązujące, dopóki płatna subskrypcja nie jest opublikowana. */
 export const TERMS_VERSION_WITHOUT_PAYMENTS = "2026-12-10";
-export const PRIVACY_VERSION_WITHOUT_PAYMENTS = "2026-12-10";
+export const PRIVACY_VERSION_WITHOUT_PAYMENTS = "2026-12-11";
 
 export type LegalDocumentKey =
   | "privacy"

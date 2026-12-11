@@ -28,6 +28,8 @@ import { parseLegalMarkdown, type LegalBlock, type LegalInline } from "@/lib/leg
 import { SUPPORT_CONTACT } from "@/lib/support-contact";
 
 const ANCHOR = "kontakt-z-salonami";
+const WORKSPACE_TABLE_NAME =
+  "Google Workspace (Google Cloud Poland sp. z o.o., Warszawa; dane przetwarza też Google LLC, USA)";
 const HEADING = `## Kontakt z salonami {#${ANCHOR}}`;
 
 type Heading = Extract<LegalBlock, { type: "heading" }>;
@@ -137,7 +139,7 @@ describe("Polityka prywatności: sekcja „Kontakt z salonami”", () => {
   it("dostawca poczty to Google Workspace, bez znacznika do uzupełnienia", () => {
     const section = salonContactSection(PRIVACY_CONTENT);
     expect(section).toContain(
-      `- **Google Workspace (Google)**: dostawca naszej poczty e-mail. Z tej skrzynki wysyłamy wiadomości do salonów i w niej odbieramy wiadomości na ${SUPPORT_CONTACT}. Google dostaje adres e-mail salonu i treść korespondencji. Dane mogą być przetwarzane także poza Europejskim Obszarem Gospodarczym, w tym w USA, przez Google LLC; podstawą przekazania jest decyzja Komisji Europejskiej o odpowiednim stopniu ochrony (EU-US Data Privacy Framework) i standardowe klauzule umowne.`,
+      `- **Google Workspace (Google Cloud Poland sp. z o.o., Warszawa)**: dostawca naszej poczty e-mail. Z tej skrzynki wysyłamy wiadomości do salonów i w niej odbieramy wiadomości na ${SUPPORT_CONTACT}. Google dostaje adres e-mail salonu i treść korespondencji. Dane mogą być przetwarzane także poza Europejskim Obszarem Gospodarczym, w tym w USA, przez Google LLC; podstawą przekazania jest decyzja Komisji Europejskiej o odpowiednim stopniu ochrony (EU-US Data Privacy Framework) i standardowe klauzule umowne.`,
     );
     expect(section).toContain("Przekazanie danych do USA (Resend, Upstash, Google Workspace) opisujemy w pkt 5.");
     expect(section).not.toContain("Dostawca naszej poczty e-mail");
@@ -167,14 +169,14 @@ describe("Polityka prywatności: sekcja „Kontakt z salonami”", () => {
     expect(section).not.toContain("Wersja 2");
   });
 
-  it("polityka ma datę 10.12.2026, a regulamin własną wersję (zmiana polityki nie daje 409 przy zakupie)", () => {
+  it("polityka i regulamin płatny mają datę 11.12.2026, każdy dokument własną stałą wersji", () => {
     expect(LEGAL_DOCUMENTS.terms.version).toBe(PAID_DOCS_VERSION);
     expect(PAID_DOCS_VERSION).toBe("2026-12-11");
-    expect(PRIVACY_VERSION_WITH_PAYMENTS).toBe("2026-12-10");
+    expect(PRIVACY_VERSION_WITH_PAYMENTS).toBe("2026-12-11");
     expect(LEGAL_DOCUMENTS.privacy.version).toBe(PRIVACY_VERSION_WITH_PAYMENTS);
-    expect(PRIVACY_CONTENT_WITH_PAYMENTS.startsWith("Wersja: 10.12.2026 · obowiązuje od: 10.12.2026\n")).toBe(true);
+    expect(PRIVACY_CONTENT_WITH_PAYMENTS.startsWith("Wersja: 11.12.2026 · obowiązuje od: 11.12.2026\n")).toBe(true);
     expect(PRIVACY_CONTENT).toContain(
-      "Zmiany z 10.12.2026: dodaliśmy część „Kontakt z salonami” o salonach, którym proponujemy udział w testach, oraz Google Workspace jako dostawcę naszej poczty e-mail (pkt 4 i 5).",
+      "Zmiany z 11.12.2026: w części „Kontakt z salonami” opisujemy pilotaż MyHelper zamiast bezpłatnych testów, poprawiliśmy nazwę spółki, z którą mamy umowę na Google Workspace, i uzupełniliśmy opis wiadomości w naszej poczcie (pkt 4 i 5).",
     );
   });
 });
@@ -193,12 +195,12 @@ describe("Polityka prywatności i podprocesorzy: Google Workspace (poczta e-mail
     ["z płatnościami", PRIVACY_CONTENT_WITH_PAYMENTS],
   ])("%s: pkt 4 ma wiersz Google Workspace przed odbiorcami numeru BLIK", (_name, content) => {
     const pkt4 = numberedSection(content, "## 4. Komu przekazujemy dane");
-    const row = pkt4.split("\n").find((line) => line.startsWith("| Google Workspace (Google) |"));
+    const row = pkt4.split("\n").find((line) => line.startsWith(`| ${WORKSPACE_TABLE_NAME} |`));
     expect(row).toBe(
-      `| Google Workspace (Google) | centra danych Google, także poza EOG, w tym w USA | adres e-mail nadawcy, treść wiadomości i załączniki przesłane na ${SUPPORT_CONTACT}, nasze odpowiedzi | poczta e-mail MyHelper: odpowiedzi na wiadomości, wnioski dotyczące danych osobowych, kontakt z salonami w sprawie testów |`,
+      `| ${WORKSPACE_TABLE_NAME} | centra danych Google, także poza EOG, w tym w USA | adres e-mail nadawcy, treść wiadomości i załączniki przesłane na ${SUPPORT_CONTACT}, nasze odpowiedzi i wiadomości, które sami wysyłamy | poczta e-mail MyHelper: odpowiedzi na wiadomości, wnioski dotyczące danych osobowych, kontakt z salonami w sprawie pilotażu |`,
     );
-    expect(pkt4.indexOf("| Google Workspace (Google) |")).toBeGreaterThan(pkt4.indexOf("| Upstash, Inc. |"));
-    expect(pkt4.indexOf("| Google Workspace (Google) |")).toBeLessThan(pkt4.indexOf("| **Każda osoba rezerwująca wizytę z zadatkiem"));
+    expect(pkt4.indexOf(`| ${WORKSPACE_TABLE_NAME} |`)).toBeGreaterThan(pkt4.indexOf("| Upstash, Inc. |"));
+    expect(pkt4.indexOf(`| ${WORKSPACE_TABLE_NAME} |`)).toBeLessThan(pkt4.indexOf("| **Każda osoba rezerwująca wizytę z zadatkiem"));
   });
 
   it.each([
@@ -206,7 +208,7 @@ describe("Polityka prywatności i podprocesorzy: Google Workspace (poczta e-mail
     ["z płatnościami", PRIVACY_CONTENT_WITH_PAYMENTS],
   ])("%s: pkt 5 ma Google LLC na liście transferów i podstawę DPF z SCC", (_name, content) => {
     const pkt5 = numberedSection(content, "## 5. Przekazywanie danych poza Europejski Obszar Gospodarczy");
-    expect(pkt5).toContain(`- **Google Workspace (Google LLC)**: poczta e-mail MyHelper, czyli wiadomości wysłane na ${SUPPORT_CONTACT} i nasze odpowiedzi`);
+    expect(pkt5).toContain(`- **Google Workspace (Google LLC)**: poczta e-mail MyHelper, czyli wiadomości wysłane na ${SUPPORT_CONTACT}, nasze odpowiedzi i wiadomości, które sami wysyłamy`);
     expect(pkt5).toContain(
       "Podstawą przekazania danych do Google LLC jest ta sama decyzja o **EU-U.S. Data Privacy Framework**. Google LLC jest na oficjalnej liście programu, a umowa z Google zawiera dodatkowo standardowe klauzule umowne.",
     );
@@ -218,7 +220,7 @@ describe("Polityka prywatności i podprocesorzy: Google Workspace (poczta e-mail
   it("pkt 5 bez płatności: Upstash, potem Google Workspace jako ostatni punkt listy", () => {
     const pkt5 = numberedSection(PRIVACY_CONTENT_WITHOUT_PAYMENTS, "## 5. Przekazywanie danych poza Europejski Obszar Gospodarczy");
     expect(pkt5).toContain(
-      `w tym przez spółkę w USA (np. przy wsparciu technicznym);\n- **Google Workspace (Google LLC)**: poczta e-mail MyHelper, czyli wiadomości wysłane na ${SUPPORT_CONTACT} i nasze odpowiedzi.\n\n`,
+      `w tym przez spółkę w USA (np. przy wsparciu technicznym);\n- **Google Workspace (Google LLC)**: poczta e-mail MyHelper, czyli wiadomości wysłane na ${SUPPORT_CONTACT}, nasze odpowiedzi i wiadomości, które sami wysyłamy.\n\n`,
     );
   });
 
@@ -229,7 +231,7 @@ describe("Polityka prywatności i podprocesorzy: Google Workspace (poczta e-mail
     );
     expect(order.every((index) => index > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(pkt5).toContain("i nasze odpowiedzi;\n- **Stripe, Inc.**");
+    expect(pkt5).toContain("nasze odpowiedzi i wiadomości, które sami wysyłamy;\n- **Stripe, Inc.**");
     expect(pkt5).toContain("dane z faktur za plan.\n\n");
     expect(pkt5).toContain(
       "włączone do umowy powierzenia z Upstash. Podstawą przekazania danych do Stripe, Inc. i do podwykonawców Fakturowni w USA jest ta sama decyzja",
@@ -239,10 +241,10 @@ describe("Polityka prywatności i podprocesorzy: Google Workspace (poczta e-mail
   it.each([
     ["bez płatności", SUBPROCESSORS_CONTENT_WITHOUT_PAYMENTS],
     ["z płatnościami", SUBPROCESSORS_CONTENT_WITH_PAYMENTS],
-  ])("%s: lista podprocesorów ma wiersz Google Workspace po Upstash i datę 10.12.2026", (_name, content) => {
-    expect(content.startsWith("Stan na: 10.12.2026\n")).toBe(true);
+  ])("%s: lista podprocesorów ma wiersz Google Workspace po Upstash i datę 11.12.2026", (_name, content) => {
+    expect(content.startsWith("Stan na: 11.12.2026\n")).toBe(true);
     const rows = content.split("\n");
-    const google = rows.findIndex((row) => row.startsWith("| Google Workspace (Google LLC) |"));
+    const google = rows.findIndex((row) => row.startsWith(`| ${WORKSPACE_TABLE_NAME} |`));
     const upstash = rows.findIndex((row) => row.startsWith("| Upstash, Inc. |"));
     expect(google).toBe(upstash + 1);
     expect(rows[google]).toContain("EU-U.S. Data Privacy Framework (decyzja Komisji (UE) 2023/1795)");

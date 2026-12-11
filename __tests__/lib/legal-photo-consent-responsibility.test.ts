@@ -51,9 +51,10 @@ describe("odpowiedzialność salonu za dane kontaktowe i zgody na zdjęcia", () 
     expect(TERMS_CONTENT_WITHOUT_PAYMENTS).toContain(`8. ${RESPONSIBILITY}`);
   });
 
-  it("polityka prywatności: wersja bez płatności 10.12.2026 (zdjęcia z wizyt i wiadomości o wolnych terminach), obowiązuje wersja płatna", () => {
-    expect(PRIVACY_VERSION_WITHOUT_PAYMENTS).toBe("2026-12-10");
-    expect(PRIVACY_CONTENT_WITHOUT_PAYMENTS.startsWith("Wersja: 10.12.2026 · obowiązuje od: 10.12.2026\n")).toBe(true);
+  // Polityka dostała wersję 11.12.2026 (pilotaż, Google Cloud Poland); zdania o zdjęciach zostały.
+  it("polityka prywatności: wersja bez płatności 11.12.2026 (zdjęcia z wizyt i wiadomości o wolnych terminach), obowiązuje wersja płatna", () => {
+    expect(PRIVACY_VERSION_WITHOUT_PAYMENTS).toBe("2026-12-11");
+    expect(PRIVACY_CONTENT_WITHOUT_PAYMENTS.startsWith("Wersja: 11.12.2026 · obowiązuje od: 11.12.2026\n")).toBe(true);
     expect(LEGAL_DOCUMENTS.privacy.version).toBe(PRIVACY_VERSION_WITH_PAYMENTS);
   });
 });
