@@ -71,6 +71,15 @@ describe("aiPlanSlugFor i aiTierFor — salon pilotażowy", () => {
     expect(aiPlanSlugFor(access)).toBeNull();
   });
 
+  it("przełącznik planów wyłączony: pilot (jak każdy salon) → pro; pełne AI nadal tylko przy pełnym dostępie", () => {
+    const full = { mode: "full", state: "trialing", planSlug: "basic", pilot: true };
+    const readOnly = { mode: "read_only", state: "expired", planSlug: null, pilot: true };
+    expect(planScopeFor(full, false)).toBe("pro");
+    expect(planScopeFor(readOnly, false)).toBe("pro");
+    expect(aiPlanSlugFor(full)).toBe("pro");
+    expect(aiPlanSlugFor(readOnly)).toBeNull();
+  });
+
   it("gałąź pilota w planScopeFor działa niezależnie od reguły okresu próbnego", () => {
     // Stan spoza okresu próbnego z oznaczeniem — dziś nie powstaje z wierszy,
     // ale reguła zakresu nie może zależeć od tego, że pilot zawsze jest trialing.

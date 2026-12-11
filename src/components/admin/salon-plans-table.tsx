@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { mutationFetch } from "@/lib/api-client";
 import { isDemoSalon } from "@/lib/demo-salon";
-import { isTrialRunning } from "@/lib/subscription-predicates";
+import { isPilotRunning, isTrialRunning } from "@/lib/subscription-predicates";
 import { ExtendTrialDialog, canExtendTrial } from "./extend-trial-dialog";
 import { SalonPilotDialog, canChangePilot } from "./salon-pilot-dialog";
 
@@ -58,6 +58,17 @@ export function disabledReason(row: SalonPlanRow): string | null {
 export function isTrialExpired(row: SalonPlanRow, now: number = Date.now()): boolean {
   if (row.status !== "trialing") return false;
   return !isTrialRunning(row.trialEndsAt, new Date(now));
+}
+
+/**
+ * Opis pilotażu w tabeli: „—” bez oznaczenia, „do dd.mm.rrrr” w trakcie,
+ * „zakończony dd.mm.rrrr” po terminie (oznaczenie zostaje do wyłączenia).
+ * Termin jak w dostępie salonu (`isPilotRunning`): „dokładnie teraz” = koniec.
+ */
+export function pilotLabel(row: SalonPlanRow, now: number = Date.now()): string {
+  if (!row.pilotEndsAt) return "—";
+  const day = formatDate(row.pilotEndsAt);
+  return isPilotRunning(row.pilotEndsAt, new Date(now)) ? `do ${day}` : `zakończony ${day}`;
 }
 
 function formatDate(iso: string | null): string {
@@ -181,7 +192,7 @@ export function SalonPlansTable({ initialRows }: { initialRows: SalonPlanRow[] }
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex flex-col items-start gap-1" data-testid={`salon-pilot-${row.id}`}>
-                    {row.pilotEndsAt ? `do ${formatDate(row.pilotEndsAt)}` : "—"}
+                    {pilotLabel(row)}
                     {canChangePilot(row) && (
                       <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setPilotId(row.id)}>
                         {row.pilotEndsAt ? "Wyłącz" : "Włącz"}

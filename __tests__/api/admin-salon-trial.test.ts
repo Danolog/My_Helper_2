@@ -258,6 +258,16 @@ describe("niezmienniki: tylko trialing, nie skraca, bez Stripe", () => {
     expect(extendedLogs()).toEqual([]);
   });
 
+  it("409 STRIPE_MANAGED: tekst odmowy tej trasy (przedłużenie), nie wspólny", async () => {
+    queueHappyPath(currentRow({ stripeSubscriptionId: "sub_live_1" }));
+    const { body } = await post(valid());
+    expect(body).toEqual({
+      success: false,
+      code: "STRIPE_MANAGED",
+      error: "Okres próbny prowadzi Stripe, przedłużenie w panelu jest wyłączone",
+    });
+  });
+
   it("409: zapis warunkowy nie objął wiersza (pusty returning) → bez śladu", async () => {
     queueHappyPath();
     const original = f.db.transaction;

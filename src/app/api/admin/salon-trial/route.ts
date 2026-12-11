@@ -6,7 +6,13 @@ import { DEMO_SALON_CODE, isDemoSalon } from "@/lib/demo-salon";
 import { logger } from "@/lib/logger";
 import { toErrorIdentity } from "@/lib/safe-error";
 import { salonSubscriptions } from "@/lib/schema";
-import { lockTrialRowInTx, trialEndsBefore, trialEntryInTx, trialRowWriteCondition } from "@/lib/server/admin-trial";
+import {
+  TRIAL_ROW_REFUSALS,
+  lockTrialRowInTx,
+  trialEndsBefore,
+  trialEntryInTx,
+  trialRowWriteCondition,
+} from "@/lib/server/admin-trial";
 // Odczyt bieżącego wiersza i zapis pod blokadą salonu (jak przełącznik planu):
 // bez przeplotu z potwierdzeniem zakupu i webhookiem, które biorą tę samą blokadę.
 import { isSubscriptionLockFailure, withSalonSubscriptionLock } from "@/lib/subscription-locks";
@@ -41,8 +47,10 @@ import { isSubscriptionLockFailure, withSalonSubscriptionLock } from "@/lib/subs
  * zapisu nadaje logger.
  */
 
-// NOT_IN_TRIAL i STRIPE_MANAGED: wspólne odmowy z `lockTrialRowInTx` (src/lib/server/admin-trial.ts).
+// NOT_IN_TRIAL i 404: wspólne odmowy z `lockTrialRowInTx` (src/lib/server/admin-trial.ts).
+// STRIPE_MANAGED: ten sam kod, tekst tej trasy (sprzed wydzielenia rdzenia).
 const CONFLICT = {
+  stripe: { code: "STRIPE_MANAGED", error: "Okres próbny prowadzi Stripe, przedłużenie w panelu jest wyłączone" },
   notExtended: {
     code: "TRIAL_NOT_EXTENDED",
     error: "Nowa data musi być późniejsza niż obecny koniec okresu próbnego",
@@ -86,7 +94,10 @@ export async function POST(request: Request) {
       // początku POST; forSalon (w helperze) ustawia kontekst RLS tego salonu.
       result = await withSalonSubscriptionLock(salonId, async (tx) => {
         const lock = await lockTrialRowInTx(tx, salonId);
-        if (!lock.ok) return fail(lock.refusal.status, lock.refusal.body);
+        if (!lock.ok) {
+          if (lock.refusal === TRIAL_ROW_REFUSALS.stripe) return fail(409, CONFLICT.stripe);
+          return fail(lock.refusal.status, lock.refusal.body);
+        }
         const { salon, current } = lock;
         if (current.trialEndsAt && current.trialEndsAt.getTime() >= newTrialEndsAt.getTime()) {
           return fail(409, CONFLICT.notExtended);

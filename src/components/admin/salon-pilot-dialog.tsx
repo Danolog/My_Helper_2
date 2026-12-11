@@ -24,6 +24,7 @@ import {
 } from "@/lib/admin-salon-pilot";
 import { TRIAL_EXTENSION_REASON_MAX } from "@/lib/admin-trial-extension";
 import { mutationFetch } from "@/lib/api-client";
+import { isPilotRunning } from "@/lib/subscription-predicates";
 import { canExtendTrial } from "./extend-trial-dialog";
 import type { SalonPlanRow } from "./salon-plans-table";
 
@@ -158,7 +159,9 @@ export function SalonPilotDialog({
           <DialogDescription>
             {enabling
               ? `${row.name}. Plan Pro z pełnym AI przez ${PILOT_DURATION_MONTHS} miesiące, do ${formatDay(lastDay)} (włącznie). Okres próbny trwa co najmniej do tego dnia. Włącz dopiero po akceptacji warunków przez salon.`
-              : `${row.name}. Pilotaż do ${formatIso(row.pilotEndsAt)}. Po wyłączeniu salon wraca do zwykłego okresu próbnego (tanie AI), okres próbny się nie skraca.`}
+              : isPilotRunning(row.pilotEndsAt, now)
+                ? `${row.name}. Pilotaż do ${formatIso(row.pilotEndsAt)}. Po wyłączeniu salon wraca do zwykłego okresu próbnego (tanie AI), okres próbny się nie skraca.`
+                : `${row.name}. Pilotaż zakończył się ${formatIso(row.pilotEndsAt)}. Wyłączenie zdejmuje oznaczenie; potem można włączyć pilotaż ponownie.`}
           </DialogDescription>
         </DialogHeader>
 

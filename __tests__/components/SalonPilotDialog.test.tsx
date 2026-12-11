@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { canChangePilot } from "@/components/admin/salon-pilot-dialog";
-import { SalonPlansTable, type SalonPlanRow } from "@/components/admin/salon-plans-table";
+import { SalonPlansTable, pilotLabel, type SalonPlanRow } from "@/components/admin/salon-plans-table";
 import { DEMO_SALON_ID } from "@/lib/demo-salon";
 
 const { mockMutationFetch } = vi.hoisted(() => ({ mockMutationFetch: vi.fn() }));
@@ -83,6 +83,25 @@ describe("canChangePilot — te same warunki co trasa", () => {
     expect(pilotCell("s-pilot").getByText("do 10.02.2027")).toBeInTheDocument();
     expect(pilotCell("s-pilot").getByRole("button", { name: "Wyłącz" })).toBeEnabled();
     expect(pilotCell("s-active").queryByRole("button")).not.toBeInTheDocument();
+  });
+});
+
+describe("pilotLabel — trwający i zakończony pilotaż", () => {
+  const now = NOW.getTime();
+  it.each([
+    ["bez oznaczenia", null, "—"],
+    ["w trakcie", PILOT_END, "do 10.02.2027"],
+    ["dokładnie teraz (koniec)", NOW.toISOString(), "zakończony 10.12.2026"],
+    ["po terminie", "2026-12-01T22:59:59.999Z", "zakończony 01.12.2026"],
+  ])("%s → %s", (_n, pilotEndsAt, expected) => {
+    expect(pilotLabel(makeRow({ pilotEndsAt }), now)).toBe(expected);
+  });
+
+  it("tabela i okno odróżniają zakończony pilotaż od trwającego", () => {
+    render(<SalonPlansTable initialRows={[makeRow({ pilotEndsAt: "2026-12-01T22:59:59.999Z" })]} />);
+    expect(pilotCell("s-trial").getByText("zakończony 01.12.2026")).toBeInTheDocument();
+    fireEvent.click(pilotCell("s-trial").getByRole("button", { name: "Wyłącz" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("Pilotaż zakończył się 01.12.2026");
   });
 });
 
