@@ -3,7 +3,8 @@
  * (tak jak zgoda zbierana na stronie /beta), nie o bezpłatnych testach; Google Workspace
  * ma nazwę spółki, z którą mamy umowę (Google Cloud Poland sp. z o.o.), a przekazanie do USA
  * zostaje przy Google LLC; poczta obejmuje też wiadomości, które sami wysyłamy.
- * Nowa wersja polityki nie zmienia wersji regulaminu, więc zakup planu nie dostaje 409.
+ * Polityka ma własną stałą wersji: zakup planu sprawdza tylko wersję regulaminu i umowy powierzenia.
+ * Regulamin płatny ma od #874 tę samą datę (11.12.2026), ale z własnej stałej.
  */
 import { describe, expect, it } from "vitest";
 import { checkLegalAcceptance, requiredLegalVersions } from "@/lib/legal/acceptance";
@@ -52,7 +53,7 @@ function numberedSection(content: string, heading: string): string {
   return content.slice(start, end === -1 ? undefined : end);
 }
 
-describe("polityka prywatności: wersja 11.12.2026 bez 409 przy zakupie", () => {
+describe("polityka prywatności: wersja 11.12.2026, zgoda przy zakupie liczy tylko regulamin i umowę powierzenia", () => {
   it.each(VARIANTS)("%s: nagłówek z nową datą", (_name, content) => {
     expect(content.startsWith("Wersja: 11.12.2026 · obowiązuje od: 11.12.2026\n")).toBe(true);
   });
@@ -63,8 +64,8 @@ describe("polityka prywatności: wersja 11.12.2026 bez 409 przy zakupie", () => 
     expect(LEGAL_DOCUMENTS.privacy.version).toBe("2026-12-11");
   });
 
-  it("regulamin zostaje w wersji 09.12.2026: zgoda przy zakupie i wymagane wersje bez zmian", () => {
-    expect(PAID_DOCS_VERSION).toBe("2026-12-09");
+  it("regulamin w wersji 11.12.2026 (#874): zgoda przy zakupie i wymagane wersje z regulaminu", () => {
+    expect(PAID_DOCS_VERSION).toBe("2026-12-11");
     expect(LEGAL_DOCUMENTS.terms.version).toBe(PAID_DOCS_VERSION);
     expect(checkoutTermsConsent()?.version).toBe(PAID_DOCS_VERSION);
     expect(requiredLegalVersions()).toEqual({ terms: PAID_DOCS_VERSION, dpa: LEGAL_DOCUMENTS.dpa.version });
@@ -75,9 +76,9 @@ describe("polityka prywatności: wersja 11.12.2026 bez 409 przy zakupie", () => 
     expect(check.ok).toBe(true);
   });
 
-  it("zgoda z wersją polityki zamiast regulaminu nadal dostaje odmowę (kontrola błędu)", () => {
+  it("zgoda z poprzednią wersją regulaminu (09.12.2026) dostaje odmowę (kontrola błędu)", () => {
     const check = checkLegalAcceptance(
-      { termsVersion: PRIVACY_VERSION_WITH_PAYMENTS, dpaVersion: LEGAL_DOCUMENTS.dpa.version ?? undefined, acceptanceSource: "create_salon" },
+      { termsVersion: "2026-12-09", dpaVersion: LEGAL_DOCUMENTS.dpa.version ?? undefined, acceptanceSource: "create_salon" },
       requiredLegalVersions(),
     );
     expect(check.ok).toBe(false);

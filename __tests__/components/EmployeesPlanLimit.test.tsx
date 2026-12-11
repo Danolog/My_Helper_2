@@ -88,7 +88,7 @@ describe("Pracownicy — limit osób planu Basic", () => {
     expect(add).toHaveAttribute("aria-describedby", reason.id);
     expect(reason).toHaveTextContent("Plan Basic obejmuje najwyżej 2 osoby przyjmujące klientów.");
     expect(reason).toHaveTextContent("Recepcję możesz dodać bez limitu.");
-    expect(screen.getByRole("link", { name: "Dodaj recepcję" })).toHaveAttribute("href", "/dashboard/employees/add");
+    expect(screen.getByRole("link", { name: "Dodaj recepcję" })).toHaveAttribute("href", "/dashboard/employees/add?role=reception");
     expect(screen.getByRole("link", { name: "Zobacz plan Pro" })).toHaveAttribute("href", "/dashboard/subscription");
   });
 

@@ -73,22 +73,45 @@ const SALON_SLUG = "beauty-studio-demo";
 const TRIAL_EXPIRED_OWNER_USER_ID = "test-owner-user-id-00002";
 const TRIAL_EXPIRED_SALON_ID = "00000000-0000-4000-8000-000000000002";
 const TRIAL_EXPIRED_SALON_SLUG = "salon-po-okresie-probnym";
+// Trzeci właściciel i jego salon na aktywnym planie Basic z jedną osobą przyjmującą
+// (właścicielka). E2E zakresu Basic: tests/dashboard/plan-basic.spec.ts, zakup planu
+// i testy subskrypcji zakładające Basic (sesja tests/.auth/owner-basic.json).
+const BASIC_OWNER_USER_ID = "test-owner-user-id-00003";
+const BASIC_SALON_ID = "00000000-0000-4000-8000-000000000003";
+const BASIC_SALON_SLUG = "salon-basic-test";
+const BASIC_SALON_ROWS = {
+  ownerEmployeeId: "00000000-0000-4000-8000-e00000000004",
+  categoryId: "00000000-0000-4000-8000-ca0000000002",
+  serviceId: "00000000-0000-4000-8000-5e0000000005",
+  dpaAcceptanceId: "00000000-0000-4000-8000-da0000000003",
+} as const;
 
-// Po jednym wierszu subskrypcji na salon seeda, plan Basic, bez identyfikatorów Stripe.
-// Salon testowy: active bez dat okresu (pełny dostęp niezależnie od dat). Salon po okresie
-// próbnym: trialing ze stałym terminem w przeszłości.
+// Po jednym wierszu subskrypcji na salon seeda, bez identyfikatorów Stripe.
+// Salon testowy: active na Pro bez dat okresu (pełny dostęp niezależnie od dat; E2E
+// sprawdza pełny produkt — magazyn, promocje, raporty zaawansowane, trzy osoby).
+// Salon po okresie próbnym: trialing ze stałym terminem w przeszłości. Salon Basic:
+// active na Basic bez dat okresu, jedna osoba przyjmująca (stan osiągalny na produkcji).
 const SEED_SUBSCRIPTIONS = [
   {
     id: "00000000-0000-4000-8000-5b5000000001",
     salonId: SALON_ID,
     status: "active",
     trialEndsAt: null,
+    planSlug: "pro",
   },
   {
     id: "00000000-0000-4000-8000-5b5000000002",
     salonId: TRIAL_EXPIRED_SALON_ID,
     status: "trialing",
     trialEndsAt: new Date("2026-01-01T00:00:00.000Z"),
+    planSlug: "basic",
+  },
+  {
+    id: "00000000-0000-4000-8000-5b5000000003",
+    salonId: BASIC_SALON_ID,
+    status: "active",
+    trialEndsAt: null,
+    planSlug: "basic",
   },
 ] as const;
 
@@ -655,20 +678,139 @@ async function seed() {
 
   console.log("[seed-test] Created trial-expired owner + salon");
 
-  // 10. Subskrypcje salonów seeda: po seedzie każdy z dwóch salonów ma dokładnie jeden
+  // 9b. Trzeci właściciel i salon na planie Basic: jedna osoba przyjmująca klientów
+  // (właścicielka, konto powiązane), jedna usługa (bez niej strona „Dziś” przy włączonym
+  // kreatorze przekierowuje na /dashboard/start) i akceptacja DPA jak przy zakładaniu
+  // salonu. Bez adresu i telefonu: salon nie trafia na publiczną listę salonów.
+  const basicOwnerPasswordHash = await hashPassword("TestPassword123!");
+
+  await db
+    .insert(user)
+    .values({
+      id: BASIC_OWNER_USER_ID,
+      name: "Test Owner Basic",
+      email: "owner-basic@test.com",
+      emailVerified: true,
+      role: "owner",
+    })
+    .onConflictDoUpdate({
+      target: user.id,
+      set: { name: "Test Owner Basic", emailVerified: true, role: "owner" },
+    });
+
+  await db
+    .insert(account)
+    .values({
+      id: "test-owner-account-00003",
+      accountId: BASIC_OWNER_USER_ID,
+      providerId: "credential",
+      userId: BASIC_OWNER_USER_ID,
+      password: basicOwnerPasswordHash,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    })
+    .onConflictDoUpdate({
+      target: account.id,
+      set: { password: basicOwnerPasswordHash, updatedAt: new Date() },
+    });
+
+  await db
+    .insert(verification)
+    .values({
+      id: "test-owner-email-verify-003",
+      identifier: "owner-basic@test.com",
+      value: "email-verified",
+      expiresAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    })
+    .onConflictDoUpdate({
+      target: verification.id,
+      set: { identifier: "owner-basic@test.com", updatedAt: new Date() },
+    });
+
+  await db
+    .insert(salons)
+    .values({
+      id: BASIC_SALON_ID,
+      name: "Salon Basic Test",
+      phone: null,
+      address: null,
+      industryType: "beauty_salon",
+      ownerId: BASIC_OWNER_USER_ID,
+      slug: BASIC_SALON_SLUG,
+    })
+    .onConflictDoUpdate({
+      target: salons.id,
+      set: { name: "Salon Basic Test", phone: null, address: null, ownerId: BASIC_OWNER_USER_ID, slug: BASIC_SALON_SLUG },
+    });
+
+  await db
+    .insert(legalAcceptances)
+    .values({
+      id: BASIC_SALON_ROWS.dpaAcceptanceId,
+      salonId: BASIC_SALON_ID,
+      userId: BASIC_OWNER_USER_ID,
+      document: "dpa",
+      version: dpaVersion,
+      source: "create_salon",
+    })
+    .onConflictDoNothing({ target: legalAcceptances.id });
+
+  await db
+    .insert(employees)
+    .values({
+      id: BASIC_SALON_ROWS.ownerEmployeeId,
+      salonId: BASIC_SALON_ID,
+      firstName: "Beata",
+      lastName: "Bazowa",
+      color: "#8b5cf6",
+      role: "owner",
+      isActive: true,
+      userId: BASIC_OWNER_USER_ID,
+    })
+    .onConflictDoUpdate({
+      target: employees.id,
+      set: { firstName: "Beata", lastName: "Bazowa", role: "owner", isActive: true, salonId: BASIC_SALON_ID },
+    });
+
+  await db
+    .insert(serviceCategories)
+    .values({ id: BASIC_SALON_ROWS.categoryId, salonId: BASIC_SALON_ID, name: "Fryzjerstwo" })
+    .onConflictDoUpdate({ target: serviceCategories.id, set: { name: "Fryzjerstwo" } });
+
+  await db
+    .insert(services)
+    .values({
+      id: BASIC_SALON_ROWS.serviceId,
+      salonId: BASIC_SALON_ID,
+      name: "Strzyzenie damskie",
+      basePrice: "80",
+      baseDuration: 60,
+      categoryId: BASIC_SALON_ROWS.categoryId,
+      isActive: true,
+    })
+    .onConflictDoUpdate({ target: services.id, set: { name: "Strzyzenie damskie", isActive: true } });
+
+  console.log("[seed-test] Created Basic owner + salon (1 bookable person, 1 service, DPA)");
+
+  // 10. Subskrypcje salonów seeda: po seedzie każdy z trzech salonów ma dokładnie jeden
   // wiersz — ten z SEED_SUBSCRIPTIONS. W jednej transakcji: usunięcie pozostałych wierszy
-  // TYLKO tych dwóch salonów (indeks częściowy: jeden trialing/active na salon), potem
+  // TYLKO tych trzech salonów (indeks częściowy: jeden trialing/active na salon), potem
   // wstawienie albo nadpisanie po stałym identyfikatorze.
-  // Identyfikator planu odczytany po slug (plan mógł istnieć przed seedPlans z innym id).
-  const [basicPlan] = await sql<{ id: string }[]>`select id from subscription_plans where slug = 'basic' limit 1`;
-  if (!basicPlan) throw new Error("Brak planu basic po seedPlans");
+  // Identyfikatory planów odczytane po slug (plan mógł istnieć przed seedPlans z innym id).
+  const planRows = await sql<{ id: string; slug: string }[]>`select id, slug from subscription_plans where slug in ('basic', 'pro')`;
+  const planIdBySlug = new Map(planRows.map((p) => [p.slug, p.id]));
+  for (const slug of ["basic", "pro"]) {
+    if (!planIdBySlug.has(slug)) throw new Error(`Brak planu ${slug} po seedPlans`);
+  }
 
   await db.transaction(async (tx) => {
     await tx
       .delete(salonSubscriptions)
       .where(
         and(
-          inArray(salonSubscriptions.salonId, [SALON_ID, TRIAL_EXPIRED_SALON_ID]),
+          inArray(salonSubscriptions.salonId, [SALON_ID, TRIAL_EXPIRED_SALON_ID, BASIC_SALON_ID]),
           notInArray(
             salonSubscriptions.id,
             SEED_SUBSCRIPTIONS.map((s) => s.id),
@@ -677,9 +819,11 @@ async function seed() {
       );
 
     for (const sub of SEED_SUBSCRIPTIONS) {
+      const planId = planIdBySlug.get(sub.planSlug);
+      if (!planId) throw new Error(`Brak planu ${sub.planSlug} po seedPlans`);
       const row = {
         salonId: sub.salonId,
-        planId: basicPlan.id,
+        planId,
         stripeSubscriptionId: null,
         stripeCustomerId: null,
         status: sub.status,
@@ -697,7 +841,7 @@ async function seed() {
     }
   });
 
-  console.log("[seed-test] Ensured 2 salon subscriptions (active Basic, trialing Basic after trial end)");
+  console.log("[seed-test] Ensured 3 salon subscriptions (active Pro, trialing Basic after trial end, active Basic)");
 
   console.log("[seed-test] Seed completed successfully!");
   await sql.end();

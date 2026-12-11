@@ -26,6 +26,12 @@ import {
 } from "@/lib/features";
 import { frozenModuleResponse, frozenPromotionTypeResponse } from "@/lib/server/frozen-guard";
 
+// Test sprawdza logikę trasy, nie plan: salon z zakresem Pro (przełącznik planów
+// wyłączony w atrapie). Zakres Basic sprawdzają testy bramek planu.
+vi.mock("@/lib/plan-access", async (importOriginal) =>
+  (await import("../helpers/plan-tiers-off")).planAccessWithTiersOff(importOriginal),
+);
+
 const { selectQueue } = vi.hoisted(() => ({ selectQueue: [] as unknown[][] }));
 
 // Jedna kolejka wyników dla tx.select: trasa check-happy-hours i

@@ -127,8 +127,8 @@ describe("planScopeFor — przełącznik wyłączony (zachowanie sprzed planów)
     expect(planScopeFor(a)).toBe(planScopeFor(a, PLAN_TIERS_ENFORCED));
   });
 
-  it("przełącznik jest dziś wyłączony: włącza go dopiero wdrożenie z regulaminem i listami funkcji", () => {
-    expect(PLAN_TIERS_ENFORCED).toBe(false);
+  it("przełącznik jest włączony razem z regulaminem i listami funkcji (plan-tiers-terms.test.ts)", () => {
+    expect(PLAN_TIERS_ENFORCED).toBe(true);
   });
 });
 

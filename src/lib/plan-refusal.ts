@@ -3,26 +3,23 @@
  * teksty i rozpoznanie odmowy. Moduł bez zależności serwerowych (jak
  * `@/lib/plan-access`), bezpieczny dla przeglądarki.
  *
- * Kody wysyła serwer: `PLAN_UPGRADE_REQUIRED` i `EMPLOYEE_LIMIT_REACHED`
- * (`@/lib/plan-access`, bramka `@/lib/server/plan-gate`), a także
- * `EMPLOYEE_SLOT_BUSY` (blokada limitu osób zajęta dłużej niż limit czekania)
- * i `EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN` (zakup Basic przy zbyt wielu osobach).
+ * Kody odmów i tekst odmowy zejścia na Basic są w jednym miejscu,
+ * `@/lib/plan-access` (tam też `EMPLOYEE_SLOT_BUSY`,
+ * `EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN` i `employeeLimitExceededForPlanMessage`);
+ * ten moduł ich nie kopiuje, tylko rozpoznaje odmowy w odpowiedziach.
  */
 import {
-  BASIC_EMPLOYEE_LIMIT,
   EMPLOYEE_LIMIT_REACHED_CODE,
   EMPLOYEE_LIMIT_REACHED_MESSAGE,
+  EMPLOYEE_SLOT_BUSY_CODE,
   PLAN_UPGRADE_REQUIRED_CODE,
 } from "@/lib/plan-access";
 
-/** Kod 503: inna zmiana zespołu salonu trzymała blokadę limitu osób; nic nie zapisano. */
-export const EMPLOYEE_SLOT_BUSY_CODE = "EMPLOYEE_SLOT_BUSY";
-
-/** Kod 409 trasy zakupu: plan docelowy (Basic) ma limit osób niższy niż liczba osób w salonie. */
-export const EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN_CODE = "EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN";
-
 /** Komunikat strony raportu zaawansowanego po 403 `PLAN_UPGRADE_REQUIRED`. */
 export const REPORT_PRO_ONLY_MESSAGE = "Ten raport jest w planie Pro.";
+
+/** Komunikat rezerwacji z panelu, gdy serwer odmówił kodu rabatowego z powodu planu. */
+export const PROMO_CODE_PRO_ONLY_MESSAGE = "Kody rabatowe są w planie Pro.";
 
 /** Odpowiedź API odmówiła funkcji, bo salon nie ma planu Pro. */
 export class PlanUpgradeRequiredError extends Error {
@@ -44,6 +41,11 @@ function errorTextOf(body: unknown): string | null {
   if (body === null || typeof body !== "object") return null;
   const error = (body as { error?: unknown }).error;
   return typeof error === "string" && error.trim() !== "" ? error : null;
+}
+
+/** Czy odpowiedź (status i odczytana treść) to 403 `PLAN_UPGRADE_REQUIRED`. */
+export function isPlanUpgradeRequired(status: number, body: unknown): boolean {
+  return status === 403 && codeOf(body) === PLAN_UPGRADE_REQUIRED_CODE;
 }
 
 /**
@@ -99,14 +101,4 @@ export function employeeChangeRefusal(status: number, body: unknown): EmployeeCh
     };
   }
   return null;
-}
-
-/**
- * Wyjaśnienie przy zablokowanym wyborze Basic w zakupie planu. `staff` —
- * liczba osób przyjmujących klientów z serwera albo null, gdy znamy tylko
- * odmowę trasy zakupu.
- */
-export function basicPlanStaffBlockText(staff: number | null): string {
-  const now = staff === null ? "a w salonie jest ich więcej" : `a w salonie jest ich teraz ${staff}`;
-  return `Plan Basic obejmuje najwyżej ${BASIC_EMPLOYEE_LIMIT} osoby przyjmujące klientów, ${now}. Wybierz plan Pro albo dezaktywuj nadmiarowe osoby w Pracownikach.`;
 }

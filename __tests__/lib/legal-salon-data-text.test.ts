@@ -55,8 +55,8 @@ describe("polityka prywatności — dane salonu podawane przy zakładaniu salonu
 });
 
 describe("regulamin — pkt 12.10 bez planu wybieranego przy zakładaniu salonu", () => {
-  it("okres próbny na planie Basic, bez „planu wybranego przy zakładaniu salonu”", () => {
+  it("okres próbny z funkcjami planu Pro, bez „planu wybranego przy zakładaniu salonu”", () => {
     expect(TERMS_CONTENT).not.toContain("plan wybrany przy zakładaniu salonu");
-    expect(TERMS_CONTENT).toContain("10. **Zmiana planu.** Okres próbny salon zaczyna na planie Basic.");
+    expect(TERMS_CONTENT).toContain("10. **Zmiana planu.** W okresie próbnym salon ma funkcje planu Pro");
   });
 });

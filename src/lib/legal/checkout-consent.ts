@@ -10,6 +10,7 @@
 import {
   LEGAL_DOCS_PUBLISHED,
   LEGAL_DOCUMENTS,
+  documentVersionFromResponse,
   isLegalPagePublished,
   type LegalDocuments,
 } from "@/lib/legal/documents";
@@ -23,6 +24,17 @@ export const DPA_ACCEPTANCE_REQUIRED_CODE = "DPA_ACCEPTANCE_REQUIRED";
 
 export const TERMS_VERSION_MISMATCH_MESSAGE =
   "Regulamin zmienił się, gdy strona była otwarta. Odśwież stronę, przeczytaj aktualny regulamin i zaznacz zgodę ponownie. Nic nie zostało pobrane.";
+
+/**
+ * Komunikat panelu po 409 TERMS_VERSION_MISMATCH, gdy odpowiedź podała bieżącą wersję
+ * (`termsVersion`): karta zakupu pokazuje od razu pole zgody z nową wersją, więc
+ * odświeżanie strony jest zbędne. `TERMS_VERSION_MISMATCH_MESSAGE` z trasy zostaje
+ * dla kart otwartych przed tą zmianą (stara paczka nie umie podmienić wersji).
+ */
+export const TERMS_CHANGED_RECONSENT_MESSAGE =
+  "Regulamin zmienił się, gdy strona była otwarta. Przeczytaj aktualny regulamin i zaznacz zgodę ponownie przy nowej wersji. Nic nie zostało pobrane.";
+
+export { documentVersionFromResponse };
 
 /**
  * Salon nie ma akceptacji bieżącej wersji DPA, a żądanie nie przyniosło jej w polu

@@ -3007,7 +3007,7 @@ describe("POST /api/subscriptions/checkout", () => {
         staff: 3,
         limit: 2,
         error:
-          "Plan Basic obejmuje najwyżej 2 osoby przyjmujące klientów, a w salonie jest ich teraz 3. Zmniejsz liczbę aktywnych osób albo wybierz plan Pro. Nic nie zostało pobrane.",
+          "Plan Basic obejmuje najwyżej 2 osoby przyjmujące klientów, a w salonie jest ich teraz 3. Wybierz plan Pro albo dezaktywuj nadmiarowe osoby w Pracownikach. Nic nie zostało pobrane.",
       });
       expect(mockPricesRetrieve).not.toHaveBeenCalled();
       expect(mockSessionsList).not.toHaveBeenCalled();

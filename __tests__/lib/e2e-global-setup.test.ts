@@ -36,6 +36,7 @@ vi.mock('fs', async (importOriginal) => {
 });
 
 import globalSetup from '../../tests/global-setup';
+import { BASIC_OWNER_STORAGE_STATE, OWNER_STORAGE_STATE, SEED_OWNER_SESSIONS } from '../../tests/global-setup';
 import type { FullConfig } from '@playwright/test';
 
 function configWith(baseURL: string | undefined): FullConfig {
@@ -99,17 +100,28 @@ describe('e2e global-setup — logowanie tylko lokalnie', () => {
     ['http://127.0.0.1:3000'],
     ['http://[::1]:3000'],
     ['http://LOCALHOST:3000'],
-  ])('lokalny baseURL %s: logowanie przez API i zapis stanu jak dotąd', async (baseURL) => {
+  ])('lokalny baseURL %s: logowanie obu właścicieli seeda przez API i zapis ich sesji', async (baseURL) => {
     await globalSetup(configWith(baseURL));
 
-    expect(h.newContext).toHaveBeenCalledTimes(1);
+    // Salon testowy (Pro) i salon na planie Basic: po jednym logowaniu i pliku sesji.
+    expect(h.newContext).toHaveBeenCalledTimes(2);
     expect(h.newContext).toHaveBeenCalledWith({ baseURL });
-    expect(h.post).toHaveBeenCalledTimes(1);
-    expect(h.post.mock.calls[0]?.[0]).toBe('/api/auth/sign-in/email');
-    expect(h.writeFileSync).toHaveBeenCalledTimes(1);
-    const [statePath, body] = h.writeFileSync.mock.calls[0] as unknown as [string, string];
-    expect(statePath).toMatch(/[\\/]tests[\\/]\.auth[\\/]owner\.json$/);
-    expect(JSON.parse(body).cookies).toHaveLength(1);
-    expect(h.dispose).toHaveBeenCalledTimes(1);
+    expect(h.post).toHaveBeenCalledTimes(2);
+    expect(h.post.mock.calls.map((c) => c[0])).toEqual(['/api/auth/sign-in/email', '/api/auth/sign-in/email']);
+    expect(h.post.mock.calls.map((c) => (c[1] as { data: { email: string } }).data.email)).toEqual([
+      'owner@test.com',
+      'owner-basic@test.com',
+    ]);
+    expect(h.writeFileSync).toHaveBeenCalledTimes(2);
+    const writes = h.writeFileSync.mock.calls as unknown as [string, string][];
+    expect(writes[0]?.[0]).toMatch(/[\\/]tests[\\/]\.auth[\\/]owner\.json$/);
+    expect(writes[1]?.[0]).toMatch(/[\\/]tests[\\/]\.auth[\\/]owner-basic\.json$/);
+    for (const [, body] of writes) expect(JSON.parse(body).cookies).toHaveLength(1);
+    expect(h.dispose).toHaveBeenCalledTimes(2);
+  });
+
+  it('stałe ścieżek sesji zgodne z plikami zapisywanymi przez globalSetup', () => {
+    expect(OWNER_STORAGE_STATE).toBe(`tests/.auth/${SEED_OWNER_SESSIONS[0]?.file}`);
+    expect(BASIC_OWNER_STORAGE_STATE).toBe(`tests/.auth/${SEED_OWNER_SESSIONS[1]?.file}`);
   });
 });

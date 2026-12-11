@@ -10,6 +10,7 @@
 import { PLANS } from "@/lib/constants";
 import { PAID_TERMS_PUBLISHED } from "@/lib/legal/documents";
 import { planGrossWithNetText } from "@/lib/plan-price";
+import { SUPPORT_CONTACT } from "@/lib/support-contact";
 import { type LegalTextChange, withLegalChanges } from "./variant";
 
 export { PAID_TERMS_PUBLISHED };
@@ -237,16 +238,29 @@ Data: ……………………
 /**
  * Zmiany w wersji z płatną subskrypcją: daty wersji, ceny brutto, płatność
  * i odnowienie przez Stripe, przechowywanie faktur po końcu umowy, brak
- * płatności, zmiana planu, rezygnacja, faktura VAT i zwrot przy odstąpieniu.
+ * płatności, zmiana planu, rezygnacja, faktura VAT i zwrot przy odstąpieniu,
+ * zakres planów Basic i Pro (limit osób przyjmujących klientów, moduły Pro,
+ * recepcja bez rezerwacji).
+ *
+ * Data w nagłówku to dzień wdrożenia; ta sama data stoi w `PAID_DOCS_VERSION`
+ * (`src/lib/legal/documents.ts`), a pilnuje tego legal-paid-terms.test.ts.
  */
 const PAID_TERMS_CHANGES: readonly LegalTextChange[] = [
   [
     "Wersja: 10.12.2026 · obowiązuje od: 10.12.2026",
-    "Wersja: 09.12.2026 · obowiązuje od: 09.12.2026",
+    "Wersja: 11.12.2026 · obowiązuje od: 11.12.2026",
   ],
   [
     "funkcje AI według planu salonu (pkt 12.4–12.9)",
-    "funkcje AI według planu salonu (pkt 12.4–12.8)",
+    "funkcje AI według planu salonu (pkt 12.4–12.8; zakres planów Basic i Pro opisują pkt 12.5 i 12.6)",
+  ],
+  [
+    "kalendarz wizyt, kartoteka klientów, usługi, pracownicy, rezerwacja online",
+    "kalendarz wizyt, kartoteka klientów, usługi, pracownicy (u osób z rolą recepcji nie rezerwuje się wizyt; w planie Basic najwyżej 2 osoby przyjmujące klientów, pkt 12.5), rezerwacja online",
+  ],
+  [
+    "podstawowe raporty. Salon może też włączyć w ustawieniach moduły dodatkowe: magazyn, rabaty i kody rabatowe, listę oczekujących, bony podarunkowe i raporty zaawansowane;",
+    "podstawowe raporty. Salon może też włączyć w ustawieniach moduły dodatkowe: listę oczekujących i bony podarunkowe, a w planie Pro i w okresie próbnym także magazyn, rabaty i kody rabatowe oraz raporty zaawansowane (pkt 12.6);",
   ],
   [
     "Nigdy nie prosimy o hasło ani o kod BLIK.",
@@ -266,7 +280,7 @@ const PAID_TERMS_CHANGES: readonly LegalTextChange[] = [
   ],
   [
     "1. Po założeniu salonu zaczyna się bezpłatny okres próbny trwający 14 dni. Po jego końcu panel salonu przechodzi w tryb tylko do odczytu.",
-    "1. Po założeniu salonu zaczyna się bezpłatny okres próbny trwający 14 dni. Po jego końcu panel salonu przechodzi w tryb tylko do odczytu, chyba że salon kupił plan. W trybie tylko do odczytu salon widzi swoje dane, ale nie dodaje nowych wizyt, a klienci nie zarezerwują wizyty online. Dane salonu zostają.",
+    "1. Po założeniu salonu zaczyna się bezpłatny okres próbny trwający 14 dni. Po jego końcu panel salonu przechodzi w tryb tylko do odczytu, chyba że salon kupił plan. W trybie tylko do odczytu salon widzi swoje dane, ale nie dodaje nowych wizyt, a klienci nie zarezerwują wizyty online. Magazyn, rabaty i kody rabatowe oraz raporty zaawansowane są w tym trybie ukryte. Dane salonu zostają, także dane tych modułów, które wracają po zakupie planu Pro.",
   ],
   [
     "2. W czasie pilotażu nie pobieramy opłat przez Aplikację. Dalsze bezpłatne korzystanie po okresie próbnym ustalamy z salonem e-mailem i wtedy przedłużamy dostęp.",
@@ -281,12 +295,20 @@ const PAID_TERMS_CHANGES: readonly LegalTextChange[] = [
     `4. **Plany i ceny.** Salon korzysta z planu Basic albo Pro. Cena planu Basic to ${planGrossWithNetText(PLANS.basic.priceMonthly)} miesięcznie, a planu Pro ${planGrossWithNetText(PLANS.pro.priceMonthly)} miesięcznie. Ceny planów nie obejmują powiadomień SMS.`,
   ],
   [
+    "5. **Plan Basic** obejmuje funkcje z pkt 3 oraz funkcje AI: wyszukiwanie, opis usługi i podpis zdjęcia, łącznie do 100 wywołań w miesiącu kalendarzowym, a także poprawianie zdjęć poza tym limitem.",
+    "5. **Plan Basic** obejmuje funkcje z pkt 3 poza magazynem, rabatami i kodami rabatowymi oraz raportami zaawansowanymi, dla najwyżej 2 osób przyjmujących klientów. Raporty podstawowe to przychody, popularność usług, popularność pracowników i źródła rezerwacji. Osoba przyjmująca klientów to aktywna osoba w module Pracownicy z rolą inną niż recepcja. Właściciel salonu liczy się do limitu, gdy ma tam swój wpis. Recepcja nie liczy się do limitu. Gdy salon ma już 2 takie osoby, w planie Basic nie doda kolejnej, nie przywróci osoby nieaktywnej i nie zmieni roli recepcji na przyjmującą klientów. Plan Basic obejmuje też funkcje AI: wyszukiwanie, opis usługi i podpis zdjęcia, łącznie do 100 wywołań w miesiącu kalendarzowym, a także poprawianie zdjęć poza tym limitem.",
+  ],
+  [
+    "6. **Plan Pro** obejmuje wszystko z planu Basic oraz pozostałe funkcje AI: asystenta (rozmowa o danych salonu), analizę trendów, rekomendacje i podsumowanie wizyty. Użycie AI w planie Pro ma miesięczny limit.",
+    "6. **Plan Pro** obejmuje wszystko z planu Basic, bez limitu liczby osób przyjmujących klientów, a także magazyn (w tym odejmowanie zużytych materiałów przy zakończeniu wizyty), rabaty i kody rabatowe, raporty zaawansowane oraz pozostałe funkcje AI: asystenta (rozmowa o danych salonu), analizę trendów, rekomendacje i podsumowanie wizyty. Użycie AI w planie Pro ma miesięczny limit.",
+  ],
+  [
     "9. **Wyłączenie AI.** W czasie pilotażu funkcje AI mogą być wyłączone dla wszystkich planów, także dla planu Pro. Wyłączenie nie zmienia pozostałych funkcji Aplikacji.",
     "9. **Brak płatności.** Gdy płatność za kolejny okres się nie uda, salon ma 7 dni na zapłatę, np. po zmianie karty. Przez te dni działa pełny dostęp. Potem panel przechodzi w tryb tylko do odczytu, a dane salonu zostają. Pełny dostęp wraca po opłaceniu planu.",
   ],
   [
     "10. **Zmiana planu.** Okres próbny salon zaczyna na planie Basic. Zmianę planu w czasie pilotażu salon zgłasza e-mailem na kontakt@nordsignal.cc. Zmianę wykonujemy ręcznie i potwierdzamy e-mailem z warunkami nowego planu.",
-    "10. **Zmiana planu.** Okres próbny salon zaczyna na planie Basic. Przy zakupie salon wybiera plan Basic albo Pro. Zmianę planu w opłaconej subskrypcji, z Basic na Pro albo z Pro na Basic, salon zgłasza e-mailem na kontakt@nordsignal.cc. Przed zmianą wysyłamy e-mail z nową ceną i datą, od której obowiązuje. Plan zmieniamy dopiero po wyraźnej zgodzie salonu w odpowiedzi na ten e-mail. Nowy plan i nowa cena obowiązują od kolejnego okresu rozliczeniowego. Nie pobieramy dopłat i nie zwracamy części opłaty za bieżący okres.\n11. **Rezygnacja.** Salon może w każdej chwili zrezygnować z subskrypcji w panelu. Subskrypcja kończy się z końcem opłaconego okresu i nie pobieramy kolejnych opłat. Do tego dnia salon ma pełny dostęp, potem panel przechodzi w tryb tylko do odczytu. Rezygnacja z subskrypcji nie kończy umowy o konto salonu (pkt 6.4).\n12. **Faktura.** Za każdą opłatę wystawiamy fakturę VAT na dane do faktury salonu. Wysyłamy ją e-mailem na adres konta właściciela, w terminie z ustawy o VAT. Potwierdzenie płatności w Aplikacji nie jest fakturą.",
+    `10. **Zmiana planu.** W okresie próbnym salon ma funkcje planu Pro bez limitu osób przyjmujących klientów, a funkcje AI w zakresie planu Basic (pkt 12.5). Przy zakupie salon wybiera plan Basic albo Pro. Plan Basic salon kupi, gdy ma najwyżej 2 aktywne osoby przyjmujące klientów (pkt 12.5). Przy większej liczbie odmawiamy zakupu przed płatnością i nic nie pobieramy. O tym, które osoby zostają aktywne, decyduje salon. Liczbę osób sprawdzamy przed przejściem do strony płatności. Jeśli salon doda osobę po tym sprawdzeniu, a przed zakończeniem płatności, plan Basic zacznie działać mimo to: osoby już dodane pracują dalej, ale kolejnej osoby przyjmującej klientów salon nie doda ani nie przywróci, dopóki ma ich 2 lub więcej. Zmianę planu w opłaconej subskrypcji, z Basic na Pro albo z Pro na Basic, salon zgłasza e-mailem na ${SUPPORT_CONTACT}. Przed zmianą wysyłamy e-mail z nową ceną i datą, od której obowiązuje, a przy zmianie na Basic także z listą funkcji, których salon nie będzie miał. Plan zmieniamy dopiero po wyraźnej zgodzie salonu w odpowiedzi na ten e-mail. Na Basic zmieniamy plan tylko wtedy, gdy salon ma najwyżej 2 aktywne osoby przyjmujące klientów. Nowy plan i nowa cena obowiązują od kolejnego okresu rozliczeniowego. Nie pobieramy dopłat i nie zwracamy części opłaty za bieżący okres. Gdy zaczyna działać plan Basic, po okresie próbnym albo po planie Pro, magazyn, rabaty i kody rabatowe oraz raporty zaawansowane przestają być dostępne, a kody rabatowe przestają działać przy rezerwacjach. Dane tych modułów zachowujemy, ale salon ich nie widzi. Wracają po przejściu na Pro albo usuwamy je razem z danymi salonu po rozwiązaniu umowy (pkt 6.6). Wizyty już umówione zostają, także z rabatem naliczonym wcześniej.\n11. **Rezygnacja.** Salon może w każdej chwili zrezygnować z subskrypcji w panelu. Subskrypcja kończy się z końcem opłaconego okresu i nie pobieramy kolejnych opłat. Do tego dnia salon ma pełny dostęp, potem panel przechodzi w tryb tylko do odczytu. Rezygnacja z subskrypcji nie kończy umowy o konto salonu (pkt 6.4).\n12. **Faktura.** Za każdą opłatę wystawiamy fakturę VAT na dane do faktury salonu. Wysyłamy ją e-mailem na adres konta właściciela, w terminie z ustawy o VAT. Potwierdzenie płatności w Aplikacji nie jest fakturą.`,
   ],
   [
     "w ciągu **14 dni od jej zawarcia**, bez podania przyczyny i bez kosztów.",

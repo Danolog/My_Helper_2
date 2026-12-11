@@ -15,6 +15,7 @@ import { useFormRecovery } from "@/hooks/use-form-recovery";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { mutationFetch } from "@/lib/api-client";
 import { useSession } from "@/lib/auth-client";
+import { ADD_EMPLOYEE_ROLE_PARAM, addEmployeeFormRole } from "@/lib/employee-roles";
 import { employeeChangeRefusal } from "@/lib/plan-refusal";
 import { validatePhone } from "@/lib/validations";
 
@@ -67,6 +68,14 @@ export default function AddEmployeePage() {
     phone: "",
     role: "employee",
   });
+
+  // Rola z adresu (`?role=reception` z „Dodaj recepcję” przy komplecie osób), tylko
+  // z ról formularza. Odczyt po zamontowaniu: bez useSearchParams strona nie
+  // potrzebuje granicy Suspense.
+  useEffect(() => {
+    const role = addEmployeeFormRole(new URLSearchParams(window.location.search).get(ADD_EMPLOYEE_ROLE_PARAM));
+    if (role) setFormData((prev) => ({ ...prev, role }));
+  }, []);
 
   // Form recovery after page refresh
   const {

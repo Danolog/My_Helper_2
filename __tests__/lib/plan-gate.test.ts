@@ -9,9 +9,10 @@
 import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { flags, mockReadAccess } = vi.hoisted(() => ({
+const { flags, mockReadAccess, mockReadAccessInTx } = vi.hoisted(() => ({
   flags: { enforced: true },
   mockReadAccess: vi.fn(),
+  mockReadAccessInTx: vi.fn(),
 }));
 
 vi.mock("@/lib/plan-access", async (importActual) => {
@@ -29,6 +30,11 @@ vi.mock("@/lib/salon-write-access", () => ({
   requireWritableSalon: vi.fn(),
   isOnlineBookingOpen: vi.fn(),
   salonFullAccessEndedAt: vi.fn(),
+}));
+
+// Odczyt subskrypcji w transakcji wołającego (to samo połączenie co blokada).
+vi.mock("@/lib/server/salon-access-tx", () => ({
+  readSalonAccessInTx: (...args: unknown[]) => mockReadAccessInTx(...args),
 }));
 
 vi.mock("@/lib/logger", () => ({
@@ -110,6 +116,7 @@ function fakeTx(staff: number | Error, executeFailure: Error | null = null) {
 beforeEach(() => {
   flags.enforced = true;
   mockReadAccess.mockReset();
+  mockReadAccessInTx.mockReset();
   vi.mocked(logger.error).mockClear();
   vi.mocked(logger.info).mockClear();
 });
@@ -332,9 +339,9 @@ describe("countBookableStaff", () => {
 });
 
 describe("requireEmployeeSlot", () => {
-  /** Odczyt zakresu planu dopisuje się do kolejności operacji transakcji. */
+  /** Odczyt zakresu planu (w transakcji) dopisuje się do kolejności operacji transakcji. */
   function scopeAfter(calls: string[], access: SalonAccess) {
-    mockReadAccess.mockImplementation(async () => {
+    mockReadAccessInTx.mockImplementation(async () => {
       calls.push("scope");
       return access;
     });
@@ -345,6 +352,7 @@ describe("requireEmployeeSlot", () => {
     const { tx, calls } = fakeTx(10);
     expect(await requireEmployeeSlot(tx, SALON)).toBeNull();
     expect(calls).toEqual([]);
+    expect(mockReadAccessInTx).not.toHaveBeenCalled();
     expect(mockReadAccess).not.toHaveBeenCalled();
   });
 
@@ -373,14 +381,31 @@ describe("requireEmployeeSlot", () => {
 
   it("excludeEmployeeId przechodzi do liczenia (reaktywacja i zmiana roli nie liczą zmienianej osoby)", async () => {
     const { tx, where } = fakeTx(1);
-    mockReadAccess.mockResolvedValue(ACCESS.activeBasic);
+    mockReadAccessInTx.mockResolvedValue(ACCESS.activeBasic);
     expect(await requireEmployeeSlot(tx, SALON, { excludeEmployeeId: "emp-9" })).toBeNull();
     expect(where[0]!.params).toEqual([SALON, true, "receptionist", "reception", "emp-9"]);
   });
 
-  it("błąd odczytu zakresu pod blokadą → limit Basic (fail-closed)", async () => {
+  it("zakres czytany w transakcji wołającego: to samo połączenie, bez drugiego połączenia z puli", async () => {
+    const { tx } = fakeTx(0);
+    mockReadAccessInTx.mockResolvedValue(ACCESS.activePro);
+    expect(await requireEmployeeSlot(tx, SALON)).toBeNull();
+    expect(mockReadAccessInTx).toHaveBeenCalledTimes(1);
+    expect(mockReadAccessInTx).toHaveBeenCalledWith(tx, SALON);
+    // `readSalonWriteAccess` bierze własne połączenie z puli — pod blokadą nie wolno.
+    expect(mockReadAccess).not.toHaveBeenCalled();
+  });
+
+  it("błąd odczytu zakresu pod blokadą (`unavailable`) → limit Basic (fail-closed)", async () => {
     const { tx } = fakeTx(2);
-    mockReadAccess.mockRejectedValue(new Error("db down"));
+    mockReadAccessInTx.mockResolvedValue(ACCESS.unavailable);
+    const res = await requireEmployeeSlot(tx, SALON);
+    expect(res?.status).toBe(403);
+  });
+
+  it("wyjątek odczytu zakresu pod blokadą → limit Basic (fail-closed)", async () => {
+    const { tx } = fakeTx(2);
+    mockReadAccessInTx.mockRejectedValue(new Error("db down"));
     const res = await requireEmployeeSlot(tx, SALON);
     expect(res?.status).toBe(403);
   });
@@ -390,12 +415,13 @@ describe("requireEmployeeSlot", () => {
     const { tx, calls } = fakeTx(0, lockTimeout);
     await expect(requireEmployeeSlot(tx, SALON)).rejects.toMatchObject({ code: "55P03" });
     expect(calls).toEqual(["execute", "execute"]);
+    expect(mockReadAccessInTx).not.toHaveBeenCalled();
     expect(mockReadAccess).not.toHaveBeenCalled();
   });
 
   it.each([2, 3])("Basic z %i osobami → 403 EMPLOYEE_LIMIT_REACHED", async (staff) => {
     const { tx } = fakeTx(staff);
-    mockReadAccess.mockResolvedValue(ACCESS.activeBasic);
+    mockReadAccessInTx.mockResolvedValue(ACCESS.activeBasic);
     const res = await requireEmployeeSlot(tx, SALON);
     expect(res?.status).toBe(403);
     expect(await res!.json()).toEqual({
@@ -505,7 +531,7 @@ describe("employeeLimitExceededForPlanResponse", () => {
 
   it("komunikat: liczba osób, limit Basic i dwa wyjścia (mniej osób albo Pro)", () => {
     expect(employeeLimitExceededForPlanMessage(3)).toBe(
-      "Plan Basic obejmuje najwyżej 2 osoby przyjmujące klientów, a w salonie jest ich teraz 3. Zmniejsz liczbę aktywnych osób albo wybierz plan Pro."
+      "Plan Basic obejmuje najwyżej 2 osoby przyjmujące klientów, a w salonie jest ich teraz 3. Wybierz plan Pro albo dezaktywuj nadmiarowe osoby w Pracownikach."
     );
   });
 });

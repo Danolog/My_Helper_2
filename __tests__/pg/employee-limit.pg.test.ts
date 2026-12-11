@@ -10,7 +10,12 @@
  * - równoległa reaktywacja dwóch osób przy 1 aktywnej → dokładnie jedno 200;
  * - właściciel z wierszem w Pracownikach liczy się do limitu; recepcja nie;
  * - zmiana roli z recepcji na przyjmującą przy komplecie → 403, rola bez zmian;
- * - Pro i okres próbny bez limitu; przełącznik wyłączony → limit nieaktywny;
+ * - plan czytany z prawdziwych wierszy `salon_subscriptions` w transakcji
+ *   zapisu: Basic aktywny (limit), Pro aktywny i okres próbny (bez limitu),
+ *   salon bez subskrypcji → 403 (fail-closed, osobno od Basic); Pro w bazie
+ *   przy atrapie `readSalonWriteAccess` mówiącej „basic” → 201 (blokada nie
+ *   czyta planu drugim połączeniem z puli);
+ * - przełącznik wyłączony → limit nieaktywny;
  * - blokada salonu trzymana przez inną transakcję → po limicie czekania 503
  *   EMPLOYEE_SLOT_BUSY, bez nowego wiersza;
  * - PUT czyta osobę w transakcji zapisu (`SELECT … FOR UPDATE`): reaktywacja
@@ -21,11 +26,14 @@
  *   salonu), nie przez szczęśliwy przeplot `Promise.all`.
  *
  * Atrapy: sesja i salon z sesji (`requireAuth`, `requireSalonStaff`,
- * `getUserSalonId`), stan dostępu salonu (`readSalonWriteAccess` — plan
- * sterowany przez `ctl.access`, bez wierszy subskrypcji), przełącznik
- * `PLAN_TIERS_ENFORCED` (włączony, jak po wdrożeniu), limit IP, logger.
- * Dane: użytkownik `it-t3-emplim-…`, salon testu; `afterAll` usuwa salon
- * (kaskadą pracowników) i użytkownika.
+ * `getUserSalonId`), bramka trybu tylko do odczytu trasy
+ * (`requireWritableSalon` → pełny dostęp) i `readSalonWriteAccess`, który
+ * zawsze mówi „aktywny Basic” — `requireEmployeeSlot` go nie czyta, więc plan
+ * przypadku ustawia wyłącznie wiersz `salon_subscriptions` (`setSubscription`),
+ * przełącznik `PLAN_TIERS_ENFORCED` (włączony, jak po wdrożeniu), limit IP, logger.
+ * Dane: użytkownik `it-t3-emplim-…`, salon testu i jego wiersz subskrypcji
+ * na planach `basic`/`pro` z seeda (brakujący plan test dosiewa i potem usuwa);
+ * `afterAll` usuwa salon (kaskadą pracowników i subskrypcji) i użytkownika.
  * Uruchomienie: tylko CI (`pnpm test:pg -- __tests__/pg/employee-limit.pg.test.ts`).
  * Wymaga bazy po `pnpm db:migrate` (RLS i rola `myhelper_app`).
  */
@@ -34,7 +42,8 @@ import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PUT } from "@/app/api/employees/[id]/route";
 import { POST } from "@/app/api/employees/route";
-import { employees, salons, user } from "@/lib/schema";
+import { PLANS } from "@/lib/constants";
+import { employees, salonSubscriptions, salons, subscriptionPlans, user } from "@/lib/schema";
 import { EMPLOYEE_SLOT_LOCK_NAMESPACE } from "@/lib/server/plan-gate";
 import { createMockRequest, createRouteParams, parseResponse } from "../api/helpers";
 
@@ -43,7 +52,6 @@ const ctl = vi.hoisted(() => ({
   salonId: "",
   userId: "",
   enforced: true,
-  access: null as unknown,
 }));
 
 vi.mock("@/lib/db", () => ({
@@ -61,9 +69,16 @@ vi.mock("@/lib/plan-access", async (importActual) => {
     },
   };
 });
-// Ta atrapa wygrywa z setup-salon-write-access.ts: test steruje planem salonu.
+// Ta atrapa wygrywa z setup-salon-write-access.ts. `readSalonWriteAccess` mówi
+// zawsze „aktywny Basic”: limit osób czyta plan w transakcji zapisu
+// (`readSalonAccessInTx`), więc plan przypadku ustawia tylko wiersz subskrypcji.
 vi.mock("@/lib/salon-write-access", () => ({
-  readSalonWriteAccess: async () => ctl.access,
+  readSalonWriteAccess: async () => ({
+    state: "active",
+    mode: "full",
+    planSlug: "basic",
+    until: new Date("2099-01-01T00:00:00.000Z"),
+  }),
   requireWritableSalon: async () => null,
   isOnlineBookingOpen: async () => true,
   salonFullAccessEndedAt: async () => null,
@@ -94,12 +109,53 @@ vi.mock("@/lib/logger", () => ({
 const RUN = randomUUID().slice(0, 8);
 const OWNER = `it-t3-emplim-${RUN}`;
 const UNTIL = new Date("2099-01-01T00:00:00.000Z");
-const ACCESS = {
-  activeBasic: { state: "active", mode: "full", planSlug: "basic", until: UNTIL },
-  activePro: { state: "active", mode: "full", planSlug: "pro", until: UNTIL },
-  trialBasic: { state: "trialing", mode: "full", planSlug: "basic", until: UNTIL },
-} as const;
 const NON_PROVIDER = ["receptionist", "reception"];
+
+/** Bieżąca subskrypcja salonu w przypadku: plan aktywny, okres próbny na Basic albo brak wiersza. */
+type SubscriptionSeed = "activeBasic" | "activePro" | "trialBasic" | null;
+
+/** Id planów `basic` i `pro`; `createdPlanIds` — plany dosiane przez test (do usunięcia). */
+const planIds = { basic: "", pro: "" };
+const createdPlanIds: string[] = [];
+
+/**
+ * Id planu o slugu z `PLANS`. Seed CI zakłada oba plany; gdy planu brak,
+ * test go dosiewa (`ON CONFLICT (slug) DO NOTHING`) i usuwa w `afterAll`.
+ */
+async function planIdFor(slug: string): Promise<string> {
+  const [inserted] = await h!.db
+    .insert(subscriptionPlans)
+    .values({ name: `IT T3 emplim ${slug}`, slug, priceMonthly: "1.00" })
+    .onConflictDoNothing({ target: subscriptionPlans.slug })
+    .returning({ id: subscriptionPlans.id });
+  if (inserted) {
+    createdPlanIds.push(inserted.id);
+    return inserted.id;
+  }
+  const [existing] = await h!.db
+    .select({ id: subscriptionPlans.id })
+    .from(subscriptionPlans)
+    .where(eq(subscriptionPlans.slug, slug));
+  return existing!.id;
+}
+
+/**
+ * Ustawia bieżącą subskrypcję salonu testu. Najpierw usuwa wszystkie jego
+ * wiersze: `salon_subscriptions_salon_current_uq` dopuszcza jeden bieżący
+ * (trialing/active) wiersz na salon.
+ */
+async function setSubscription(seed: SubscriptionSeed) {
+  await h!.db.delete(salonSubscriptions).where(eq(salonSubscriptions.salonId, ctl.salonId));
+  if (seed === null) return;
+  const base = { salonId: ctl.salonId, planId: seed === "activePro" ? planIds.pro : planIds.basic };
+  await h!.db
+    .insert(salonSubscriptions)
+    .values(
+      seed === "trialBasic"
+        ? { ...base, status: "trialing", trialEndsAt: UNTIL }
+        : { ...base, status: "active", currentPeriodStart: new Date(), currentPeriodEnd: UNTIL }
+    );
+}
 
 const post = (role?: string) =>
   POST(
@@ -191,6 +247,8 @@ suite("limit osób w planie Basic — prawdziwy Postgres", () => {
       .returning({ id: salons.id });
     ctl.salonId = salon!.id;
     ctl.userId = OWNER;
+    planIds.basic = await planIdFor(PLANS.basic.slug);
+    planIds.pro = await planIdFor(PLANS.pro.slug);
   });
 
   afterAll(async () => {
@@ -200,6 +258,10 @@ suite("limit osób w planie Basic — prawdziwy Postgres", () => {
         await h.db.delete(employees).where(eq(employees.salonId, ctl.salonId));
         await h.db.delete(salons).where(eq(salons.id, ctl.salonId));
       }
+      // Po salonie (kaskada usunęła jego subskrypcje, `plan_id` ma `onDelete: restrict`).
+      if (createdPlanIds.length > 0) {
+        await h.db.delete(subscriptionPlans).where(inArray(subscriptionPlans.id, createdPlanIds));
+      }
       await h.db.delete(user).where(inArray(user.id, [OWNER]));
     } finally {
       await h.end();
@@ -208,7 +270,7 @@ suite("limit osób w planie Basic — prawdziwy Postgres", () => {
 
   beforeEach(async () => {
     ctl.enforced = true;
-    ctl.access = ACCESS.activeBasic;
+    await setSubscription("activeBasic");
     await h!.db.delete(employees).where(eq(employees.salonId, ctl.salonId));
   });
 
@@ -267,16 +329,46 @@ suite("limit osób w planie Basic — prawdziwy Postgres", () => {
     expect(row!.role).toBe("reception");
   });
 
+  it("Basic aktywny w bazie: dodanie przy 2 osobach → 403 EMPLOYEE_LIMIT_REACHED z limitem 2", async () => {
+    await seedEmployee();
+    await seedEmployee();
+    const { status, body } = await parseResponse(await post());
+    expect(status, JSON.stringify(body)).toBe(403);
+    expect(body).toMatchObject({ code: "EMPLOYEE_LIMIT_REACHED", limit: 2 });
+    expect(await allEmployees()).toHaveLength(2);
+  });
+
   it.each([
-    ["Pro", ACCESS.activePro],
-    ["okres próbny", ACCESS.trialBasic],
-  ])("%s: dodanie przy 2 osobach → 201 (bez limitu)", async (_name, access) => {
-    ctl.access = access;
+    ["Pro aktywny w bazie", "activePro"],
+    ["okres próbny w bazie (trialing na Basic, koniec w przyszłości)", "trialBasic"],
+  ] as const)("%s: dodanie przy 2 osobach → 201 (bez limitu)", async (_name, seed) => {
+    await setSubscription(seed);
     await seedEmployee();
     await seedEmployee();
     const { status, body } = await parseResponse(await post());
     expect(status, JSON.stringify(body)).toBe(201);
     expect(await activeProviders()).toBe(3);
+  });
+
+  it("Pro w bazie, atrapa readSalonWriteAccess mówi Basic → 201: limit czyta plan w transakcji zapisu", async () => {
+    // `readSalonWriteAccess` (atrapa, drugie połączenie z puli) daje aktywny
+    // Basic. Gdyby blokada pytała ją, dostałaby limit 2 i odmówiła.
+    await setSubscription("activePro");
+    await seedEmployee();
+    await seedEmployee();
+    const { status, body } = await parseResponse(await post());
+    expect(status, JSON.stringify(body)).toBe(201);
+    expect(await activeProviders()).toBe(3);
+  });
+
+  it("salon bez subskrypcji → 403 przy 2 osobach (fail-closed: zakres basic, nie Pro)", async () => {
+    await setSubscription(null);
+    await seedEmployee();
+    await seedEmployee();
+    const { status, body } = await parseResponse(await post());
+    expect(status, JSON.stringify(body)).toBe(403);
+    expect(body.code).toBe("EMPLOYEE_LIMIT_REACHED");
+    expect(await allEmployees()).toHaveLength(2);
   });
 
   it("przełącznik wyłączony: Basic przy 2 osobach → 201 (limit nieaktywny)", async () => {

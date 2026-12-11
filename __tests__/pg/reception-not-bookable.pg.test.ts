@@ -14,7 +14,10 @@
  * - `GET /api/salons/[id]/services/[serviceId]` (wybór osoby w rezerwacji
  *   online): recepcja z przypisaną usługą nie jest na liście;
  * - `POST /api/services/[id]/employee-assignments`: przypisanie usługi
- *   recepcji → 400 NON_PROVIDER_SERVICES.
+ *   recepcji → 400 NON_PROVIDER_SERVICES;
+ * - `employeeTakesBookings` (lista oczekujących: oferta zwolnionego terminu
+ *   i jej przyjęcie) przez `forSalon`: recepcja → false, osoba przyjmująca →
+ *   true, osoba spoza salonu → false.
  *
  * Dane: użytkownik `it-recepcja-…`, salon testu, dzień 2099-03-10.
  * `afterAll` usuwa salon (kaskadą pracowników, usług, grafików) i użytkownika.
@@ -29,7 +32,9 @@ import { POST as assignEmployee } from "@/app/api/services/[id]/employee-assignm
 import { weekdayOfDayKey } from "@/lib/salon-clock";
 import { assertSalonRefs } from "@/lib/salon-refs";
 import { employeeServices, employees, salons, services, user, workSchedules } from "@/lib/schema";
+import { employeeTakesBookings } from "@/lib/server/bookable-staff";
 import { loadFreeSlots } from "@/lib/server/free-slots";
+import { forSalon } from "@/lib/server/repository";
 import { createMockRequest, createRouteParams, parseResponse } from "../api/helpers";
 
 const h = await vi.hoisted(async () => (await import("./pg-harness")).createIntegrationDb());
@@ -229,5 +234,13 @@ suite("recepcja nie przyjmuje rezerwacji — prawdziwy Postgres", () => {
     const ok = await call(ids.provider);
     expect(ok.status).toBe(201);
     await h!.db.delete(employeeServices).where(eq(employeeServices.serviceId, extra!.id));
+  });
+
+  it("employeeTakesBookings (lista oczekujących) przez forSalon: recepcja → false, osoba przyjmująca → true, obca osoba → false", async () => {
+    const takes = (employeeId: string) =>
+      forSalon(ctl.salonId).raw((tx) => employeeTakesBookings(tx, ctl.salonId, employeeId));
+    expect(await takes(ids.reception)).toBe(false);
+    expect(await takes(ids.provider)).toBe(true);
+    expect(await takes(randomUUID())).toBe(false);
   });
 });

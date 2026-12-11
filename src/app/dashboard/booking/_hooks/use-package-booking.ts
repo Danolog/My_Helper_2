@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
 import { mutationFetch } from "@/lib/api-client";
+import { bookableEmployees } from "@/lib/employee-roles";
 import { isPromotionTypeFrozen } from "@/lib/features";
 import type {
   Employee,
@@ -52,7 +53,8 @@ export function usePackageBooking({ salonId, selectedClientId }: UsePackageBooki
       const res = await fetch(`/api/employees?salonId=${salonId}`);
       const data = await res.json();
       if (data.success) {
-        setAllEmployees(data.data.filter((e: Employee) => e.isActive));
+        // Aktywne osoby przyjmujące klientów (recepcja poza wyborem przy włączonym przełączniku planów).
+        setAllEmployees(bookableEmployees(data.data.filter((e: Employee) => e.isActive)));
       }
     } catch {
     } finally {

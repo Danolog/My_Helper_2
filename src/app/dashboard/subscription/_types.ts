@@ -36,17 +36,39 @@ export type ScheduledPlanData = {
 export type AllPlansMap = Record<string, PlanData>;
 
 /**
+ * Odmowa 409 `TERMS_VERSION_MISMATCH` z bieżącą wersją regulaminu z odpowiedzi
+ * trasy zakupu: karta zakupu pokazuje pole zgody z tą wersją bez przeładowania.
+ */
+export type TermsChangedRefusal = { code: string; termsVersion: string };
+
+/** Wynik zakupu: kod odmowy, odmowa z nową wersją regulaminu albo null. */
+export type PurchaseRefusal = string | TermsChangedRefusal | null;
+
+/**
+ * Kod odmowy z wyniku zakupu (null, gdy odmowy nie było albo przyszła bez kodu).
+ * Przyjmuje też `undefined`: obsługa zakupu, która nic nie zwraca (np. atrapa
+ * w teście albo starszy wywołujący), znaczy „bez odmowy”, a nie błąd.
+ */
+export function purchaseRefusalCode(refusal: PurchaseRefusal | undefined): string | null {
+  if (refusal === null || refusal === undefined) return null;
+  if (typeof refusal === "string") return refusal;
+  return typeof refusal.code === "string" ? refusal.code : null;
+}
+
+/**
  * Zakup planu z panelu: slug i wersja regulaminu z zaznaczonego pola zgody.
- * Wynik: kod odmowy trasy zakupu (np. `TERMS_VERSION_MISMATCH`) albo null,
- * gdy odmowy nie było albo przyszła bez kodu. Po odmowie z powodu wersji
- * regulaminu pole zgody czyści się (zgoda dotyczyła poprzedniej wersji).
+ * Wynik: kod odmowy trasy zakupu (np. `DPA_ACCEPTANCE_REQUIRED`) albo null,
+ * gdy odmowy nie było albo przyszła bez kodu. Przy 409 `TERMS_VERSION_MISMATCH`
+ * z wersją w odpowiedzi — obiekt z kodem i bieżącą wersją regulaminu
+ * (`TermsChangedRefusal`). Po odmowie z powodu wersji regulaminu pole zgody
+ * czyści się (zgoda dotyczyła poprzedniej wersji).
  */
 export type ChangePlanHandler = (
   slug: string,
   acceptedTermsVersion: string,
   /** Wersja umowy powierzenia z pola pokazanego po 409 DPA_ACCEPTANCE_REQUIRED; bez pola brak. */
   acceptedDpaVersion?: string,
-) => Promise<string | null>;
+) => Promise<PurchaseRefusal>;
 
 export type ExpirationData = {
   daysRemaining: number | null;

@@ -1,25 +1,26 @@
 "use client";
 
 import { createContext, useContext, useMemo } from "react";
-import { useSubscription } from "@/hooks/use-subscription";
-import { planAllows, type PlanFeature, type PlanScope } from "@/lib/plan-access";
+import { employeeLimitFor, planAllows, type PlanFeature, type PlanScope } from "@/lib/plan-access";
 
 /**
- * Zakres planu salonu w panelu (Basic / Pro). Liczy go serwer: pole
- * `planScope` (i `employeeLimit`) w `GET /api/subscriptions/current`, ta sama
- * reguła co bramka planu tras. Interfejs zakresu nie liczy.
+ * Zakres planu salonu w panelu (Basic / Pro). Liczy go serwer w layoucie
+ * panelu (`getSalonPlanScope` — ta sama reguła co bramka planu tras) dla
+ * każdej roli, także pracownika i recepcji, i podaje go od pierwszego renderu.
+ * Interfejs zakresu nie liczy i nie czeka na kartę planu
+ * (`/api/subscriptions/current` jest tylko dla właściciela). Do przeglądarki
+ * idzie sam zakres, bez danych rozliczeniowych.
  *
- * - `loading` — odpowiedź jeszcze nie przyszła;
- * - `known` — serwer podał zakres;
- * - `unknown` — błąd odczytu albo konto bez karty planu (trasa jest tylko dla
- *   właściciela salonu, pracownik i recepcja dostają 404), także brak
- *   dostawcy nad komponentem.
+ * - `known` — serwer podał zakres (przy błędzie odczytu subskrypcji serwer
+ *   daje `basic` przy włączonym przełączniku planów — jak bramki tras);
+ * - `unknown` — brak salonu w kontekście albo brak dostawcy nad komponentem:
+ *   panel wygląda jak przed planami, dostępu i tak pilnuje serwer;
+ * - `loading` — stan pośredni dla komponentów bez wartości z serwera (testy);
+ *   layout go nie podaje.
  *
- * Ukrywamy funkcje tylko przy zakresie `known`. W czasie ładowania i przy
- * błędzie panel wygląda jak przed planami: `useSubscription` podaje wtedy
- * `basic` (fail-closed dla dostępu), a ukrycie na tej podstawie migałoby
- * salonowi Pro i chowało moduły pracownikom. Dostępu pilnuje serwer.
- * Przy wyłączonym przełączniku planów serwer zawsze podaje `pro`.
+ * Przy wyłączonym przełączniku planów serwer zawsze podaje `pro`. Po zmianie
+ * planu zakres odświeża się z layoutem (nowe wejście do panelu, powrót ze
+ * Stripe, `router.refresh()`).
  */
 export type PlanScopeState = {
   status: "loading" | "known" | "unknown";
@@ -33,30 +34,20 @@ const UNKNOWN_PLAN_SCOPE: PlanScopeState = { status: "unknown", planScope: null,
 
 const PlanScopeContext = createContext<PlanScopeState>(UNKNOWN_PLAN_SCOPE);
 
-/** Stan zakresu z wyniku `useSubscription` (reguła w opisie `PlanScopeState`). */
-export function planScopeStateFrom(subscription: {
-  loading: boolean;
-  error: string | null;
-  planScope: PlanScope;
-  employeeLimit: number | null;
-}): PlanScopeState {
-  if (subscription.loading) return { status: "loading", planScope: null, employeeLimit: null };
-  if (subscription.error !== null) return UNKNOWN_PLAN_SCOPE;
-  return { status: "known", planScope: subscription.planScope, employeeLimit: subscription.employeeLimit };
+/** Stan zakresu z wartości serwera: `null` → `unknown`, inaczej `known` z limitem osób zakresu. */
+export function planScopeStateFrom(planScope: PlanScope | null): PlanScopeState {
+  if (planScope === null) return UNKNOWN_PLAN_SCOPE;
+  return { status: "known", planScope, employeeLimit: employeeLimitFor(planScope) };
 }
 
-/** Dostawca z gotowym stanem (layout przez `PlanScopeProvider`, testy wprost). */
+/** Dostawca z gotowym stanem (testy, komponenty bez wartości z serwera). */
 export function PlanScopeStateProvider({ value, children }: { value: PlanScopeState; children: React.ReactNode }) {
   return <PlanScopeContext.Provider value={value}>{children}</PlanScopeContext.Provider>;
 }
 
-/** Jeden odczyt karty planu dla całego panelu (menu, paleta, bramki stron). */
-export function PlanScopeProvider({ children }: { children: React.ReactNode }) {
-  const { loading, error, planScope, employeeLimit } = useSubscription();
-  const value = useMemo(
-    () => planScopeStateFrom({ loading, error, planScope, employeeLimit }),
-    [loading, error, planScope, employeeLimit]
-  );
+/** Zakres planu z layoutu panelu dla całego panelu (menu, paleta, bramki stron). */
+export function PlanScopeProvider({ planScope, children }: { planScope: PlanScope | null; children: React.ReactNode }) {
+  const value = useMemo(() => planScopeStateFrom(planScope), [planScope]);
   return <PlanScopeStateProvider value={value}>{children}</PlanScopeStateProvider>;
 }
 
@@ -64,16 +55,16 @@ export function usePlanScopeState(): PlanScopeState {
   return useContext(PlanScopeContext);
 }
 
-/** Zakres planu, gdy serwer go podał; null w czasie ładowania i przy błędzie. */
+/** Zakres planu, gdy serwer go podał; null przy zakresie nieznanym. */
 export function usePlanScope(): PlanScope | null {
   return useContext(PlanScopeContext).planScope;
 }
 
 /**
  * Dostępność funkcji planu w panelu:
- * - `available` — plan ją daje albo zakresu nie znamy (błąd, konto bez karty planu);
+ * - `available` — plan ją daje albo zakresu nie znamy;
  * - `pro-only` — serwer podał zakres bez tej funkcji (Basic);
- * - `checking` — zakres się ładuje: strona czeka z zapytaniami do tras funkcji.
+ * - `checking` — stan `loading` (tylko poza layoutem): strona czeka z zapytaniami do tras funkcji.
  *
  * `feature === null` (strona bez funkcji planu) → zawsze `available`.
  */

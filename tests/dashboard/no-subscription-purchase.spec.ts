@@ -1,7 +1,8 @@
 import { test, expect, type Page } from '../fixtures';
+import { BASIC_OWNER_STORAGE_STATE } from '../global-setup';
 
 // ---------------------------------------------------------------------------
-// Zakup planu z panelu przez salon bez subskrypcji (sesja właściciela, salon seeda).
+// Zakup planu z panelu przez salon bez subskrypcji (sesja właściciela salonu Basic z seeda).
 //
 // Stan „brak subskrypcji” podstawiony w odpowiedzi /api/subscriptions/current
 // (subscription: null): panel pokazuje „Brak aktywnej subskrypcji” z blokiem
@@ -16,6 +17,11 @@ import { test, expect, type Page } from '../fixtures';
 // nie jest pomijany. Zdanie kontaktowe zamkniętego zakupu
 // (data-testid no-subscription-purchase-closed) nie może się pojawić.
 // ---------------------------------------------------------------------------
+
+// Sesja właściciela salonu na planie Basic z jedną osobą przyjmującą: zakup Basic
+// jest dla niego dostępny. Salon testowy (Pro) ma trzy osoby, a przy włączonych
+// planach karta zakupu blokuje Basic powyżej limitu osób i wybiera Pro.
+test.use({ storageState: BASIC_OWNER_STORAGE_STATE });
 
 const CONSENT = /Akceptuję regulamin w wersji/;
 const CHECKOUT_REDIRECT = '/dashboard/subscription?checkout=atrapa';

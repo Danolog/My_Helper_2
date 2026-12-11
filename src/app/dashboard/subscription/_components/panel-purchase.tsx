@@ -10,18 +10,21 @@ import type { AITier } from "@/lib/ai/plan-ai-limits";
 import { isPlanPurchaseOpen } from "@/lib/features";
 import {
   DPA_ACCEPTANCE_REQUIRED_CODE,
+  TERMS_CHANGED_RECONSENT_MESSAGE,
   TERMS_VERSION_MISMATCH_CODE,
   checkoutDpaConsent,
   checkoutTermsConsent,
+  documentVersionFromResponse,
+  type CheckoutTermsConsent,
 } from "@/lib/legal/checkout-consent";
+import { EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN_CODE, employeeLimitExceededForPlanMessage } from "@/lib/plan-access";
 import { PLANS_ON_SALE, planOnSaleOr, type PlanOnSale } from "@/lib/plan-catalog";
-import { EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN_CODE, basicPlanStaffBlockText } from "@/lib/plan-refusal";
 import { hasRealStripeSubscription } from "@/lib/subscription-predicates";
 import { SUPPORT_CONTACT } from "@/lib/support-contact";
 import { cn } from "@/lib/utils";
 import { useStaffOverBasicLimit } from "./basic-plan-staff";
 import { PlanChoice, hasPlanChoice, validPriceOrNull } from "./plan-choice";
-import type { AllPlansMap, ChangePlanHandler, SubscriptionData } from "../_types";
+import { purchaseRefusalCode, type AllPlansMap, type ChangePlanHandler, type SubscriptionData } from "../_types";
 
 /** Zdanie w miejscu przycisku zakupu, gdy zakup planu jest zamknięty (`isPlanPurchaseOpen()`). */
 export const PURCHASE_CLOSED_CONTACT_TEXT =
@@ -57,7 +60,7 @@ export function trialPurchaseSpot(
   return subscription.trialEndsAt ? "trial-notice" : "plan-actions";
 }
 
-/** Pole zgody na regulamin przy zakupie (wersja z rejestru dokumentów). */
+/** Pole zgody na regulamin przy zakupie (wersja z rejestru dokumentów, do pierwszej odmowy 409 z nową wersją). */
 const TERMS_CONSENT = checkoutTermsConsent();
 
 /** Pole akceptacji umowy powierzenia (po 409 DPA_ACCEPTANCE_REQUIRED; wersja z rejestru dokumentów). */
@@ -98,7 +101,9 @@ interface PanelPurchaseProps {
  * próbnego (TrialNotice), salonu bez subskrypcji (NoSubscription) i subskrypcji
  * anulowanej (PlanActions). Bez zaznaczenia zgody przycisk jest nieaktywny;
  * odmowa 409 z powodu zmiany regulaminu odznacza zgodę (dotyczyła poprzedniej
- * wersji). Odmowa 409 DPA_ACCEPTANCE_REQUIRED (salon bez umowy powierzenia w bieżącej
+ * wersji), a gdy odpowiedź podała bieżącą wersję regulaminu, pole zgody pokazuje
+ * od razu tę wersję ze zdaniem o zmianie i kolejny zakup ją wysyła — bez
+ * przeładowania strony. Odmowa 409 DPA_ACCEPTANCE_REQUIRED (salon bez umowy powierzenia w bieżącej
  * wersji) pokazuje drugie pole „Akceptuję umowę powierzenia w wersji X”; od tej chwili
  * przycisk działa tylko przy obu zaznaczonych polach, a żądanie wysyła obie wersje.
  * Przy zamkniętym zakupie zamiast tego zdanie z adresem kontaktowym.
@@ -133,6 +138,9 @@ export function PanelPurchase({
   // Pole DPA tylko po odmowie trasy: salon z DPA w bieżącej wersji go nie widzi.
   const [dpaRequired, setDpaRequired] = useState(false);
   const [dpaAccepted, setDpaAccepted] = useState(false);
+  // Pole zgody: wersja z rejestru, po 409 z nową wersją regulaminu — wersja z odpowiedzi trasy.
+  const [termsConsent, setTermsConsent] = useState<CheckoutTermsConsent | null>(TERMS_CONSENT);
+  const [termsChanged, setTermsChanged] = useState(false);
 
   if (!isPlanPurchaseOpen()) {
     return (
@@ -147,7 +155,7 @@ export function PanelPurchase({
   // Basic zablokowany limitem osób → wybór na Pro (bez Pro w sprzedaży zakup stoi z wyjaśnieniem).
   const selectedSlug: PlanOnSale = basicBlocked && planSlug === "basic" && proOnSale ? "pro" : planSlug;
   const selectedBlocked = basicBlocked && selectedSlug === "basic";
-  const basicBlockText = basicBlocked ? basicPlanStaffBlockText(staffOverBasicLimit?.staff ?? null) : null;
+  const basicBlockText = basicBlocked ? employeeLimitExceededForPlanMessage(staffOverBasicLimit?.staff ?? null) : null;
   const termsAccepted = termsAcceptedFor === selectedSlug;
   const validPrice = validPriceOrNull(allPlans[selectedSlug]?.priceMonthly);
   function choosePlan(slug: PlanOnSale) {
@@ -164,12 +172,21 @@ export function PanelPurchase({
   }
   const dpaReady = !dpaRequired || (DPA_CONSENT !== null && dpaAccepted);
   async function buyPlan(version: string) {
-    const refusalCode =
+    const refusal =
       dpaRequired && DPA_CONSENT !== null
         ? await onChangePlan(selectedSlug, version, DPA_CONSENT.version)
         : await onChangePlan(selectedSlug, version);
+    const refusalCode = purchaseRefusalCode(refusal);
     // Regulamin zmienił się w trakcie: zgoda dotyczyła poprzedniej wersji.
-    if (refusalCode === TERMS_VERSION_MISMATCH_CODE) setTermsAcceptedFor(null);
+    if (refusalCode === TERMS_VERSION_MISMATCH_CODE) {
+      setTermsAcceptedFor(null);
+      // Bieżąca wersja z odpowiedzi trasy: pole zgody z nią, bez przeładowania strony.
+      const newVersion = typeof refusal === "object" && refusal !== null ? documentVersionFromResponse(refusal.termsVersion) : null;
+      if (newVersion !== null && termsConsent !== null && newVersion !== termsConsent.version) {
+        setTermsConsent({ href: termsConsent.href, version: newVersion });
+        setTermsChanged(true);
+      }
+    }
     // Za dużo osób na Basic: blokada Basic i wybór Pro; zgodę salon zaznacza od nowa.
     if (refusalCode === EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN_CODE) {
       setBasicRefused(true);
@@ -215,12 +232,17 @@ export function PanelPurchase({
       )}
       <CheckoutTermsConsentField
         id={id}
-        consent={TERMS_CONSENT}
+        consent={termsConsent}
         checked={termsAccepted}
         onCheckedChange={setTermsAccepted}
         disabled={changePlanLoading}
         trialActive={trialActive}
       />
+      {termsChanged && (
+        <p role="status" className={cn("text-sm", textClassName)} data-testid="panel-purchase-terms-changed">
+          {TERMS_CHANGED_RECONSENT_MESSAGE}
+        </p>
+      )}
       {dpaRequired && (
         <CheckoutDpaConsentField
           id={`${id}-dpa`}
@@ -234,12 +256,12 @@ export function PanelPurchase({
         <Button
           size="sm"
           onClick={() => {
-            if (TERMS_CONSENT && termsAccepted && dpaReady && validPrice !== null && !selectedBlocked) {
-              void buyPlan(TERMS_CONSENT.version);
+            if (termsConsent && termsAccepted && dpaReady && validPrice !== null && !selectedBlocked) {
+              void buyPlan(termsConsent.version);
             }
           }}
           disabled={
-            changePlanLoading || TERMS_CONSENT === null || !termsAccepted || !dpaReady || validPrice === null || selectedBlocked
+            changePlanLoading || termsConsent === null || !termsAccepted || !dpaReady || validPrice === null || selectedBlocked
           }
           className={buttonClassName}
         >

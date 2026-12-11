@@ -20,9 +20,11 @@ import { describe, it, expect } from "vitest";
 import { CHEAP_AI_FEATURES, PLAN_AI_LIMITS, type CheapAIFeature } from "@/lib/ai/plan-ai-limits";
 import { MODULES, isDepositEnabled } from "@/lib/features";
 import { AI_TOPIC } from "../helpers/ai-topic";
+import { BASIC_EMPLOYEE_LIMIT, PLAN_FEATURE_KEYS } from "@/lib/plan-access";
 import {
   PLAN_AI_FEATURE_ROWS,
   PLAN_FEATURES,
+  PLAN_FEATURE_ROWS,
   PLAN_SUMMARY,
   featuresFor,
   proOnlyFeatures,
@@ -779,5 +781,47 @@ describe("listy funkcji a poziomy AI planów", () => {
 
   it("opis Basic nie mówi o AI (wybór planu w rejestracji jest publiczny)", () => {
     expect(PLAN_SUMMARY.basic).not.toMatch(AI_TOPIC);
+  });
+});
+
+describe("zakres planów: listy funkcji a bramki planu", () => {
+  /** Po czym poznać w tekście funkcję, której nie ma w planie Basic. */
+  const PRO_MODULE_TEXT = /magazyn|rabat|promocj|raport\w* zaawansowan/i;
+  const basicRows: readonly string[] = PLAN_FEATURES.basic;
+  const proRows: readonly string[] = PLAN_FEATURES.pro;
+
+  it("Basic nie wymienia magazynu, rabatów ani raportów zaawansowanych", () => {
+    for (const row of basicRows) expect(row, row).not.toMatch(PRO_MODULE_TEXT);
+    expect(PLAN_SUMMARY.basic).not.toMatch(PRO_MODULE_TEXT);
+  });
+
+  it("Pro wymienia magazyn, rabaty i kody rabatowe oraz raporty zaawansowane", () => {
+    expect(proRows.some((row) => /magazyn/i.test(row))).toBe(true);
+    expect(proRows.some((row) => /kody rabatowe/i.test(row))).toBe(true);
+    expect(proRows.some((row) => /raporty zaawansowane/i.test(row))).toBe(true);
+    expect(PLAN_SUMMARY.pro).toMatch(/magazyn/i);
+    expect(PLAN_SUMMARY.pro).toMatch(/kody rabatowe/i);
+    expect(PLAN_SUMMARY.pro).toMatch(/raporty zaawansowane/i);
+  });
+
+  it("liczba osób w wierszu i opisie Basic to BASIC_EMPLOYEE_LIMIT", () => {
+    const limitRows = basicRows.filter((row) => /os[óo]b\w* przyjmuj/i.test(row));
+    expect(limitRows).toHaveLength(1);
+    expect(limitRows[0]).toContain(`Do ${BASIC_EMPLOYEE_LIMIT} osób przyjmujących klientów`);
+    expect(PLAN_SUMMARY.basic).toContain(`najwyżej ${BASIC_EMPLOYEE_LIMIT} osób przyjmujących klientów`);
+  });
+
+  it("mapa „funkcja planu → wiersz” obejmuje dokładnie PLAN_FEATURE_KEYS", () => {
+    expect(Object.keys(PLAN_FEATURE_ROWS).sort()).toEqual([...PLAN_FEATURE_KEYS].sort());
+  });
+
+  it.each(PLAN_FEATURE_KEYS)("funkcja %s ma wiersz w Pro i nie ma go w Basic", (feature) => {
+    const row = PLAN_FEATURE_ROWS[feature];
+    expect(proOnlyFeatures()).toContain(row);
+    expect(basicRows).not.toContain(row);
+  });
+
+  it("Basic nie obiecuje „pełnego” zarządzania salonem (Pro ma więcej)", () => {
+    for (const text of [...basicRows, PLAN_SUMMARY.basic]) expect(text, text).not.toMatch(/pe[łl]ne zarz[ąa]dzanie/i);
   });
 });

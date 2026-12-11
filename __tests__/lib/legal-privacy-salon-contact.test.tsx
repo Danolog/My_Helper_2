@@ -169,9 +169,9 @@ describe("Polityka prywatności: sekcja „Kontakt z salonami”", () => {
     expect(section).not.toContain("Wersja 2");
   });
 
-  it("polityka ma nową datę 11.12.2026, regulamin zostaje w wersji 09.12.2026 (bez 409 przy zakupie)", () => {
+  it("polityka i regulamin płatny mają datę 11.12.2026, każdy dokument własną stałą wersji", () => {
     expect(LEGAL_DOCUMENTS.terms.version).toBe(PAID_DOCS_VERSION);
-    expect(PAID_DOCS_VERSION).toBe("2026-12-09");
+    expect(PAID_DOCS_VERSION).toBe("2026-12-11");
     expect(PRIVACY_VERSION_WITH_PAYMENTS).toBe("2026-12-11");
     expect(LEGAL_DOCUMENTS.privacy.version).toBe(PRIVACY_VERSION_WITH_PAYMENTS);
     expect(PRIVACY_CONTENT_WITH_PAYMENTS.startsWith("Wersja: 11.12.2026 · obowiązuje od: 11.12.2026\n")).toBe(true);

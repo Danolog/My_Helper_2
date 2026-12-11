@@ -28,12 +28,14 @@ export const EXPECTED_SEED_USERS = [
   { id: "test-owner-user-id-00001", email: "owner@test.com", role: "owner", label: "użytkownik owner" },
   { id: "test-client-user-id-00001", email: "client@test.com", role: "client", label: "użytkownik client" },
   { id: "test-owner-user-id-00002", email: "owner-trial-expired@test.com", role: "owner", label: "użytkownik owner (salon po okresie próbnym)" },
+  { id: "test-owner-user-id-00003", email: "owner-basic@test.com", role: "owner", label: "użytkownik owner (salon na planie Basic)" },
 ] as const;
 
 /** Salony z `scripts/seed-test.ts` (te same stałe; zgodność pilnuje test). */
 export const SEED_SALON_IDS = {
   test: "00000000-0000-4000-8000-000000000001",
   trialExpired: "00000000-0000-4000-8000-000000000002",
+  basic: "00000000-0000-4000-8000-000000000003",
 } as const;
 
 /** Oczekiwany dostęp salonów seeda liczony `resolveSalonAccess`; `planSlug` sprawdzany tylko, gdy podany. */
@@ -44,8 +46,9 @@ const EXPECTED_SEED_ACCESS: ReadonlyArray<{
   state: SalonAccess["state"];
   planSlug?: string;
 }> = [
-  { salonId: SEED_SALON_IDS.test, label: "subskrypcja salonu testowego", mode: "full", state: "active", planSlug: "basic" },
+  { salonId: SEED_SALON_IDS.test, label: "subskrypcja salonu testowego", mode: "full", state: "active", planSlug: "pro" },
   { salonId: SEED_SALON_IDS.trialExpired, label: "subskrypcja salonu po okresie próbnym", mode: "read_only", state: "expired" },
+  { salonId: SEED_SALON_IDS.basic, label: "subskrypcja salonu na planie Basic", mode: "full", state: "active", planSlug: "basic" },
 ];
 
 export type SeedUserRow = { id: string; email: string; email_verified: boolean; role: string | null };
@@ -69,15 +72,15 @@ export type SeedRows = {
 };
 
 export const VERIFY_SEED_USERS_SQL =
-  'select id, email, email_verified, role from "user" where email in (\'owner@test.com\', \'client@test.com\', \'owner-trial-expired@test.com\')';
+  'select id, email, email_verified, role from "user" where email in (\'owner@test.com\', \'client@test.com\', \'owner-trial-expired@test.com\', \'owner-basic@test.com\')';
 export const VERIFY_SEED_ACCOUNTS_SQL =
   "select user_id, provider_id, (password is not null) as has_password from account " +
-  "where user_id in ('test-owner-user-id-00001', 'test-client-user-id-00001', 'test-owner-user-id-00002')";
+  "where user_id in ('test-owner-user-id-00001', 'test-client-user-id-00001', 'test-owner-user-id-00002', 'test-owner-user-id-00003')";
 export const VERIFY_SEED_PLANS_SQL = "select slug, name, price_monthly::text as price_monthly, is_active, features_json from subscription_plans";
 export const VERIFY_SEED_SUBSCRIPTIONS_SQL =
   "select s.salon_id::text as salon_id, s.status, p.slug as plan_slug, s.trial_ends_at, s.current_period_start, " +
   "s.current_period_end, s.created_at from salon_subscriptions s join subscription_plans p on p.id = s.plan_id " +
-  `where s.salon_id in ('${SEED_SALON_IDS.test}', '${SEED_SALON_IDS.trialExpired}')`;
+  `where s.salon_id in ('${SEED_SALON_IDS.test}', '${SEED_SALON_IDS.trialExpired}', '${SEED_SALON_IDS.basic}')`;
 
 /**
  * Lista funkcji dokładnie jak w kodzie: te same pozycje, ta sama kolejność, bez dodatkowych.

@@ -112,6 +112,11 @@ vi.mock("@/lib/deposit-guard", () => ({
   DEPOSIT_REQUIRED_MESSAGE: "y",
 }));
 
+// Osoba z oferty przyjmuje klientów; przełącznik planów zostaje włączony (reguła recepcji: waiting-list-reception.test.ts).
+vi.mock("@/lib/server/bookable-staff", async (importOriginal) =>
+  (await import("../helpers/waiting-list-provider")).bookableStaffWithProvider(importOriginal),
+);
+
 import { acceptEarlierSlot, declineEarlierSlot } from "@/lib/waiting-list";
 
 const START = new Date(Date.now() + 2 * 86_400_000);

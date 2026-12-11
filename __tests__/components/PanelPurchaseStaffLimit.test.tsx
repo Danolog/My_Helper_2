@@ -13,7 +13,7 @@ import { PanelPurchase } from "@/app/dashboard/subscription/_components/panel-pu
 import type { AllPlansMap, ChangePlanHandler } from "@/app/dashboard/subscription/_types";
 import { PLANS } from "@/lib/constants";
 import { LEGAL_DOCUMENTS } from "@/lib/legal/documents";
-import { basicPlanStaffBlockText, EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN_CODE } from "@/lib/plan-refusal";
+import { EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN_CODE, employeeLimitExceededForPlanMessage } from "@/lib/plan-access";
 
 vi.mock("@/lib/features", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/features")>();
@@ -74,7 +74,7 @@ describe("PanelPurchase — limit osób planu Basic", () => {
 
     expect(radio(/Basic/)).toBeDisabled();
     expect(radio(/Pro/)).toBeChecked();
-    expect(screen.getByTestId("plan-choice-blocked-basic")).toHaveTextContent(basicPlanStaffBlockText(3));
+    expect(screen.getByTestId("plan-choice-blocked-basic")).toHaveTextContent(employeeLimitExceededForPlanMessage(3));
 
     await buy();
     await waitFor(() => expect(onChangePlan).toHaveBeenCalledWith("pro", TERMS_VERSION));
@@ -89,7 +89,7 @@ describe("PanelPurchase — limit osób planu Basic", () => {
 
     await waitFor(() => expect(radio(/Basic/)).toBeDisabled());
     expect(radio(/Pro/)).toBeChecked();
-    expect(screen.getByTestId("plan-choice-blocked-basic")).toHaveTextContent(basicPlanStaffBlockText(null));
+    expect(screen.getByTestId("plan-choice-blocked-basic")).toHaveTextContent(employeeLimitExceededForPlanMessage(null));
     // Zgoda obejmowała cenę Basic: po zmianie planu do ponownego zaznaczenia.
     expect(screen.getByLabelText(CONSENT_LABEL)).not.toBeChecked();
     expect(screen.getByRole("button", { name: BUY_BUTTON })).toBeDisabled();

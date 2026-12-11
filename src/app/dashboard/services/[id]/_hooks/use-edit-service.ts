@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { AI_ACCESS_REQUIRED_MESSAGE, aiDenialMessage } from "@/lib/ai/access-message";
 import { mutationFetch } from "@/lib/api-client";
+import { PLAN_UPGRADE_REQUIRED_CODE } from "@/lib/plan-access";
 import type { ServiceDetail } from "../_types";
 
 interface UseEditServiceParams {
@@ -148,7 +149,7 @@ export function useEditService({
 
       const data = await res.json();
 
-      if (res.status === 403 && data.code === "PLAN_UPGRADE_REQUIRED") {
+      if (res.status === 403 && data.code === PLAN_UPGRADE_REQUIRED_CODE) {
         // Tekst serwera: brak subskrypcji albo funkcja spoza planu to różne
         // komunikaty tego samego kodu; własny tekst tylko, gdy serwer go nie podał.
         toast.error(aiDenialMessage(data, AI_ACCESS_REQUIRED_MESSAGE));

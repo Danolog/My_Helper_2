@@ -1,8 +1,9 @@
 /**
  * Zakres planu salonu (Basic albo Pro) i funkcje, które plan daje. Jedna
  * reguła dla bramek serwera (`src/lib/server/plan-gate.ts`) i dla pól
- * `planScope` / `employeeLimit` w `GET /api/subscriptions/current`, z których
- * korzysta interfejs (`useSubscription`). Interfejs nie liczy zakresu sam.
+ * `planScope` / `employeeLimit` w `GET /api/subscriptions/current` (strona
+ * planu) oraz zakresu, który layout panelu liczy na serwerze dla każdej roli
+ * (`PlanScopeProvider`). Interfejs nie liczy zakresu sam.
  *
  * Moduł bez importów (jak `plan-catalog.ts`): bezpieczny dla klienta i serwera.
  *
@@ -33,13 +34,16 @@ export const PLAN_FEATURE_KEYS: readonly PlanFeature[] = [
 ];
 
 /**
- * Przełącznik wdrożenia planów według wielkości salonu. Dopóki jest `false`,
- * każdy salon ma zakres Pro (w każdym stanie dostępu), więc bramki planu
- * w trasach nie zmieniają zachowania: przełącznik jest jedyną krawędzią zmiany. Na `true` przełącza się go razem z listami funkcji,
- * regulaminem i pomocą, w jednym wdrożeniu: inaczej obiecywalibyśmy coś
- * innego, niż dajemy.
+ * Przełącznik wdrożenia planów według wielkości salonu. Przy `false` każdy
+ * salon ma zakres Pro (w każdym stanie dostępu), więc bramki planu w trasach
+ * nie zmieniają zachowania: przełącznik jest jedyną krawędzią zmiany.
+ * Włączony razem z listami funkcji (`plan-features.ts`), regulaminem płatnym
+ * (pkt 12.5, 12.6, 12.10) i pomocą, w jednym wdrożeniu: inaczej
+ * obiecywalibyśmy coś innego, niż dajemy. Zgodność przełącznika z regulaminem
+ * pilnuje `__tests__/lib/plan-tiers-terms.test.ts`; wyłączenie wymaga
+ * jednoczesnej zmiany regulaminu (nowa wersja i akceptacja).
  */
-export const PLAN_TIERS_ENFORCED: boolean = false;
+export const PLAN_TIERS_ENFORCED: boolean = true;
 
 /** Najwyżej tyle osób przyjmujących klientów ma salon w planie Basic. */
 export const BASIC_EMPLOYEE_LIMIT = 2;
@@ -56,9 +60,22 @@ export const EMPLOYEE_LIMIT_REACHED_CODE = "EMPLOYEE_LIMIT_REACHED";
  */
 export const EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN_CODE = "EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN";
 
-/** Komunikat 409 `EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN`: ile osób jest teraz i dwa wyjścia. */
-export function employeeLimitExceededForPlanMessage(staff: number): string {
-  return `Plan Basic obejmuje najwyżej ${BASIC_EMPLOYEE_LIMIT} osoby przyjmujące klientów, a w salonie jest ich teraz ${staff}. Zmniejsz liczbę aktywnych osób albo wybierz plan Pro.`;
+/** Kod 503, gdy inna zmiana zespołu salonu trzymała blokadę limitu osób dłużej niż limit czekania; nic nie zapisano. */
+export const EMPLOYEE_SLOT_BUSY_CODE = "EMPLOYEE_SLOT_BUSY";
+
+/** Kod 400, gdy żądanie przypisuje usługi osobie, która nie przyjmuje klientów (recepcja). */
+export const NON_PROVIDER_SERVICES_CODE = "NON_PROVIDER_SERVICES";
+
+/**
+ * Tekst odmowy zejścia na Basic przy zbyt wielu osobach: 409
+ * `EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN` z serwera (zakup, zmiana planu przez
+ * administratora) i zablokowany wybór Basic w zakupie planu w panelu — jeden
+ * tekst tej samej odmowy. `staff`: liczba osób przyjmujących klientów albo
+ * `null`, gdy panel zna tylko kod odmowy.
+ */
+export function employeeLimitExceededForPlanMessage(staff: number | null): string {
+  const now = staff === null ? "a w salonie jest ich więcej" : `a w salonie jest ich teraz ${staff}`;
+  return `Plan Basic obejmuje najwyżej ${BASIC_EMPLOYEE_LIMIT} osoby przyjmujące klientów, ${now}. Wybierz plan Pro albo dezaktywuj nadmiarowe osoby w Pracownikach.`;
 }
 
 /** Komunikat 403 `PLAN_UPGRADE_REQUIRED` dla funkcji planu Pro. */

@@ -20,7 +20,7 @@ export const PLAN_FEATURE_COPY: Readonly<Record<PlanModuleFeature, { title: stri
   },
   promotions: {
     title: "Rabaty i kody rabatowe",
-    description: "Rabat procentowy lub kwotowy i kody rabatowe przy rezerwacji.",
+    description: "Rabat procentowy lub kwotowy i kody rabatowe przy rezerwacji w panelu.",
   },
   reportsAdvanced: {
     title: "Raporty zaawansowane",

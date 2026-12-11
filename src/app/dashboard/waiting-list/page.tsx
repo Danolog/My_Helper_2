@@ -46,6 +46,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { mutationFetch } from "@/lib/api-client";
+import { bookableEmployees } from "@/lib/employee-roles";
 import { TINT_BADGE } from "@/lib/status-tint";
 
 const ANY_OPTION = "any";
@@ -88,6 +89,7 @@ interface EmployeeOption {
   id: string;
   firstName: string;
   lastName: string;
+  role?: string | null;
 }
 
 function getStatusBadge(entry: WaitingListEntry) {
@@ -156,7 +158,8 @@ function WaitingListPageInner() {
       ]);
       if (clientsData.success) setClients(clientsData.data || []);
       if (servicesData.success) setServices(servicesData.data || []);
-      if (employeesData.success) setEmployees(employeesData.data || []);
+      // Preferowana osoba: tylko przyjmująca klientów (recepcja nie dostaje ofert z listy).
+      if (employeesData.success) setEmployees(bookableEmployees((employeesData.data || []) as EmployeeOption[]));
     } catch {
     }
   }, []);
