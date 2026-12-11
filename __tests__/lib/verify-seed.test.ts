@@ -32,8 +32,9 @@ function goodRows(): SeedRows {
     accounts: EXPECTED_SEED_USERS.map((u) => ({ user_id: u.id, provider_id: "credential", has_password: true })),
     plans: SEED_PLANS.map((p) => ({ slug: p.slug, name: p.name, price_monthly: p.priceMonthly, is_active: true, features_json: [...p.featuresJson] })),
     subscriptions: [
-      subRow(SEED_SALON_IDS.test, { status: "active" }),
+      subRow(SEED_SALON_IDS.test, { status: "active", plan_slug: "pro" }),
       subRow(SEED_SALON_IDS.trialExpired, { status: "trialing", trial_ends_at: PAST }),
+      subRow(SEED_SALON_IDS.basic, { status: "active", plan_slug: "basic" }),
     ],
   };
 }
@@ -131,6 +132,7 @@ describe("checkSeedRows — subskrypcje salonów seeda (dostęp liczony resolveS
   });
   const T = SEED_SALON_IDS.test;
   const E = SEED_SALON_IDS.trialExpired;
+  const B = SEED_SALON_IDS.basic;
 
   it("poprawny seed z wierszami subskrypcji → ok w podanej chwili", () => {
     expect(checkSeedRows(goodRows(), NOW)).toEqual({ ok: true, problems: [] });
@@ -147,11 +149,14 @@ describe("checkSeedRows — subskrypcje salonów seeda (dostęp liczony resolveS
     ["salon testowy: dwa wiersze", (r) => forSalon(r, T, [subRow(T, {}), subRow(T, {})]), /subskrypcja salonu testowego: wierszy 2, oczekiwany 1/],
     ["salon testowy: trialing po terminie", (r) => forSalon(r, T, [subRow(T, { status: "trialing", trial_ends_at: PAST })]), /subskrypcja salonu testowego: dostęp read_only, oczekiwany full/],
     ["salon testowy: canceled", (r) => forSalon(r, T, [subRow(T, { status: "canceled" })]), /subskrypcja salonu testowego: dostęp read_only, oczekiwany full/],
-    ["salon testowy: active z planem pro", (r) => forSalon(r, T, [subRow(T, { plan_slug: "pro" })]), /subskrypcja salonu testowego: plan niezgodny/],
+    ["salon testowy: active z planem basic", (r) => forSalon(r, T, [subRow(T, { plan_slug: "basic" })]), /subskrypcja salonu testowego: plan niezgodny/],
     ["salon testowy: trialing z terminem w przyszłości", (r) => forSalon(r, T, [subRow(T, { status: "trialing", trial_ends_at: FUTURE })]), /subskrypcja salonu testowego: stan trialing, oczekiwany active/],
     ["salon po okresie próbnym: brak wiersza", (r) => forSalon(r, E, []), /subskrypcja salonu po okresie próbnym: wierszy 0, oczekiwany 1/],
     ["salon po okresie próbnym: trialing z terminem w przyszłości", (r) => forSalon(r, E, [subRow(E, { status: "trialing", trial_ends_at: FUTURE })]), /subskrypcja salonu po okresie próbnym: dostęp full, oczekiwany read_only/],
     ["salon po okresie próbnym: active", (r) => forSalon(r, E, [subRow(E, { status: "active" })]), /subskrypcja salonu po okresie próbnym: dostęp full, oczekiwany read_only/],
+    ["salon Basic: brak wiersza", (r) => forSalon(r, B, []), /subskrypcja salonu na planie Basic: wierszy 0, oczekiwany 1/],
+    ["salon Basic: active z planem pro", (r) => forSalon(r, B, [subRow(B, { plan_slug: "pro" })]), /subskrypcja salonu na planie Basic: plan niezgodny/],
+    ["salon Basic: canceled", (r) => forSalon(r, B, [subRow(B, { status: "canceled" })]), /subskrypcja salonu na planie Basic: dostęp read_only, oczekiwany full/],
   ];
 
   it.each(subCases)("%s → nie ok, z konkretnym problemem", (_label, mutate, problem) => {
@@ -161,7 +166,7 @@ describe("checkSeedRows — subskrypcje salonów seeda (dostęp liczony resolveS
   });
 
   // Komunikaty: bez identyfikatorów salonów, adresów e-mail i dat.
-  const SUB_LEAK_MARKERS = [SEED_SALON_IDS.test, SEED_SALON_IDS.trialExpired, "@", "2020", "T00:00", "T12:00"];
+  const SUB_LEAK_MARKERS = [SEED_SALON_IDS.test, SEED_SALON_IDS.trialExpired, SEED_SALON_IDS.basic, "@", "2020", "T00:00", "T12:00"];
   it.each(subCases)("%s → komunikat bez identyfikatorów, adresów i dat", (_label, mutate) => {
     const text = checkSeedRows(mutate(goodRows()), NOW).problems.join("\n");
     expect(text.length).toBeGreaterThan(0);
@@ -201,11 +206,12 @@ describe("zapytania i zgodność ze seedem", () => {
     }
   });
 
-  it("zapytanie o subskrypcje filtruje po obu identyfikatorach salonów seeda i czyta kolumny dostępu", () => {
+  it("zapytanie o subskrypcje filtruje po identyfikatorach trzech salonów seeda i czyta kolumny dostępu", () => {
     const where = VERIFY_SEED_SUBSCRIPTIONS_SQL.slice(VERIFY_SEED_SUBSCRIPTIONS_SQL.search(/\bwhere\b/i));
     expect(where).toMatch(/^where /);
     expect(where).toContain(`'${SEED_SALON_IDS.test}'`);
     expect(where).toContain(`'${SEED_SALON_IDS.trialExpired}'`);
+    expect(where).toContain(`'${SEED_SALON_IDS.basic}'`);
     expect(where).not.toMatch(/\bor\b/i);
     for (const col of ["status", "slug", "trial_ends_at", "current_period_start", "current_period_end", "created_at"]) {
       expect(VERIFY_SEED_SUBSCRIPTIONS_SQL).toMatch(new RegExp(`\\b${col}\\b`));
@@ -216,12 +222,14 @@ describe("zapytania i zgodność ze seedem", () => {
     const seed = code("scripts/seed-test.ts");
     expect(seed).toContain(`const SALON_ID = "${SEED_SALON_IDS.test}";`);
     expect(seed).toContain(`const TRIAL_EXPIRED_SALON_ID = "${SEED_SALON_IDS.trialExpired}";`);
-    expect(seed).toMatch(/salonId: SALON_ID,\s*status: "active",/);
+    expect(seed).toContain(`const BASIC_SALON_ID = "${SEED_SALON_IDS.basic}";`);
+    expect(seed).toMatch(/salonId: SALON_ID,\s*status: "active",\s*trialEndsAt: null,\s*planSlug: "pro",/);
     expect(seed).toMatch(/salonId: TRIAL_EXPIRED_SALON_ID,\s*status: "trialing",/);
-    // Każde usuwanie w seedzie dotyczy wyłącznie wierszy subskrypcji dwóch salonów seeda.
+    expect(seed).toMatch(/salonId: BASIC_SALON_ID,\s*status: "active",\s*trialEndsAt: null,\s*planSlug: "basic",/);
+    // Każde usuwanie w seedzie dotyczy wyłącznie wierszy subskrypcji trzech salonów seeda.
     const deletes = seed.match(/\.delete\(/g) ?? [];
     const scoped =
-      seed.match(/\.delete\(salonSubscriptions\)\s*\.where\(\s*and\(\s*inArray\(salonSubscriptions\.salonId, \[SALON_ID, TRIAL_EXPIRED_SALON_ID\]\),/g) ?? [];
+      seed.match(/\.delete\(salonSubscriptions\)\s*\.where\(\s*and\(\s*inArray\(salonSubscriptions\.salonId, \[SALON_ID, TRIAL_EXPIRED_SALON_ID, BASIC_SALON_ID\]\),/g) ?? [];
     expect(deletes.length).toBeGreaterThan(0);
     expect(scoped.length).toBe(deletes.length);
   });
@@ -332,7 +340,7 @@ describe("runVerifySeed — przebieg i wyjście", () => {
     expect(r.code).toBe(0);
     expect(db.queries).toEqual([SEED_SERVER_PROBE_SQL, ...DATA_QUERIES]);
     expect(db.ended()).toBeGreaterThan(0);
-    expect(r.out).toEqual(["log [verify-seed] OK: użytkownicy testowi 3, konta credential 3, plany 2, subskrypcje 2"]);
+    expect(r.out).toEqual(["log [verify-seed] OK: użytkownicy testowi 4, konta credential 4, plany 2, subskrypcje 3"]);
   });
 
   it("chwila kontroli z deps.now: trial salonu po okresie próbnym jeszcze trwa → kod 1", async () => {
@@ -395,7 +403,7 @@ describe("runVerifySeed — przebieg i wyjście", () => {
   const OUTPUT_LEAKS = [
     "@", "tajne-haslo", "tajny-uzytkownik", "zdalny-host", "pos_reset_test", "pos_dev", "localhost",
     "test-owner", "test-client", "ECONNREFUSED", "funkcja-obca", "59.00",
-    SEED_SALON_IDS.test, SEED_SALON_IDS.trialExpired, "2020",
+    SEED_SALON_IDS.test, SEED_SALON_IDS.trialExpired, SEED_SALON_IDS.basic, "2020",
   ];
   const scenarios: Array<[string, () => Promise<{ out: string[] }>]> = [
     ["etap 1", () => run({ POSTGRES_URL: REMOTE_URL }, fakeDb())],

@@ -207,6 +207,12 @@ describe("instrukcja w PDF", () => {
   it("znacznik wersji rozróżnia obie wartości flagi", () => {
     expect(helpPdfVersionKeyword(false)).not.toBe(helpPdfVersionKeyword(true));
   });
+
+  // Treść pomocy opisuje też zakres planów (PLAN_TIERS_ENFORCED): przełączenie
+  // planów bez `pnpm pomoc:pdf` zostawiłoby PDF obiecujący magazyn w Basic.
+  it("znacznik wersji rozróżnia obie wartości przełącznika planów", () => {
+    expect(helpPdfVersionKeyword(true, false)).not.toBe(helpPdfVersionKeyword(true, true));
+  });
 });
 
 describe("linki z content.ts", () => {

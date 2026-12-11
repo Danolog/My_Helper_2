@@ -24,6 +24,12 @@ import { calculateExpectedDeposit } from "@/lib/deposit-calculation";
 import { FROZEN_PROMOTION_TYPES, isPromotionTypeFrozen } from "@/lib/features";
 import { SALON_A } from "../api/salon-staff-harness";
 
+// Test sprawdza logikę trasy, nie plan: salon z zakresem Pro (przełącznik planów
+// wyłączony w atrapie). Zakres Basic sprawdzają testy bramek planu.
+vi.mock("@/lib/plan-access", async (importOriginal) =>
+  (await import("../helpers/plan-tiers-off")).planAccessWithTiersOff(importOriginal),
+);
+
 const m = await vi.hoisted(async () =>
   (await import("../api/salon-staff-harness")).createSalonStaffMocks()
 );

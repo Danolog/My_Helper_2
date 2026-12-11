@@ -124,7 +124,9 @@ describe("regulamin z płatną subskrypcją", () => {
     expect(TERMS_CONTENT_WITH_PAYMENTS).not.toMatch(/pilota/);
     expect(TERMS_CONTENT_WITH_PAYMENTS).not.toContain("nie ma płatności do zwrotu");
     expect(TERMS_CONTENT_WITH_PAYMENTS).not.toContain("pkt 12.4–12.9");
-    expect(TERMS_CONTENT_WITH_PAYMENTS).toContain("funkcje AI według planu salonu (pkt 12.4–12.8)");
+    expect(TERMS_CONTENT_WITH_PAYMENTS).toContain(
+      "funkcje AI według planu salonu (pkt 12.4–12.8; zakres planów Basic i Pro opisują pkt 12.5 i 12.6)",
+    );
   });
 
   it("pkt 12.4: ceny brutto z rozbiciem, w formacie opisu strony", () => {
@@ -148,11 +150,13 @@ describe("regulamin z płatną subskrypcją", () => {
 
   it("pkt 12.10: obie zmiany planu e-mailem, nowa cena i wyraźna zgoda, od kolejnego okresu", () => {
     const text = paidTerms12();
-    expect(text).toContain("10. **Zmiana planu.** Okres próbny salon zaczyna na planie Basic.");
+    expect(text).toContain("10. **Zmiana planu.** W okresie próbnym salon ma funkcje planu Pro");
     expect(text).toContain(
       `Zmianę planu w opłaconej subskrypcji, z Basic na Pro albo z Pro na Basic, salon zgłasza e-mailem na ${SUPPORT_CONTACT}.`,
     );
-    expect(text).toContain("Przed zmianą wysyłamy e-mail z nową ceną i datą, od której obowiązuje.");
+    expect(text).toContain(
+      "Przed zmianą wysyłamy e-mail z nową ceną i datą, od której obowiązuje, a przy zmianie na Basic także z listą funkcji, których salon nie będzie miał.",
+    );
     expect(text).toContain("Plan zmieniamy dopiero po wyraźnej zgodzie salonu");
     expect(text).toContain("Nowy plan i nowa cena obowiązują od kolejnego okresu rozliczeniowego.");
     expect(text).toContain("Nie pobieramy dopłat i nie zwracamy części opłaty za bieżący okres.");

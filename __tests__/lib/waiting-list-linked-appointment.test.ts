@@ -57,6 +57,11 @@ vi.mock("@/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
+// Osoba z oferty przyjmuje klientów; przełącznik planów zostaje włączony (reguła recepcji: waiting-list-reception.test.ts).
+vi.mock("@/lib/server/bookable-staff", async (importOriginal) =>
+  (await import("../helpers/waiting-list-provider")).bookableStaffWithProvider(importOriginal),
+);
+
 import { acceptEarlierSlot, notifyWaitingList } from "@/lib/waiting-list";
 
 const SALON = "salon-1";

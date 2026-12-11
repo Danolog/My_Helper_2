@@ -4,11 +4,13 @@ import { useEffect, useState, useCallback } from "react";
 import { toast } from "sonner";
 import { parseAITier, type AITier } from "@/lib/ai/plan-ai-limits";
 import { mutationFetch } from "@/lib/api-client";
+import { TERMS_VERSION_MISMATCH_CODE, documentVersionFromResponse } from "@/lib/legal/checkout-consent";
 import { parseStaffOverBasicLimit, type StaffOverBasicLimit } from "../_components/basic-plan-staff";
 import { cancelSuccessDescription } from "../_types";
 import type {
   AccessData,
   ChangePlanHandler,
+  PurchaseRefusal,
   SubscriptionData,
   PlanData,
   ScheduledPlanData,
@@ -39,7 +41,7 @@ interface UseSubscriptionDataReturn {
   cancelDowngradeLoading: boolean;
   fetchSubscription: (signal?: AbortSignal | null) => Promise<void>;
   handleCancel: () => Promise<void>;
-  /** Zwraca kod odmowy trasy zakupu albo null (`ChangePlanHandler`). */
+  /** Zwraca kod odmowy trasy zakupu (przy zmianie regulaminu z nową wersją) albo null (`ChangePlanHandler`). */
   handleChangePlan: ChangePlanHandler;
   handleCancelDowngrade: () => Promise<void>;
   setLoading: (loading: boolean) => void;
@@ -179,7 +181,7 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
    * 409 DPA_ACCEPTANCE_REQUIRED; bez niego pole nie trafia do żądania.
    */
   const handleChangePlan = useCallback(
-    async (targetSlug: string, acceptedTermsVersion: string, acceptedDpaVersion?: string): Promise<string | null> => {
+    async (targetSlug: string, acceptedTermsVersion: string, acceptedDpaVersion?: string): Promise<PurchaseRefusal> => {
       setChangePlanLoading(true);
       try {
         const res = await mutationFetch("/api/subscriptions/checkout", {
@@ -194,13 +196,20 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
         const data = await res.json();
 
         if (!res.ok || !data.success) {
-          // Odmowa z trasy (m.in. 409 o wersji regulaminu i o umowie powierzenia) pokazana salonowi.
-          toast.error(data.error || "Nie udało się zmienić planu");
+          const code = typeof data.code === "string" ? data.code : null;
+          // Regulamin zmienił się przy otwartej karcie, a trasa podała bieżącą wersję:
+          // karta zakupu pokaże pole zgody z tą wersją i zdanie o zmianie (role="status").
+          // Bez toastu: czytnik ekranu przeczytałby to samo zdanie drugi raz.
+          const newTermsVersion =
+            code === TERMS_VERSION_MISMATCH_CODE ? documentVersionFromResponse(data.termsVersion) : null;
+          // Pozostałe odmowy z trasy (m.in. 409 o umowie powierzenia) pokazane salonowi w toaście.
+          if (newTermsVersion === null) toast.error(data.error || "Nie udało się zmienić planu");
           // 409: the purchase was refused; refresh the current subscription data.
           if (res.status === 409) {
             await fetchSubscription();
           }
-          return typeof data.code === "string" ? data.code : null;
+          if (code !== null && newTermsVersion !== null) return { code, termsVersion: newTermsVersion };
+          return code;
         }
 
         // Navigate to checkout URL or refresh if dev fallback

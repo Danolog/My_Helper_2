@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { useSubscriptionData } from "@/app/dashboard/subscription/_hooks/use-subscription-data";
 import { mutationFetch } from "@/lib/api-client";
-import { DPA_ACCEPTANCE_REQUIRED_MESSAGE } from "@/lib/legal/checkout-consent";
+import { DPA_ACCEPTANCE_REQUIRED_MESSAGE, TERMS_CHANGED_RECONSENT_MESSAGE } from "@/lib/legal/checkout-consent";
 
 // Zakup planu w panelu: po odpowiedzi 409 trasy zakupu komunikat z tekstem
 // trasy i ponowne pobranie bieżącej subskrypcji; przy innych błędach
@@ -186,7 +186,7 @@ describe("useSubscriptionData — zakup planu a odpowiedź trasy zakupu", () => 
       }),
     );
 
-    let code: string | null = null;
+    let code: unknown = null;
     await act(async () => {
       code = await result.current.handleChangePlan("pro", TERMS_VERSION);
     });
@@ -206,6 +206,28 @@ describe("useSubscriptionData — zakup planu a odpowiedź trasy zakupu", () => 
     });
 
     expect(toast.error).toHaveBeenCalledWith(error);
+  });
+
+  it("409 TERMS_VERSION_MISMATCH z termsVersion: zwraca kod i nową wersję, bez toastu (zdanie o zmianie ogłasza karta zakupu)", async () => {
+    const { result } = await renderLoaded();
+    vi.mocked(mutationFetch).mockResolvedValueOnce(
+      checkoutResponse(409, {
+        success: false,
+        code: "TERMS_VERSION_MISMATCH",
+        termsVersion: "2099-01-01",
+        error: "Regulamin zmienił się, gdy strona była otwarta. Odśwież stronę.",
+      }),
+    );
+
+    let refusal: unknown = null;
+    await act(async () => {
+      refusal = await result.current.handleChangePlan("pro", TERMS_VERSION);
+    });
+
+    expect(refusal).toEqual({ code: "TERMS_VERSION_MISMATCH", termsVersion: "2099-01-01" });
+    // Jedno ogłoszenie: karta zakupu pokazuje zdanie w role="status", toast byłby drugim.
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(TERMS_CHANGED_RECONSENT_MESSAGE).not.toMatch(/odśwież/i);
   });
 
   it("200 z url: przejście pod url, bez komunikatu o błędzie i bez drugiego pobrania bieżącej subskrypcji", async () => {

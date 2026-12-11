@@ -2,7 +2,24 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { type FullConfig, request } from '@playwright/test';
 
-const OWNER = { email: 'owner@test.com', password: 'TestPassword123!' };
+/**
+ * Sesje właścicieli z `scripts/seed-test.ts` zapisywane przed testami (logowanie
+ * przez API). Specyfikacje biorą stąd ścieżkę pliku sesji, zamiast powtarzać napis.
+ * - `owner.json`: salon testowy na planie Pro (pełny produkt; domyślna sesja
+ *   projektów panelu w `playwright.config.ts`).
+ * - `owner-basic.json`: salon na planie Basic z jedną osobą przyjmującą klientów
+ *   (zakres Basic, zakup planu Basic, testy subskrypcji zakładające Basic).
+ * Hasło jak w seedzie: wartość fikcyjna kont testowych lokalnej bazy i bazy CI.
+ */
+export const OWNER_STORAGE_STATE = 'tests/.auth/owner.json';
+export const BASIC_OWNER_STORAGE_STATE = 'tests/.auth/owner-basic.json';
+
+export type SeedOwnerSession = { email: string; password: string; file: string };
+
+export const SEED_OWNER_SESSIONS: readonly SeedOwnerSession[] = [
+  { email: 'owner@test.com', password: 'TestPassword123!', file: 'owner.json' },
+  { email: 'owner-basic@test.com', password: 'TestPassword123!', file: 'owner-basic.json' },
+];
 
 // Hosty, na które globalSetup może wysłać logowanie konta testowego.
 // Porównanie po sparsowanym hoście URL — nie podciągiem adresu.
@@ -40,12 +57,19 @@ async function globalSetup(config: FullConfig) {
   const authDir = path.join(__dirname, '.auth');
   if (!fs.existsSync(authDir)) fs.mkdirSync(authDir, { recursive: true });
 
+  for (const session of SEED_OWNER_SESSIONS) {
+    await signInOwner(baseURL, authDir, session);
+  }
+}
+
+/** Logowanie jednego właściciela przez API (3 próby) i zapis jego sesji w `tests/.auth/<file>`. */
+async function signInOwner(baseURL: string, authDir: string, session: SeedOwnerSession) {
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
       const apiContext = await request.newContext({ baseURL });
 
       const response = await apiContext.post('/api/auth/sign-in/email', {
-        data: { email: OWNER.email, password: OWNER.password },
+        data: { email: session.email, password: session.password },
         headers: { 'Content-Type': 'application/json' },
       });
 
@@ -89,17 +113,17 @@ async function globalSetup(config: FullConfig) {
         origins: [],
       };
 
-      const statePath = path.join(authDir, 'owner.json');
+      const statePath = path.join(authDir, session.file);
       fs.writeFileSync(statePath, JSON.stringify(storageState, null, 2));
 
-      console.log(`[global-setup] Owner session created via API (attempt ${attempt}, ${cookies.length} cookies)`);
+      console.log(`[global-setup] Owner session ${session.file} created via API (attempt ${attempt}, ${cookies.length} cookies)`);
       await apiContext.dispose();
       return;
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : String(error);
-      console.warn(`[global-setup] Attempt ${attempt} failed: ${msg}`);
+      console.warn(`[global-setup] ${session.file}: attempt ${attempt} failed: ${msg}`);
       if (attempt === 3) {
-        console.error('[global-setup] Failed after 3 attempts');
+        console.error(`[global-setup] ${session.file}: failed after 3 attempts`);
         throw error;
       }
       await new Promise(r => setTimeout(r, 3000 * attempt));

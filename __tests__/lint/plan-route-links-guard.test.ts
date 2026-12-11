@@ -40,7 +40,7 @@ const EXCEPTIONS: Readonly<Record<string, string>> = {
   "src/components/appointments/detail/appointment-materials.tsx":
     "karta materiałów wizyty; strona wizyty renderuje ją tylko przy usePlanFeatureState(\"inventory\") === \"available\"",
   "src/app/dashboard/pomoc/content.ts":
-    "treść pomocy opisuje funkcje wszystkich planów; na Basic link prowadzi do karty „Dostępne w planie Pro” z wyjaśnieniem — pomoc o planach wchodzi razem z przełącznikiem",
+    "pomoc celowo linkuje do stron Pro przy tekstach „w planie Pro i w okresie próbnym” (#874): na Basic strona pokazuje kartę „Dostępne w planie Pro” z drogą do zmiany planu, a ukrycie linku ukryłoby, że funkcja istnieje.",
 };
 
 function scannedFiles(): string[] {

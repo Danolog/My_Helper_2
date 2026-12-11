@@ -35,7 +35,15 @@
  * Każdy wiersz o AI jest na liście `PLAN_AI_FEATURE_ROWS`, a każdy tekst
  * z „AI” w tym pliku — na liście zatwierdzonej w
  * `__tests__/lib/ai-access-message.test.ts` (zmiana wymaga recenzji ryzyka).
+ *
+ * Zakres planów (`src/lib/plan-access.ts`): Basic to najwyżej
+ * `BASIC_EMPLOYEE_LIMIT` osób przyjmujących klientów, bez magazynu, rabatów
+ * i raportów zaawansowanych; Pro bez limitu osób i z tymi modułami. Każda
+ * funkcja zależna od planu ma swój wiersz Pro w `PLAN_FEATURE_ROWS`; liczbę
+ * osób w wierszu Basic i kompletność mapy pilnuje `marketing-truth.test.ts`
+ * (moduł jest bez importów wartości, bo biorą go też skrypty seedu).
  */
+import type { PlanFeature } from "@/lib/plan-access";
 
 /**
  * Wiersz Basic o tanich funkcjach AI. Liczba wywołań musi być równa
@@ -52,18 +60,31 @@ const PRO_AI_ROWS = [
   "Miesięczny limit użycia AI, odnawiany 1. dnia miesiąca",
 ] as const;
 
+/**
+ * Wiersz Pro każdej funkcji zależnej od planu (`PlanFeature`). Nowa funkcja
+ * planu bez wiersza nie przejdzie typów ani `marketing-truth.test.ts`.
+ */
+export const PLAN_FEATURE_ROWS = {
+  unlimitedEmployees: "Bez limitu osób przyjmujących klientów",
+  inventory: "Magazyn produktów i zużycie materiałów",
+  promotions: "Promocje i kody rabatowe",
+  reportsAdvanced: "Raporty zaawansowane",
+} as const satisfies Record<PlanFeature, string>;
+
 export const PLAN_FEATURES = {
   basic: [
-    "Pełne zarządzanie salonem",
+    "Zarządzanie salonem",
+    // Liczba = BASIC_EMPLOYEE_LIMIT (src/lib/plan-access.ts); zgodność pilnuje marketing-truth.test.ts.
+    "Do 2 osób przyjmujących klientów (z właścicielem, jeśli przyjmuje)",
     "Kalendarz i grafiki pracowników",
     "Kartoteka klientów",
     "System rezerwacji online",
     "Portal klienta z rezerwacją",
     "Zarządzanie usługami i wariantami",
-    "Magazyn produktów",
     "Raporty podstawowe",
     "Galeria zdjęć salonu",
-    "Promocje i kody rabatowe",
+    "Lista oczekujących",
+    "Bony podarunkowe",
     // Wiersz AI na końcu. Strony publiczne pokazują pełną listę; skrót
     // planHighlights() nie ma dziś wywołań w interfejsie (tylko testy).
     BASIC_AI_ROW,
@@ -71,6 +92,10 @@ export const PLAN_FEATURES = {
   pro: [
     // Ten wiersz jest filtrowany w dialogach zmiany planu (PRO_INCLUDES_BASIC) — nie zmieniaj brzmienia.
     "Wszystko z planu Basic",
+    PLAN_FEATURE_ROWS.unlimitedEmployees,
+    PLAN_FEATURE_ROWS.inventory,
+    PLAN_FEATURE_ROWS.promotions,
+    PLAN_FEATURE_ROWS.reportsAdvanced,
     ...PRO_AI_ROWS,
   ],
 } as const satisfies Record<"basic" | "pro", readonly string[]>;
@@ -107,8 +132,8 @@ export const PRO_INCLUDES_BASIC: string = PLAN_FEATURES.pro[0];
 
 /** Jednozdaniowe opisy planów (karty planów na stronie sprzedażowej i w cenniku). */
 export const PLAN_SUMMARY = {
-  basic: "Pełne zarządzanie salonem: kalendarz, klienci i rezerwacje online.",
-  pro: "Wszystko z planu Basic oraz pozostałe funkcje AI: asystent, analiza trendów, rekomendacje i podsumowanie wizyty, z miesięcznym limitem użycia.",
+  basic: "Zarządzanie salonem dla najwyżej 2 osób przyjmujących klientów: kalendarz, klienci i rezerwacje online.",
+  pro: "Wszystko z planu Basic bez limitu osób przyjmujących klientów, magazyn, promocje i kody rabatowe, raporty zaawansowane oraz pozostałe funkcje AI z miesięcznym limitem użycia.",
 } as const satisfies Record<PlanSlug, string>;
 
 /**

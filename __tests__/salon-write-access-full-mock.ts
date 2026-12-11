@@ -19,10 +19,19 @@ import type { SalonAccess } from "@/lib/subscription-predicates";
 /** Pełny dostęp bez planu i terminu — stan, który atrapa zwraca dla każdego salonu. */
 export const FULL_SALON_ACCESS: SalonAccess = { state: "active", mode: "full", planSlug: null, until: null };
 
+/**
+ * Pełny dostęp na planie Pro — domyślny stan salonów w testach pg
+ * (`__tests__/pg/setup-salon-write-access.ts`). Przy włączonych planach salon
+ * bez planu ma zakres Basic, a testy pg sprawdzają pełny produkt (magazyn,
+ * pakiety, kody rabatowe, moduły) — jak salon testowy E2E na Pro. Zakres Basic
+ * na bazie sprawdzają pliki z własną atrapą (`employee-limit`, `reception-not-bookable`).
+ */
+export const FULL_PRO_SALON_ACCESS: SalonAccess = { ...FULL_SALON_ACCESS, planSlug: "pro" };
+
 /** Moduł atrapy: wszystkie eksporty `@/lib/salon-write-access`, każdy przepuszcza salon. */
-export function salonWriteAccessFullMock(): typeof SalonWriteAccess {
+export function salonWriteAccessFullMock(access: SalonAccess = FULL_SALON_ACCESS): typeof SalonWriteAccess {
   return {
-    readSalonWriteAccess: vi.fn(async () => ({ ...FULL_SALON_ACCESS })),
+    readSalonWriteAccess: vi.fn(async () => ({ ...access })),
     requireWritableSalon: vi.fn(async () => null),
     isOnlineBookingOpen: vi.fn(async () => true),
     salonFullAccessEndedAt: vi.fn(async () => null),

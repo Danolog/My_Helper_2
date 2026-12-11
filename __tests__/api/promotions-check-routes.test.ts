@@ -20,6 +20,12 @@ import { GET as checkPackage } from "@/app/api/promotions/check-package/route";
 import { MODULES } from "@/lib/features";
 import { logger } from "@/lib/logger";
 
+// Test sprawdza logikę trasy, nie plan: salon z zakresem Pro (przełącznik planów
+// wyłączony w atrapie). Zakres Basic sprawdzają testy bramek planu.
+vi.mock("@/lib/plan-access", async (importOriginal) =>
+  (await import("../helpers/plan-tiers-off")).planAccessWithTiersOff(importOriginal),
+);
+
 interface SelectCall {
   cols: Record<string, unknown> | undefined;
   table: string | undefined;

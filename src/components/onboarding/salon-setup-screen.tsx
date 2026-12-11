@@ -18,8 +18,10 @@ import {
   LEGAL_ACCEPTANCE_REQUIRED_CODE,
   LEGAL_ACCEPTANCE_REQUIRED_MESSAGE,
   LEGAL_DOCUMENTS,
+  LEGAL_DOCUMENTS_CHANGED_MESSAGE,
   isLegalAcceptanceComplete,
   legalAcceptanceForm,
+  legalAcceptanceFormWithVersions,
   legalAcceptanceRequestFields,
   type LegalAcceptanceChecks,
   type LegalAcceptanceForm,
@@ -164,7 +166,7 @@ function FieldError({ id, message }: { id: string; message: string | undefined }
  */
 export function SalonSetupScreen({
   wizardOn,
-  legalForm = legalAcceptanceForm(),
+  legalForm: initialLegalForm = legalAcceptanceForm(),
   clientPortalHref,
   marketingConsentOn = false,
 }: SalonSetupScreenProps) {
@@ -174,6 +176,8 @@ export function SalonSetupScreen({
   const [address, setAddress] = useState("");
   const [city, setCity] = useState("");
   const [noPremises, setNoPremises] = useState(false);
+  // Wersje dokumentów: z rejestru, a po odmowie 400 z nowszymi wersjami — z odpowiedzi trasy.
+  const [legalForm, setLegalForm] = useState<LegalAcceptanceForm | null>(initialLegalForm);
   const [legalChecks, setLegalChecks] = useState<LegalAcceptanceChecks>({ terms: false, dpa: false });
   const [marketingConsent, setMarketingConsent] = useState(false);
   // Kod polecenia: `null` = pole nieruszane (wartość z adresu); tekst = wpis właściciela.
@@ -320,6 +324,7 @@ export function SalonSetupScreen({
         success?: boolean;
         code?: string;
         details?: Record<string, string>;
+        requiredVersions?: unknown;
       };
 
       // 409: salon konta już jest (druga karta, podwójne kliknięcie) — dalej,
@@ -332,7 +337,17 @@ export function SalonSetupScreen({
       if (data.code === BETA_INVITE_ONLY_CODE) {
         setFormError(BETA_INVITE_ONLY_MESSAGE);
       } else if (data.code === LEGAL_ACCEPTANCE_REQUIRED_CODE) {
-        const legalError = { legal: LEGAL_ACCEPTANCE_REQUIRED_MESSAGE };
+        // Dokument zmienił się przy otwartym formularzu: nowe wersje z odpowiedzi, bez
+        // przeładowania; zaznaczenie zmienionego dokumentu dotyczyło poprzedniej wersji.
+        const update = legalAcceptanceFormWithVersions(legalForm, data.requiredVersions);
+        if (update !== null) {
+          setLegalForm(update.form);
+          setLegalChecks((checks) => ({
+            terms: checks.terms && !update.changed.terms,
+            dpa: checks.dpa && !update.changed.dpa,
+          }));
+        }
+        const legalError = { legal: update !== null ? LEGAL_DOCUMENTS_CHANGED_MESSAGE : LEGAL_ACCEPTANCE_REQUIRED_MESSAGE };
         setServerErrors(legalError);
         focusFirstError(legalError);
       } else if (data.code === "LOCK_BUSY") {

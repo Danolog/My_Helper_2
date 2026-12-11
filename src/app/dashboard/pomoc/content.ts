@@ -22,9 +22,16 @@
  * miejscu jest wpis o okresie próbnym w pilotażu. Listy z wybraną wersją dają
  * `helpManual` i `helpFaq`; `MANUAL` i `FAQ` to te listy dla bieżącej
  * wartości flagi. Adres e-mail w treści tylko przez `SUPPORT_CONTACT`.
+ *
+ * Zdania o planach (magazyn, rabaty i raporty zaawansowane w planie Pro i w
+ * okresie próbnym, najwyżej 2 osoby przyjmujące klientów w Basic) opisują
+ * stan przy włączonym `PLAN_TIERS_ENFORCED` i brzmią jak etykiety panelu
+ * („W planie Pro”, „Dostępne w planie Pro”). Linki do stron modułów Pro
+ * zostają: na Basic prowadzą do karty „Dostępne w planie Pro”.
  */
 
 import { PAID_TERMS_PUBLISHED } from "@/lib/legal/documents";
+import { PLAN_TIERS_ENFORCED } from "@/lib/plan-access";
 import { SUPPORT_CONTACT } from "@/lib/support-contact";
 
 /** Wymiary zrzutów ekranu w `public/pomoc`. */
@@ -139,7 +146,7 @@ export const START_STEPS: ReadonlyArray<StartStep> = [
     id: "pracownicy-grafik",
     title: "Dodaj pracowników i ustaw grafik",
     what:
-      "Dodaj każdą osobę, która przyjmuje klientów (także siebie), i ustaw jej godziny pracy. Bez grafiku rezerwacja online nie pokaże żadnych wolnych terminów.",
+      "Dodaj każdą osobę, która przyjmuje klientów (także siebie), i ustaw jej godziny pracy. Bez grafiku rezerwacja online nie pokaże żadnych wolnych terminów. W planie Basic dodasz najwyżej 2 osoby przyjmujące klientów (z sobą, jeśli przyjmujesz). Recepcja nie liczy się do limitu.",
     where:
       "Więcej → „Ustawienia” → „Pracownicy” → „Dodaj pracownika”. Potem przy osobie „Harmonogram” → zaznacz dni „Pracujący” i godziny → „Zapisz harmonogram”.",
     link: { label: "Otwórz pracowników", href: "/dashboard/employees" },
@@ -174,7 +181,7 @@ export const START_STEPS: ReadonlyArray<StartStep> = [
 ];
 
 export const FEATURES_INTRO =
-  "Każda funkcja poniżej działa już dziś. Funkcje oznaczone „Włącz w Ustawienia → Moduły” są domyślnie ukryte — włączasz je jednym przełącznikiem, gdy ich potrzebujesz, a menu pokazuje tylko to, czego używasz.";
+  "Każda funkcja poniżej działa już dziś. Funkcje oznaczone „Włącz w Ustawienia → Moduły” są domyślnie ukryte — włączasz je jednym przełącznikiem, gdy ich potrzebujesz, a menu pokazuje tylko to, czego używasz. Magazyn, rabaty i kody rabatowe oraz raporty zaawansowane działają w planie Pro i w okresie próbnym.";
 
 export const FEATURES_INTRO_TEAM =
   "Funkcje na ekranach, z których korzystasz w panelu salonu.";
@@ -278,7 +285,7 @@ export const FEATURES: ReadonlyArray<HelpFeature> = [
     title: "Zespół, grafiki i urlopy",
     benefit: "Każda osoba ma własny grafik, a urlop od razu zamyka jej terminy w rezerwacji online.",
     howTo:
-      "Dodaj pracownika, ustaw mu godziny pracy i dodawaj urlopy z wyprzedzeniem. Przez „Połącz konto” pracownik może logować się do panelu — widzi wtedy „Dziś”, kalendarz i galerię, ale nie ustawienia salonu.",
+      "Dodaj pracownika, ustaw mu godziny pracy i dodawaj urlopy z wyprzedzeniem. Przez „Połącz konto” pracownik może logować się do panelu — widzi wtedy „Dziś”, kalendarz i galerię, ale nie ustawienia salonu. W planie Basic salon ma najwyżej 2 osoby przyjmujące klientów, także Ciebie, jeśli przyjmujesz klientów. Recepcję dodasz bez limitu, ale u recepcji nie umawia się wizyt.",
     where: "„Ustawienia” → „Pracownicy”.",
     link: { label: "Otwórz pracowników", href: "/dashboard/employees" },
   },
@@ -296,7 +303,7 @@ export const FEATURES: ReadonlyArray<HelpFeature> = [
     title: "Wyniki: raporty i prowizje",
     benefit: "Wiesz, które usługi, osoby i źródła rezerwacji przynoszą salonowi najwięcej.",
     howTo:
-      "Raporty „Przychody”, „Popularność usług”, „Popularność pracowników” i „Skąd przyszły rezerwacje” są zawsze dostępne. W „Rozliczenia” ustawisz stawki prowizji.",
+      "Raporty „Przychody”, „Popularność usług”, „Popularność pracowników” i „Skąd przyszły rezerwacje” są w obu planach. W „Rozliczenia” ustawisz stawki prowizji.",
     where: "Menu: „Wyniki”.",
     link: { label: "Otwórz wyniki", href: "/dashboard/results" },
   },
@@ -341,7 +348,7 @@ export const FEATURES: ReadonlyArray<HelpFeature> = [
     title: "Magazyn",
     benefit: "Wiesz, ile zostało farb i kosmetyków, i zamawiasz, zanim czegoś zabraknie.",
     howTo:
-      "Dodaj produkty z minimalnym stanem — gdy stan spadnie poniżej, zobaczysz ostrzeżenie „Niski stan magazynowy”. Materiały zużyte na wizycie wpisujesz w szczegółach wizyty w części „Użyte materiały”.",
+      "Dodaj produkty z minimalnym stanem — gdy stan spadnie poniżej, zobaczysz ostrzeżenie „Niski stan magazynowy”. Materiały zużyte na wizycie wpisujesz w szczegółach wizyty w części „Użyte materiały”. Magazyn jest w planie Pro i w okresie próbnym.",
     where: "Więcej → „Magazyn”.",
     link: { label: "Otwórz magazyn", href: "/dashboard/products" },
     requiresModule: true,
@@ -351,7 +358,7 @@ export const FEATURES: ReadonlyArray<HelpFeature> = [
     title: "Rabaty i kody rabatowe",
     benefit: "Kod rabatowy do posta na Instagramie, z limitem użyć i datą końca.",
     howTo:
-      "Utwórz promocję z rabatem procentowym albo kwotowym („Nowa promocja”). Potem w „Kody promocyjne” wygeneruj kod, powiąż go z promocją i ustaw limit użyć oraz datę wygaśnięcia.",
+      "Utwórz promocję z rabatem procentowym albo kwotowym („Nowa promocja”). Potem w „Kody promocyjne” wygeneruj kod, powiąż go z promocją i ustaw limit użyć oraz datę wygaśnięcia. Rabaty i kody rabatowe są w planie Pro i w okresie próbnym.",
     where: "Więcej → „Promocje”.",
     link: { label: "Otwórz promocje", href: "/dashboard/promotions" },
     requiresModule: true,
@@ -371,7 +378,7 @@ export const FEATURES: ReadonlyArray<HelpFeature> = [
     title: "Raporty zaawansowane",
     benefit: "Obłożenie zespołu, wynagrodzenia i porównania okresów bez arkusza kalkulacyjnego.",
     howTo:
-      "Po włączeniu w „Raporty” pojawią się m.in. „Obciążenie pracowników”, „Wynagrodzenia”, „Rentowność usług” i porównania miesięcy oraz lat. Każdy raport filtrujesz po dacie.",
+      "Po włączeniu w „Raporty” pojawią się m.in. „Obciążenie pracowników”, „Wynagrodzenia”, „Rentowność usług” i porównania miesięcy oraz lat. Każdy raport filtrujesz po dacie. Raporty zaawansowane są w planie Pro i w okresie próbnym.",
     where: "„Wyniki” → „Raporty”.",
     link: { label: "Otwórz raporty", href: "/dashboard/reports" },
     requiresModule: true,
@@ -572,7 +579,10 @@ const MANUAL_ALWAYS: ReadonlyArray<ManualSection> = [
       "Przełącz moduły, których potrzebujesz: „Magazyn”, „Rabaty i kody rabatowe”, „Lista oczekujących”, „Raporty zaawansowane”, „Bony podarunkowe”, „Powiadomienia push”.",
       "Kliknij „Zapisz ustawienia”. Nowe pozycje pojawią się w menu „Więcej”.",
     ],
-    tips: ["Wyłączenie modułu ukrywa go z menu. Możesz go włączyć ponownie w każdej chwili."],
+    tips: [
+      "Wyłączenie modułu ukrywa go z menu. Możesz go włączyć ponownie w każdej chwili.",
+      "W planie Basic przy „Magazyn”, „Rabaty i kody rabatowe” i „Raporty zaawansowane” zobaczysz „W planie Pro”, a ich przełącznik jest nieaktywny. Moduł włączony w okresie próbnym możesz wyłączyć.",
+    ],
     screenshots: [
       {
         src: "/pomoc/ustawienia-moduly.jpg",
@@ -654,7 +664,7 @@ const MANUAL_ALWAYS: ReadonlyArray<ManualSection> = [
       "„Skąd przyszły rezerwacje” pokazuje, z którego linku przyszli klienci, np. z Instagrama czy z plakatu.",
       "W „Rozliczenia” ustawisz domyślne stawki prowizji pracowników.",
     ],
-    tips: ["Pozostałe raporty pojawią się po włączeniu modułu „Raporty zaawansowane”."],
+    tips: ["Pozostałe raporty pojawią się po włączeniu modułu „Raporty zaawansowane”. Ten moduł jest w planie Pro i w okresie próbnym."],
     screenshots: [
       {
         src: "/pomoc/wyniki.jpg",
@@ -672,7 +682,7 @@ const MANUAL_ALWAYS: ReadonlyArray<ManualSection> = [
   {
     id: "magazyn",
     title: "Magazyn",
-    intro: "Stany produktów i ostrzeżenia, gdy czegoś zaczyna brakować. Moduł włączasz w „Ustawienia” → „Moduły”.",
+    intro: "Stany produktów i ostrzeżenia, gdy czegoś zaczyna brakować. Moduł włączasz w „Ustawienia” → „Moduły”. Magazyn jest w planie Pro i w okresie próbnym.",
     steps: [
       "Przejdź do Więcej → „Magazyn” i kliknij „Dodaj produkt”. Uzupełnij dane produktu, w tym obecny i minimalny stan.",
       "Gdy stan spadnie poniżej minimum, na górze pojawi się „Niski stan magazynowy” z listą produktów.",
@@ -839,6 +849,7 @@ const MANUAL_PAID: ReadonlyArray<ManualSection> = [
     tips: [
       "Zaznaczając pole zgody, akceptujesz cenę planu, automatyczne odnowienie co miesiąc i skutki braku płatności. Bez zaznaczenia przycisk zakupu jest nieaktywny, a po zmianie planu zaznaczasz zgodę od nowa.",
       "Kupując plan w trakcie okresu próbnego, płacisz od razu, a niewykorzystane dni okresu próbnego przepadają.",
+      "Plan Basic kupisz, gdy salon ma najwyżej 2 aktywne osoby przyjmujące klientów. Jeśli dodasz osobę w trakcie płatności, plan zacznie działać, ale kolejnej osoby nie dodasz, dopóki masz ich 2 lub więcej.",
       "Jeśli pod zgodą na regulamin pojawi się pole „Akceptuję umowę powierzenia…”, zaznacz je przed zakupem.",
       "Nigdy nie prosimy o dane karty. Wpisujesz je tylko na stronie płatności Stripe.",
       "Po anulowaniu subskrypcji plan kupisz ponownie w tym samym miejscu. Jeśli zamiast zakupu widzisz „Nowy zakup będzie możliwy po …”, plan kupisz po tej dacie.",
@@ -903,7 +914,7 @@ const FAQ_ALWAYS: ReadonlyArray<FaqItem> = [
   {
     question: "Nie widzę w menu magazynu, promocji ani listy oczekujących. Co zrobić?",
     answer:
-      "Te funkcje są domyślnie ukryte. Włącz je w „Ustawienia” → „Moduły” i kliknij „Zapisz ustawienia” — pojawią się w menu „Więcej”.",
+      "Te funkcje są domyślnie ukryte. Włącz je w „Ustawienia” → „Moduły” i kliknij „Zapisz ustawienia” — pojawią się w menu „Więcej”. Magazyn i promocje są w planie Pro i w okresie próbnym. W planie Basic w ich miejscu zobaczysz kartę „Dostępne w planie Pro”.",
   },
   {
     question: "Jak rozliczyć bon na kasie fiskalnej i w VAT?",
@@ -957,13 +968,13 @@ const FAQ_PAID: ReadonlyArray<FaqItem> = [
   {
     question: "Ile kosztuje MyHelper?",
     answer:
-      "Plan Basic kosztuje 49 zł netto miesięcznie, a plan Pro 79 zł netto miesięcznie. Kwotę brutto z VAT zobaczysz w Więcej → „Subskrypcja” i w cenniku. Pro ma wszystko z planu Basic oraz asystenta AI, analizę trendów, rekomendacje i podsumowanie wizyty. Ceny planów nie obejmują SMS-ów.",
+      "Plan Basic kosztuje 49 zł netto miesięcznie, a plan Pro 79 zł netto miesięcznie. Kwotę brutto z VAT zobaczysz w Więcej → „Subskrypcja” i w cenniku. Basic obejmuje najwyżej 2 osoby przyjmujące klientów i raporty podstawowe, bez magazynu, rabatów i raportów zaawansowanych. Pro ma wszystko z planu Basic, bez limitu osób, oraz magazyn, rabaty i kody rabatowe, raporty zaawansowane, asystenta AI, analizę trendów, rekomendacje i podsumowanie wizyty. Ceny planów nie obejmują SMS-ów.",
     link: { label: "Otwórz subskrypcję", href: "/dashboard/subscription" },
   },
   {
     question: "Ile trwa okres próbny i co będzie po nim?",
     answer:
-      "Okres próbny trwa 14 dni i jest bezpłatny — nic nie płacisz, dopóki sam nie kupisz planu. Jeśli go nie kupisz, po 14 dniach panel przejdzie w tryb tylko do odczytu: dane salonu zostają i możesz je przeglądać, ale dodawanie i zmiany są wstrzymane, a klienci nie zarezerwują wizyty online. Plan kupisz także wtedy, w Więcej → „Subskrypcja”.",
+      "Okres próbny trwa 14 dni i jest bezpłatny — nic nie płacisz, dopóki sam nie kupisz planu. W okresie próbnym masz funkcje planu Pro bez limitu osób, a funkcje AI jak w planie Basic. Jeśli nie kupisz planu, po 14 dniach panel przejdzie w tryb tylko do odczytu: dane salonu zostają i możesz je przeglądać (magazyn, rabaty i raporty zaawansowane są wtedy ukryte), ale dodawanie i zmiany są wstrzymane, a klienci nie zarezerwują wizyty online. Plan kupisz także wtedy, w Więcej → „Subskrypcja”.",
     link: { label: "Otwórz subskrypcję", href: "/dashboard/subscription" },
   },
   {
@@ -984,7 +995,7 @@ const FAQ_PAID: ReadonlyArray<FaqItem> = [
   },
   {
     question: "Jak zmienić plan z Basic na Pro albo z Pro na Basic?",
-    answer: `Przed zakupem wybierasz plan sam: w Więcej → „Subskrypcja” zaznacz Basic albo Pro i dopiero potem kliknij „Wykup subskrypcję”. Po zakupie napisz na ${SUPPORT_CONTACT}. Przed zmianą wyślemy Ci e-mail z nową ceną i datą — plan zmienimy dopiero po Twojej zgodzie, od kolejnego okresu rozliczeniowego, bez dopłat i bez zwrotu za bieżący miesiąc.`,
+    answer: `Przed zakupem wybierasz plan sam: w Więcej → „Subskrypcja” zaznacz Basic albo Pro i dopiero potem kliknij „Wykup subskrypcję”. Po zakupie napisz na ${SUPPORT_CONTACT}. Przed zmianą wyślemy Ci e-mail z nową ceną i datą — plan zmienimy dopiero po Twojej zgodzie, od kolejnego okresu rozliczeniowego, bez dopłat i bez zwrotu za bieżący miesiąc. Plan Basic kupisz albo włączysz, gdy salon ma najwyżej 2 aktywne osoby przyjmujące klientów. Inaczej najpierw dezaktywuj nadmiarowe osoby w „Pracownicy”. Po przejściu na Basic magazyn, rabaty i raporty zaawansowane znikają z panelu, a kody rabatowe przestają działać. Dane zostają i wracają po przejściu na Pro.`,
     link: { label: "Otwórz subskrypcję", href: "/dashboard/subscription" },
   },
 ];
@@ -1003,9 +1014,13 @@ export const FAQ: ReadonlyArray<FaqItem> = helpFaq();
 /**
  * Znacznik wersji treści zapisywany w polu „Keywords” metadanych PDF instrukcji
  * (`scripts/pomoc-pdf.ts`). PDF jest plikiem statycznym, więc test porównuje
- * ten znacznik z bieżącym `PAID_TERMS_PUBLISHED`: zmiana flagi bez
+ * ten znacznik z bieżącym `PAID_TERMS_PUBLISHED` i `PLAN_TIERS_ENFORCED`
+ * (treść opisuje zakres planów Basic i Pro): zmiana którejś flagi bez
  * `pnpm pomoc:pdf` nie przejdzie testów.
  */
-export function helpPdfVersionKeyword(paidTermsPublished: boolean = PAID_TERMS_PUBLISHED): string {
-  return `myhelper-paid-terms-${paidTermsPublished ? "true" : "false"}`;
+export function helpPdfVersionKeyword(
+  paidTermsPublished: boolean = PAID_TERMS_PUBLISHED,
+  planTiersEnforced: boolean = PLAN_TIERS_ENFORCED,
+): string {
+  return `myhelper-paid-terms-${paidTermsPublished ? "true" : "false"}-plan-tiers-${planTiersEnforced ? "true" : "false"}`;
 }

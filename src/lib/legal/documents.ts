@@ -26,8 +26,16 @@ export const LEGAL_DOCS_PUBLISHED: boolean = true;
  */
 export const PAID_TERMS_PUBLISHED: boolean = true;
 
-/** Wersja (data) regulaminu z płatną subskrypcją. Jej zmiana wymaga ponownej akceptacji przy zakupie. */
-export const PAID_DOCS_VERSION = "2026-12-09";
+/**
+ * Wersja (data) regulaminu z płatną subskrypcją. Jej zmiana wymaga ponownej akceptacji przy zakupie.
+ * Dzień wdrożenia: ta sama data stoi w nagłówku „Wersja: …” regulaminu płatnego
+ * (`PAID_TERMS_CHANGES` w `src/lib/legal/content/terms.ts`); zgodność pilnuje
+ * `__tests__/lib/legal-paid-terms-version-date.test.ts`. Przesunięcie wdrożenia =
+ * zmiana tych dwóch miejsc (oraz oczekiwanej daty w
+ * `__tests__/lib/legal-privacy-salon-contact.test.tsx`); `pnpm pomoc:pdf` nie jest
+ * potrzebne (PDF nie zawiera daty regulaminu).
+ */
+export const PAID_DOCS_VERSION = "2026-12-11"; // dzień wdrożenia
 
 /**
  * Wersja (data) polityki prywatności z płatną subskrypcją. Osobna od regulaminu: polityki się
@@ -338,3 +346,56 @@ function termsAndPrivacyLinks(
  */
 export const LEGAL_ACCEPTANCE_REQUIRED_MESSAGE =
   "Zaakceptuj aktualny regulamin i umowę powierzenia przetwarzania danych. Jeśli dokumenty zmieniły się w trakcie, odśwież stronę.";
+
+/**
+ * Komunikat, gdy trasa zakładająca salon podała nowsze wersje dokumentów
+ * (`requiredVersions`) niż te w otwartym formularzu: formularz bierze je od razu,
+ * więc odświeżanie strony jest zbędne.
+ */
+export const LEGAL_DOCUMENTS_CHANGED_MESSAGE =
+  "Regulamin albo umowa powierzenia zmieniły się, gdy strona była otwarta. Przeczytaj aktualną wersję i zaznacz akceptację ponownie.";
+
+/** Najdłuższa wersja dokumentu przyjęta z odpowiedzi serwera (wersje to daty RRRR-MM-DD). */
+const MAX_DOCUMENT_VERSION_LENGTH = 64;
+
+/**
+ * Wersja dokumentu z odpowiedzi serwera, jeśli nadaje się do pokazania i odesłania:
+ * niepusty napis bez białych znaków na brzegach, nie dłuższy niż 64 znaki. Inaczej `null`
+ * (formularz zostaje przy wersji z rejestru, a użytkownik może odświeżyć stronę).
+ * Serwer i tak porównuje odesłaną wersję z bieżącą, więc to tylko filtr śmieci.
+ */
+export function documentVersionFromResponse(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (trimmed === "" || trimmed !== value || value.length > MAX_DOCUMENT_VERSION_LENGTH) return null;
+  return value;
+}
+
+/** Formularz akceptacji z wersjami z odpowiedzi serwera i informacja, które dokumenty się zmieniły. */
+export type LegalAcceptanceFormUpdate = {
+  readonly form: LegalAcceptanceForm;
+  readonly changed: LegalAcceptanceChecks;
+};
+
+/**
+ * Formularz z wersjami `requiredVersions` z odmowy 400 `LEGAL_ACCEPTANCE_REQUIRED`
+ * trasy zakładającej salon. `null`, gdy odpowiedź nie ma poprawnych wersji obu
+ * dokumentów albo żadna nie różni się od formularza (wtedy zostaje dotychczasowy
+ * komunikat). Odnośniki i tytuły zostają z formularza.
+ */
+export function legalAcceptanceFormWithVersions(
+  form: LegalAcceptanceForm | null,
+  requiredVersions: unknown,
+): LegalAcceptanceFormUpdate | null {
+  if (form === null || typeof requiredVersions !== "object" || requiredVersions === null) return null;
+  const { terms, dpa } = requiredVersions as { terms?: unknown; dpa?: unknown };
+  const termsVersion = documentVersionFromResponse(terms);
+  const dpaVersion = documentVersionFromResponse(dpa);
+  if (termsVersion === null || dpaVersion === null) return null;
+  const changed = { terms: termsVersion !== form.terms.version, dpa: dpaVersion !== form.dpa.version };
+  if (!changed.terms && !changed.dpa) return null;
+  return {
+    form: { terms: { ...form.terms, version: termsVersion }, dpa: { ...form.dpa, version: dpaVersion } },
+    changed,
+  };
+}
