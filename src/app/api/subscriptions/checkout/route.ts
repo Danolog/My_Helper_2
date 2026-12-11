@@ -25,6 +25,7 @@ import { employeeLimitExceededForPlanResponse, planEmployeeLimit, staffOverPlanL
 // Salon wyłącznie z sesji: wszystkie odczyty przez forSalon (rola aplikacji, RLS salonu), wiersze salonu z jawnym eq(salonId); plan z tabeli bez salonu (rola aplikacji ma na niej SELECT)
 import { forSalon } from "@/lib/server/repository";
 import { getStripe } from "@/lib/stripe";
+import { PILOT_COUPON_ID, PILOT_DISCOUNT_UNAVAILABLE_CODE, pilotCouponMismatches } from "@/lib/stripe-pilot-coupon";
 import { stripePriceIdForPlan } from "@/lib/stripe-plan-price";
 import {
   isSubscriptionLockFailure,
@@ -37,10 +38,12 @@ import {
   hasRealStripeSubscription,
   isCurrentLocalStatus,
   isCurrentPaidStripeRow,
+  pilotDiscountFor,
   purchaseBlock,
   toSalonPurchaseAccessRow,
 } from "@/lib/subscription-predicates";
 import { isStripeSubscriptionEnded } from "@/lib/subscription-sync";
+import { SUPPORT_CONTACT } from "@/lib/support-contact";
 
 const warsawDate = new Intl.DateTimeFormat("pl-PL", {
   timeZone: "Europe/Warsaw",
@@ -201,6 +204,21 @@ function priceUnavailableResponse(code: "STRIPE_PRICE_NOT_CONFIGURED" | "STRIPE_
   );
 }
 
+/**
+ * 503 przy kuponie pilotażowym brakującym albo niezgodnym z warunkami: salon
+ * pilotażowy nie dostanie sesji z pełną ceną wbrew porozumieniu.
+ */
+function pilotDiscountUnavailableResponse() {
+  return NextResponse.json(
+    {
+      success: false,
+      code: PILOT_DISCOUNT_UNAVAILABLE_CODE,
+      error: `Zakup planu z rabatem pilotażowym jest chwilowo niedostępny. Nic nie zostało pobrane — spróbuj ponownie później albo napisz na ${SUPPORT_CONTACT}.`,
+    },
+    { status: 503 },
+  );
+}
+
 function stripeUnavailableResponse() {
   return NextResponse.json(
     {
@@ -270,6 +288,17 @@ function stripeUnavailableResponse() {
  * the Checkout Session is created; a subscription Stripe reports as missing
  * (`resource_missing`) counts as ended, any other read error → 503
  * STRIPE_UNAVAILABLE.
+ *
+ * Rabat pilotażowy (`pilotDiscountFor` z tych samych wierszy salonu co
+ * PURCHASE_BLOCKED_UNTIL_PERIOD_END): salon miał pilotaż, żaden wiersz salonu
+ * nie ma prawdziwej subskrypcji Stripe (pierwszy zakup) i zakup jest najpóźniej
+ * 30. dnia po końcu pilotażu → sesja dostaje `discounts: [{ coupon:
+ * PILOT_COUPON_ID }]` i `metadata.pilotDiscount = "1"`. Przed sesją trasa
+ * czyta kupon (`coupons.retrieve` z `expand: ["applies_to"]`, odczyt, nie
+ * płatność): brak (`resource_missing`) albo warunki inne niż 50% przez 6
+ * miesięcy bez zawężenia do produktów → 503 PILOT_DISCOUNT_UNAVAILABLE bez
+ * sesji; inny błąd odczytu → 503 STRIPE_UNAVAILABLE. `allow_promotion_codes`
+ * nie jest ustawiane nigdy.
  *
  * Zgoda na regulamin (zakup planu):
  * - 409 TERMS_VERSION_MISMATCH (with `termsVersion`): `acceptedTermsVersion` differs
@@ -474,8 +503,8 @@ export async function POST(request: Request) {
     // dni; past_due — stara subskrypcja w Stripe nie jest zakończona). Warunek
     // i termin liczy `purchaseBlock`; odmawiamy do `block.until` (termin
     // pełnego dostępu), bez wywołania Stripe i bez zapisu.
-    const accessRows = await salon.raw(async (tx) => {
-      const all = await tx
+    const salonRows = await salon.raw(async (tx) => {
+      return tx
         .select({
           subscription: salonSubscriptions,
           plan: subscriptionPlans,
@@ -487,12 +516,22 @@ export async function POST(request: Request) {
         )
         .where(eq(salonSubscriptions.salonId, salonId))
         .orderBy(desc(salonSubscriptions.createdAt), desc(salonSubscriptions.id));
-      return all.map(({ subscription, plan: rowPlan }) => ({
-        ...toSalonPurchaseAccessRow(subscription, rowPlan.slug),
-        id: subscription.id,
-      }));
     });
-    const block = purchaseBlock(accessRows, new Date());
+    const accessRows = salonRows.map(({ subscription, plan: rowPlan }) => ({
+      ...toSalonPurchaseAccessRow(subscription, rowPlan.slug),
+      id: subscription.id,
+    }));
+    const now = new Date();
+    // Rabat pilotażowy z tych samych wierszy i tej samej chwili co odmowa zakupu
+    // (ta sama reguła co pole `pilotDiscount` w /api/subscriptions/current).
+    // Liczy się chwila otwarcia sesji: sesja otwarta ostatniego dnia okna
+    // i opłacona po nim (najwyżej 35 min) zachowuje rabat — cenę, którą salon
+    // zaakceptował przy zgodzie.
+    const pilotDiscount = pilotDiscountFor(
+      salonRows.map(({ subscription }) => subscription),
+      now,
+    );
+    const block = purchaseBlock(accessRows, now);
     if (block) {
       const untilText = warsawDate.format(block.until);
       return NextResponse.json(
@@ -705,6 +744,43 @@ export async function POST(request: Request) {
       }
     }
 
+    // Kupon pilotażowy (salon z prawem do rabatu): parametry kuponu w Stripe
+    // muszą odpowiadać porozumieniu z salonem. Brak albo inne warunki → 503 bez
+    // sesji: nigdy pełna cena po cichu ani inny rabat niż obiecany. Odczyt
+    // kuponu, nie płatność; `applies_to` przychodzi tylko z rozwinięciem.
+    if (pilotDiscount.eligible) {
+      let couponReasons: string[];
+      try {
+        const coupon = await stripe.coupons.retrieve(PILOT_COUPON_ID, { expand: ["applies_to"] });
+        couponReasons = pilotCouponMismatches(coupon);
+      } catch (couponError) {
+        if (
+          typeof couponError === "object" &&
+          couponError !== null &&
+          (couponError as { code?: unknown }).code === "resource_missing"
+        ) {
+          couponReasons = ["missing"];
+        } else {
+          logger.error("Subscription checkout refused: Stripe coupon read failed", {
+            planSlug: plan.slug,
+            couponId: PILOT_COUPON_ID,
+            termsAcceptanceId,
+            ...toErrorIdentity(couponError),
+          });
+          return stripeUnavailableResponse();
+        }
+      }
+      if (couponReasons.length > 0) {
+        logger.error("Subscription checkout refused: pilot coupon does not match pilot terms", {
+          planSlug: plan.slug,
+          couponId: PILOT_COUPON_ID,
+          reasons: couponReasons,
+          termsAcceptanceId,
+        });
+        return pilotDiscountUnavailableResponse();
+      }
+    }
+
     // Poprzednie subskrypcje Stripe salonu: wiersze z prawdziwą subskrypcją
     // Stripe i statusem innym niż trialing/active (z odczytu wszystkich
     // wierszy wyżej, każde id raz). Stan każdej czytamy wprost ze Stripe,
@@ -864,6 +940,9 @@ export async function POST(request: Request) {
               cancel_url: `${origin}/dashboard/subscription`,
               customer_email: user.email,
               expires_at: Math.floor(Date.now() / 1000) + CHECKOUT_SESSION_TTL_SECONDS,
+              // Rabat pilotażowy wyłącznie z serwera; pola kodu promocyjnego
+              // (`allow_promotion_codes`) sesja nie ma nigdy.
+              ...(pilotDiscount.eligible ? { discounts: [{ coupon: PILOT_COUPON_ID }] } : {}),
               // Same identyfikatory (bez danych osobowych): wpis zgody łączy sesję
               // płatności z zaakceptowaną wersją regulaminu.
               metadata: {
@@ -872,6 +951,7 @@ export async function POST(request: Request) {
                 planSlug: plan.slug,
                 userId: user.id,
                 termsAcceptanceId,
+                ...(pilotDiscount.eligible ? { pilotDiscount: "1" } : {}),
               },
             },
             // Pod blokadą (połączenie z bazą zajęte): limit z budżetu sekcji zamiast domyślnych 80 s SDK.
@@ -969,6 +1049,7 @@ export async function POST(request: Request) {
     logger.info("Stripe Checkout session created", {
       sessionId: outcome.checkoutSession.id,
       planSlug: plan.slug,
+      pilotDiscount: pilotDiscount.eligible,
       termsAcceptanceId,
     });
 

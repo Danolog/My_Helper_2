@@ -5,6 +5,8 @@ import { trialTone } from "@/components/subscription/trial-tone";
 import type { AITier } from "@/lib/ai/plan-ai-limits";
 import { isPlanPurchaseOpen } from "@/lib/features";
 import { trialForfeitApplies } from "@/lib/legal/checkout-consent";
+import { pilotTrialNoticeText } from "@/lib/plan-price";
+import { formatSalonDate } from "@/lib/salon-clock";
 import { isTrialRunning } from "@/lib/subscription-predicates";
 import {
   READ_ONLY_BANNER_TEXT,
@@ -13,6 +15,7 @@ import {
 } from "@/lib/salon-read-only";
 import { formatDate, trialDayCounts } from "../_types";
 import { PanelPurchase, PURCHASE_CLOSED_CONTACT_TEXT, isStripeTrial } from "./panel-purchase";
+import { pilotOfferRunning, usePilotDiscount } from "./pilot-discount";
 import type { SubscriptionData, PlanData, AllPlansMap, ChangePlanHandler } from "../_types";
 
 // Zdanie kontaktowe przy zamkniętym zakupie mieszka w PanelPurchase; eksport zostaje dla dotychczasowych importów.
@@ -39,6 +42,7 @@ export function TrialNotice({
   onChangePlan,
   footnoteId,
 }: TrialNoticeProps) {
+  const pilotDiscount = usePilotDiscount();
   if (subscription.status !== "trialing" || !subscription.trialEndsAt) {
     return null;
   }
@@ -60,6 +64,16 @@ export function TrialNotice({
   const forfeitApplies = trialForfeitApplies(subscription.status, subscription.trialEndsAt, now);
   const readOnlyAfterTrial =
     "Po zakończeniu okresu próbnego panel przejdzie w tryb tylko do odczytu.";
+  // Trwający pilotaż z rabatem (z serwera): zdanie o pilotażu i cenach po nim
+  // zamiast zdania o okresie próbnym; „z pełnym AI” tylko przy pełnym AI z serwera. Ceny netto z gwiazdką — przypis stoi
+  // na dole karty planu. Dzień końca na zegarze salonu (koniec dnia w Warszawie).
+  const pilotText =
+    pilotDiscount !== null && pilotOfferRunning(pilotDiscount, now)
+      ? pilotTrialNoticeText(
+          formatSalonDate(new Date(pilotDiscount.pilotEndsAt), { day: "numeric", month: "long", year: "numeric" }),
+          aiTier === "full",
+        )
+      : null;
 
   return (
     <div
@@ -87,6 +101,8 @@ export function TrialNotice({
               ? purchaseOpen
                 ? `${READ_ONLY_BANNER_TEXT} ${READ_ONLY_PURCHASE_TEXT}`
                 : READ_ONLY_BANNER_TEXT
+              : pilotText !== null
+              ? pilotText
               : isNearEnd
               ? purchaseOpen
                 ? `${readOnlyAfterTrial} Aby zachować pełny dostęp, wykup subskrypcję.`

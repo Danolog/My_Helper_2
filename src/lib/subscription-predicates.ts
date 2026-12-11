@@ -8,6 +8,7 @@
  *
  * Bez importu `db` — używają go też atrapy w testach.
  */
+import { addDaysToDayKey, dayKeyInSalonZone, salonDayEnd } from "@/lib/salon-clock";
 
 /** Stany „bieżącej” subskrypcji: co najwyżej jeden taki wiersz na salon (indeks `salon_subscriptions_salon_current_uq`). */
 export const CURRENT_LOCAL_STATUSES = ["trialing", "active"] as const;
@@ -261,6 +262,61 @@ export function purchaseBlock(rows: readonly SalonPurchaseAccessRow[], now: Date
     return { state: access.state, until: access.until };
   }
   return null;
+}
+
+/**
+ * Dni po końcu pilotażu, w których pierwszy zakup planu dostaje rabat
+ * pilotażowy: do końca `PILOT_DISCOUNT_GRACE_DAYS`. dnia (strefa salonu) po
+ * dniu końca pilotażu. Musi się zgadzać z tekstem porozumienia z salonem.
+ */
+export const PILOT_DISCOUNT_GRACE_DAYS = 30;
+
+/** Pola wiersza subskrypcji salonu, z których liczy się prawo do rabatu pilotażowego. */
+export type PilotDiscountRow = {
+  status: string;
+  stripeSubscriptionId: string | null;
+  /** Ślad włączenia pilotażu (`salon_subscriptions.pilot_set_at`). */
+  pilotSetAt: Date | null;
+  /** Faktyczny koniec pilotażu: planowany albo chwila wyłączenia przez administratora. */
+  pilotEndsAt: Date | null;
+};
+
+/**
+ * Rabat pilotażowy salonu: `eligible` — czy zakup planu w chwili `now`
+ * dostaje kupon; `pilotEndsAt` — koniec pilotażu (null = salon nie miał
+ * pilotażu); `until` — ostatnia chwila okna rabatu (null bez pilotażu).
+ */
+export type PilotDiscount = { eligible: boolean; pilotEndsAt: Date | null; until: Date | null };
+
+/**
+ * Prawo do rabatu pilotażowego w chwili `now`, ze WSZYSTKICH wierszy
+ * subskrypcji salonu (każdy status). Trzy warunki naraz:
+ * 1. salon miał pilotaż: wiersz ze śladem włączenia (`pilotSetAt`) i datą końca
+ *    (`pilotEndsAt`); przy kilku — najpóźniejszy koniec;
+ * 2. to pierwszy opłacony zakup planu: żaden wiersz salonu nie ma prawdziwej
+ *    subskrypcji Stripe (`hasRealStripeSubscription`) — rabat raz na salon,
+ *    nie wraca po rezygnacji, zwrocie i ponownym zakupie;
+ * 3. `now` najpóźniej w ostatniej milisekundzie `PILOT_DISCOUNT_GRACE_DAYS`.
+ *    dnia (strefa salonu) po dniu końca pilotażu.
+ *
+ * Liczone z surowego `pilotEndsAt`, nie z `SalonAccess.pilot`: po końcu
+ * pilotażu `pilot` jest zawsze false, a okno rabatu dotyczy właśnie tego
+ * stanu (salon tylko do odczytu). Wyłączenie pilotażu ustawia `pilotEndsAt`
+ * na chwilę wyłączenia, więc okno liczy się od faktycznego końca. Brak
+ * któregoś pola = brak rabatu (fail-closed). Jedna reguła dla trasy zakupu
+ * (kupon w sesji) i `/api/subscriptions/current` (teksty panelu): panel nie
+ * pokaże rabatu, którego serwer nie doda.
+ */
+export function pilotDiscountFor(rows: readonly PilotDiscountRow[], now: Date): PilotDiscount {
+  let pilotEndsAt: Date | null = null;
+  for (const row of rows) {
+    if (!row.pilotSetAt || !row.pilotEndsAt) continue;
+    if (!pilotEndsAt || row.pilotEndsAt.getTime() > pilotEndsAt.getTime()) pilotEndsAt = row.pilotEndsAt;
+  }
+  if (!pilotEndsAt) return { eligible: false, pilotEndsAt: null, until: null };
+  const until = salonDayEnd(addDaysToDayKey(dayKeyInSalonZone(pilotEndsAt), PILOT_DISCOUNT_GRACE_DAYS));
+  const paidBefore = rows.some((row) => hasRealStripeSubscription(row.stripeSubscriptionId));
+  return { eligible: !paidBefore && now.getTime() <= until.getTime(), pilotEndsAt, until };
 }
 
 /**

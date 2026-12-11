@@ -2,6 +2,9 @@ import {
   PRICE_NET_FOOTNOTE,
   PRICE_VAT_FOOTNOTE,
   planNetStarText,
+  pilotPriceBreakdown,
+  pilotPriceMonthly,
+  pilotRegularPriceText,
   planPriceBreakdown,
   planPriceMonthly,
 } from "@/lib/plan-price";
@@ -77,6 +80,29 @@ export function PlanPriceHeadline({
       <span className="text-xs font-normal text-muted-foreground" data-testid={`${testId}-breakdown`}>
         {" "}
         {planPriceBreakdown(price)}
+      </span>
+    </span>
+  );
+}
+
+/**
+ * Kwota w oknie zakupu z rabatem pilotażowym (teksty prawne pilotażu, §3.2):
+ * kwota główna po rabacie, np. „30,14 zł/miesiąc”, a obok mniejszym drukiem
+ * „brutto (24,50 zł netto + 23% VAT) przez pierwsze 6 miesięcznych opłat,
+ * z rabatem pilotażowym 50%. Od 7. opłaty: 60,27 zł/miesiąc brutto (49 zł
+ * netto + 23% VAT).” Cały tekst równy `pilotPriceHeadline`.
+ */
+export function PilotPlanPriceHeadline({
+  price,
+  className,
+  "data-testid": testId = "plan-price-pilot",
+}: PlanPriceHeadlineProps) {
+  return (
+    <span className={className} data-testid={testId}>
+      {pilotPriceMonthly(price)}
+      <span className="text-xs font-normal text-muted-foreground" data-testid={`${testId}-breakdown`}>
+        {" "}
+        {pilotPriceBreakdown(price)} {pilotRegularPriceText(price)}
       </span>
     </span>
   );

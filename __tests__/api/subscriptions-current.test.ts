@@ -356,6 +356,7 @@ describe("GET /api/subscriptions/current — wiersz karty i access", () => {
       employeeLimit: null,
       staffOverBasicLimit: null,
       purchaseBlockedUntil: null,
+      pilotDiscount: { eligible: false, pilotEndsAt: null, until: null },
     });
   });
 
@@ -590,6 +591,7 @@ describe("GET /api/subscriptions/current — kształt odpowiedzi", () => {
         "aiTier",
         "effectivePlanSlug",
         "employeeLimit",
+        "pilotDiscount",
         "plan",
         "planScope",
         "purchaseBlockedUntil",
@@ -613,6 +615,7 @@ describe("GET /api/subscriptions/current — kształt odpowiedzi", () => {
       "aiTier",
       "effectivePlanSlug",
       "employeeLimit",
+      "pilotDiscount",
       "plan",
       "planScope",
       "purchaseBlockedUntil",
@@ -965,4 +968,69 @@ describe("GET /api/subscriptions/current — salon pilotażowy (zgodność z bra
       expect(ai.planSlug).toBe(expected.aiPlanSlug);
     });
   }
+});
+
+describe("GET /api/subscriptions/current — pilotDiscount (ta sama reguła co trasa zakupu)", () => {
+  // NOW = 2026-11-19T10:00:00.000Z; koniec pilotażu: ostatnia milisekunda 30.11.2026 w Warszawie.
+  const PILOT_END = new Date("2026-11-30T22:59:59.999Z");
+  const PILOT = { pilotEndsAt: PILOT_END, pilotSetAt: new Date("2026-10-01T09:00:00.000Z") };
+
+  it("brak pilotażu → { eligible: false, pilotEndsAt: null, until: null }", async () => {
+    queue.push([row({ status: "trialing", trialEndsAt: PILOT_END, planId: "plan-basic" }, "basic")]);
+    expect((await body()).pilotDiscount).toEqual({ eligible: false, pilotEndsAt: null, until: null });
+  });
+
+  it("brak wierszy → pole obecne, bez rabatu", async () => {
+    expect((await body()).pilotDiscount).toEqual({ eligible: false, pilotEndsAt: null, until: null });
+  });
+
+  it("pilotaż trwa → rabat, data końca pilotażu i koniec okna (30. dzień, koniec dnia w Warszawie) jako ISO", async () => {
+    queue.push([row({ status: "trialing", trialEndsAt: PILOT_END, planId: "plan-basic", ...PILOT }, "basic")]);
+    const b = await body();
+    expect(b.pilotDiscount).toEqual({
+      eligible: true,
+      pilotEndsAt: "2026-11-30T22:59:59.999Z",
+      until: "2026-12-30T22:59:59.999Z",
+    });
+    expect(b.access.pilot).toBe(true);
+  });
+
+  it("pilotaż po terminie, w oknie 30 dni (tylko odczyt, access.pilot false) → rabat", async () => {
+    vi.setSystemTime(new Date("2026-12-30T20:00:00.000Z"));
+    queue.push([row({ status: "trialing", trialEndsAt: PILOT_END, planId: "plan-basic", ...PILOT }, "basic")]);
+    const b = await body();
+    expect(b.access).toMatchObject({ mode: "read_only", pilot: false });
+    expect(b.pilotDiscount.eligible).toBe(true);
+  });
+
+  it("31. dzień po pilotażu → bez rabatu, data końca pilotażu zostaje", async () => {
+    vi.setSystemTime(new Date("2026-12-31T10:00:00.000Z"));
+    queue.push([row({ status: "trialing", trialEndsAt: PILOT_END, planId: "plan-basic", ...PILOT }, "basic")]);
+    expect((await body()).pilotDiscount).toEqual({
+      eligible: false,
+      pilotEndsAt: "2026-11-30T22:59:59.999Z",
+      until: "2026-12-30T22:59:59.999Z",
+    });
+  });
+
+  it("pilotaż wyłączony wcześniej: okno 30 dni od chwili wyłączenia (pilot_ends_at = wyłączenie)", async () => {
+    // Wyłączenie 01.11 o 13:00 w Warszawie; NOW = 19.11 → rabat, okno do końca 01.12.
+    const disabledAt = new Date("2026-11-01T12:00:00.000Z");
+    queue.push([row({ status: "trialing", trialEndsAt: PILOT_END, planId: "plan-basic", ...PILOT, pilotEndsAt: disabledAt }, "basic")]);
+    expect((await body()).pilotDiscount).toEqual({
+      eligible: true,
+      pilotEndsAt: "2026-11-01T12:00:00.000Z",
+      until: "2026-12-01T22:59:59.999Z",
+    });
+    vi.setSystemTime(new Date("2026-12-02T10:00:00.000Z"));
+    queue.push([row({ status: "trialing", trialEndsAt: PILOT_END, planId: "plan-basic", ...PILOT, pilotEndsAt: disabledAt }, "basic")]);
+    expect((await body()).pilotDiscount.eligible).toBe(false);
+  });
+
+  it("po zakupie (wiersz z prawdziwą subskrypcją Stripe, oznaczenie zostaje) → bez rabatu", async () => {
+    queue.push([
+      row({ status: "active", stripeSubscriptionId: "sub_test_1", currentPeriodEnd: PILOT_END, planId: "plan-basic", ...PILOT }, "basic"),
+    ]);
+    expect((await body()).pilotDiscount.eligible).toBe(false);
+  });
 });

@@ -65,6 +65,7 @@ const {
   mockPricesRetrieve,
   mockSessionsList,
   mockSessionsExpire,
+  mockCouponsRetrieve,
   checkoutLock,
   mockRateLimitCheck,
   billing,
@@ -94,6 +95,7 @@ const {
   mockPricesRetrieve: vi.fn(),
   mockSessionsList: vi.fn(),
   mockSessionsExpire: vi.fn(),
+  mockCouponsRetrieve: vi.fn(),
   // `tx.execute(...)` w `forSalon(...).raw` (limit czekania i blokada zakupu salonu):
   // `queries` = wykonane zapytania, `failure` = błąd rzucany przy blokadzie (np. 55P03).
   checkoutLock: { queries: [] as unknown[], failure: null as Error | null },
@@ -391,6 +393,7 @@ function stripeClient() {
     checkout: { sessions: { create: mockSessionsCreate, list: mockSessionsList, expire: mockSessionsExpire } },
     subscriptions: { retrieve: mockSubscriptionsRetrieve },
     prices: { retrieve: mockPricesRetrieve },
+    coupons: { retrieve: mockCouponsRetrieve },
   };
 }
 
@@ -463,6 +466,8 @@ describe("POST /api/subscriptions/checkout", () => {
     // Otwarte sesje Checkout: domyślnie żadnej; wygaszenie bez ustawionej odpowiedzi jest odrzucane.
     mockSessionsList.mockReset().mockResolvedValue({ object: "list", data: [], has_more: false });
     mockSessionsExpire.mockReset().mockRejectedValue(new Error("unexpected checkout.sessions.expire"));
+    // Kupon pilotażowy: odczyt tylko przy prawie do rabatu; bez odpowiedzi ustawionej w przypadku odrzucany.
+    mockCouponsRetrieve.mockReset().mockRejectedValue(new Error("unexpected coupons.retrieve"));
     checkoutLock.queries.length = 0;
     checkoutLock.failure = null;
     // Cena z konfiguracji: domyślnie zgodna z planem; nieznany identyfikator = odrzucony odczyt.
@@ -2084,6 +2089,7 @@ describe("POST /api/subscriptions/checkout", () => {
       expect(logger.info).toHaveBeenCalledWith("Stripe Checkout session created", {
         sessionId: "cs_test_1",
         planSlug: "basic",
+        pilotDiscount: false,
         termsAcceptanceId: "terms-acceptance-1",
       });
       const logged = JSON.stringify(vi.mocked(logger.info).mock.calls);
@@ -3048,6 +3054,245 @@ describe("POST /api/subscriptions/checkout", () => {
 
       expect(res.status).toBe(200);
       expect(staffCount.reads).toBe(0);
+    });
+  });
+  // Kupon pilotażowy 50% na pierwsze 6 opłat (pilotaż P2). Prawo do rabatu
+  // liczy `pilotDiscountFor` z wierszy odczytu zakupu (ten sam odczyt co
+  // purchaseBlock), z surowego pilot_ends_at — nie z SalonAccess.pilot.
+  // Rabat dodaje wyłącznie serwer (`discounts`), nigdy pole kodu w Stripe.
+  describe("(p) rabat pilotażowy", () => {
+    // Koniec pilotażu: ostatnia milisekunda 10.02.2027 w Warszawie (23:00 UTC).
+    const PILOT_END = new Date("2027-02-10T22:59:59.999Z");
+    const SET_AT = new Date("2026-12-10T09:00:00.000Z");
+    const CREATED_AT = new Date("2026-12-01T09:00:00.000Z");
+    const PILOT = { pilotEndsAt: PILOT_END, pilotSetAt: SET_AT, pilotSetBy: "admin-1", pilotAcceptedOn: "2026-12-09" };
+    const VALID_COUPON = {
+      id: "pilot-50-6m",
+      object: "coupon",
+      valid: true,
+      percent_off: 50,
+      amount_off: null,
+      duration: "repeating",
+      duration_in_months: 6,
+    };
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      mockGetStripe.mockReturnValue(stripeClient());
+      mockCouponsRetrieve.mockReset().mockResolvedValue(VALID_COUPON);
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** Wiersz okresu próbnego salonu (nasz trial, bez Stripe) w odczycie wierszy bieżących i wszystkich wierszy. */
+    function trialPurchase(bought: typeof PLAN_BASIC, overrides: Record<string, unknown> = {}, extraRows: unknown[] = []) {
+      const trialRow = subscriptionRow({
+        status: "trialing",
+        stripeSubscriptionId: null,
+        stripeCustomerId: null,
+        trialEndsAt: PILOT_END,
+        createdAt: CREATED_AT,
+        ...overrides,
+      });
+      const current = trialRow.status === "trialing" || trialRow.status === "active" ? [trialRow] : [];
+      selectQueue.push([bought], current);
+      accessQueue.push([{ subscription: trialRow, plan: PLAN_BASIC }, ...extraRows]);
+    }
+
+    function createParams() {
+      expect(mockSessionsCreate).toHaveBeenCalledTimes(1);
+      return mockSessionsCreate.mock.calls[0]![0] as Record<string, unknown> & { metadata: Record<string, string> };
+    }
+
+    it.each([
+      ["Basic", PLAN_BASIC],
+      ["Pro", PLAN_PRO],
+    ])("pilotaż trwa, zakup %s: sesja z kuponem pilot-50-6m, bez pola kodu, metadata pilotDiscount", async (_n, plan) => {
+      vi.setSystemTime(new Date("2027-01-20T10:00:00.000Z"));
+      trialPurchase(plan, PILOT);
+
+      const res = await POST(checkoutRequest(plan.slug));
+
+      expect(res.status).toBe(200);
+      const params = createParams();
+      expect(params.discounts).toEqual([{ coupon: "pilot-50-6m" }]);
+      expect(params).not.toHaveProperty("allow_promotion_codes");
+      expect(params.metadata.pilotDiscount).toBe("1");
+      expect(mockCouponsRetrieve).toHaveBeenCalledTimes(1);
+      expect(mockCouponsRetrieve.mock.calls[0]![0]).toBe("pilot-50-6m");
+      expectNoWrites();
+    });
+
+    it("salon bez pilotażu: sesja bez discounts i bez pola kodu, kupon nieczytany", async () => {
+      vi.setSystemTime(new Date("2027-01-20T10:00:00.000Z"));
+      trialPurchase(PLAN_BASIC);
+
+      const res = await POST(checkoutRequest("basic"));
+
+      expect(res.status).toBe(200);
+      const params = createParams();
+      expect(params).not.toHaveProperty("discounts");
+      expect(params).not.toHaveProperty("allow_promotion_codes");
+      expect(params.metadata).not.toHaveProperty("pilotDiscount");
+      expect(mockCouponsRetrieve).not.toHaveBeenCalled();
+    });
+
+    it("salon bez pilotażu wysyła coupon/discounts w body: sesja bez rabatu (rabat tylko z serwera)", async () => {
+      vi.setSystemTime(new Date("2027-01-20T10:00:00.000Z"));
+      trialPurchase(PLAN_BASIC);
+
+      const res = await POST(
+        rawCheckoutRequest({
+          planSlug: "basic",
+          acceptedTermsVersion: TERMS_VERSION,
+          coupon: "pilot-50-6m",
+          discounts: [{ coupon: "pilot-50-6m" }],
+          allow_promotion_codes: true,
+        }),
+      );
+
+      expect(res.status).toBe(200);
+      const params = createParams();
+      expect(params).not.toHaveProperty("discounts");
+      expect(params).not.toHaveProperty("allow_promotion_codes");
+      expect(mockCouponsRetrieve).not.toHaveBeenCalled();
+    });
+
+    it("30. dzień po końcu pilotażu (okres próbny wygasł, tylko odczyt): rabat", async () => {
+      // 12.03.2027, 21:00 w Warszawie — ostatni dzień okna.
+      vi.setSystemTime(new Date("2027-03-12T20:00:00.000Z"));
+      trialPurchase(PLAN_PRO, PILOT);
+
+      const res = await POST(checkoutRequest("pro"));
+
+      expect(res.status).toBe(200);
+      expect(createParams().discounts).toEqual([{ coupon: "pilot-50-6m" }]);
+    });
+
+    it("31. dzień po końcu pilotażu: pełna cena, kupon nieczytany", async () => {
+      // 13.03.2027, 01:00 w Warszawie — pierwszy dzień po oknie.
+      vi.setSystemTime(new Date("2027-03-13T00:00:00.000Z"));
+      trialPurchase(PLAN_PRO, PILOT);
+
+      const res = await POST(checkoutRequest("pro"));
+
+      expect(res.status).toBe(200);
+      expect(createParams()).not.toHaveProperty("discounts");
+      expect(mockCouponsRetrieve).not.toHaveBeenCalled();
+    });
+
+    it("pilotaż wyłączony wcześniej: okno 30 dni od chwili wyłączenia, nie od planowanego końca", async () => {
+      const disabledAt = new Date("2027-01-05T12:00:00.000Z");
+      // 06.02 jest po 30 dniach od wyłączenia (do 04.02), ale przed planowanym końcem 10.02.
+      vi.setSystemTime(new Date("2027-02-06T10:00:00.000Z"));
+      trialPurchase(PLAN_BASIC, { ...PILOT, pilotEndsAt: disabledAt });
+
+      const res = await POST(checkoutRequest("basic"));
+
+      expect(res.status).toBe(200);
+      expect(createParams()).not.toHaveProperty("discounts");
+    });
+
+    it("drugi zakup (wcześniejsza opłacona subskrypcja Stripe salonu, zakończona): pełna cena", async () => {
+      vi.setSystemTime(new Date("2027-01-20T10:00:00.000Z"));
+      const paidBefore = subscriptionRow({
+        id: "sub-old",
+        status: "canceled",
+        stripeSubscriptionId: "sub_1Paid",
+        currentPeriodEnd: new Date("2026-12-20T10:00:00.000Z"),
+        createdAt: new Date("2026-11-01T10:00:00.000Z"),
+      });
+      trialPurchase(PLAN_BASIC, PILOT, [{ subscription: paidBefore, plan: PLAN_BASIC }]);
+      mockSubscriptionsRetrieve.mockResolvedValue({ id: "sub_1Paid", status: "canceled", cancel_at_period_end: false });
+
+      const res = await POST(checkoutRequest("basic"));
+
+      expect(res.status).toBe(200);
+      expect(createParams()).not.toHaveProperty("discounts");
+      expect(mockCouponsRetrieve).not.toHaveBeenCalled();
+    });
+
+    it("zakup po zwrocie: wiersz pilotażu z prawdziwym Stripe, anulowany (oznaczenie zostaje) → pełna cena", async () => {
+      vi.setSystemTime(new Date("2027-01-20T10:00:00.000Z"));
+      trialPurchase(PLAN_BASIC, {
+        ...PILOT,
+        status: "canceled",
+        stripeSubscriptionId: "sub_1Refunded",
+        currentPeriodEnd: new Date("2027-01-10T10:00:00.000Z"),
+      });
+      mockSubscriptionsRetrieve.mockResolvedValue({ id: "sub_1Refunded", status: "canceled", cancel_at_period_end: false });
+
+      const res = await POST(checkoutRequest("basic"));
+
+      expect(res.status).toBe(200);
+      expect(createParams()).not.toHaveProperty("discounts");
+      expect(mockCouponsRetrieve).not.toHaveBeenCalled();
+    });
+
+    it("kupon nie istnieje w Stripe (resource_missing): 503 PILOT_DISCOUNT_UNAVAILABLE, bez sesji, log pól", async () => {
+      vi.setSystemTime(new Date("2027-01-20T10:00:00.000Z"));
+      trialPurchase(PLAN_BASIC, PILOT);
+      mockCouponsRetrieve.mockRejectedValue(Object.assign(new Error("No such coupon"), { code: "resource_missing" }));
+
+      const res = await POST(checkoutRequest("basic"));
+      const body = await res.json();
+
+      expect(res.status).toBe(503);
+      expect(body.code).toBe("PILOT_DISCOUNT_UNAVAILABLE");
+      expect(body.error).toContain("Nic nie zostało pobrane");
+      expect(body.error).toContain(SUPPORT_CONTACT);
+      expect(mockSessionsList).not.toHaveBeenCalled();
+      expect(mockSessionsCreate).not.toHaveBeenCalled();
+      expect(logger.error).toHaveBeenCalledWith(
+        "Subscription checkout refused: pilot coupon does not match pilot terms",
+        expect.objectContaining({ couponId: "pilot-50-6m", reasons: ["missing"] }),
+      );
+    });
+
+    it.each([
+      ["nieważny", { valid: false }, ["invalid"]],
+      ["40%", { percent_off: 40 }, ["percent"]],
+      ["kwotowy", { percent_off: null, amount_off: 2450 }, ["percent", "amount"]],
+      ["na zawsze", { duration: "forever", duration_in_months: null }, ["duration"]],
+      ["3 miesiące", { duration_in_months: 3 }, ["duration"]],
+      ["zawężony do produktów", { applies_to: { products: ["prod_x"] } }, ["applies_to"]],
+    ])("kupon niezgodny (%s): 503 PILOT_DISCOUNT_UNAVAILABLE, bez sesji — nigdy pełna cena po cichu", async (_n, overrides, reasons) => {
+      vi.setSystemTime(new Date("2027-01-20T10:00:00.000Z"));
+      trialPurchase(PLAN_PRO, PILOT);
+      mockCouponsRetrieve.mockResolvedValue({ ...VALID_COUPON, ...overrides });
+
+      const res = await POST(checkoutRequest("pro"));
+
+      expect(res.status).toBe(503);
+      expect((await res.json()).code).toBe("PILOT_DISCOUNT_UNAVAILABLE");
+      expect(mockSessionsCreate).not.toHaveBeenCalled();
+      expect(logger.error).toHaveBeenCalledWith(
+        "Subscription checkout refused: pilot coupon does not match pilot terms",
+        expect.objectContaining({ reasons }),
+      );
+    });
+
+    it("kupon czytany z rozwinięciem applies_to (zawężenie do produktów jest widoczne tylko tak)", async () => {
+      vi.setSystemTime(new Date("2027-01-20T10:00:00.000Z"));
+      trialPurchase(PLAN_BASIC, PILOT);
+
+      await POST(checkoutRequest("basic"));
+
+      expect(mockCouponsRetrieve.mock.calls[0]![1]).toEqual({ expand: ["applies_to"] });
+    });
+
+    it("inny błąd odczytu kuponu: 503 STRIPE_UNAVAILABLE, bez sesji", async () => {
+      vi.setSystemTime(new Date("2027-01-20T10:00:00.000Z"));
+      trialPurchase(PLAN_BASIC, PILOT);
+      mockCouponsRetrieve.mockRejectedValue(new Error("connection reset"));
+
+      const res = await POST(checkoutRequest("basic"));
+
+      expect(res.status).toBe(503);
+      expect((await res.json()).code).toBe("STRIPE_UNAVAILABLE");
+      expect(mockSessionsCreate).not.toHaveBeenCalled();
     });
   });
 });

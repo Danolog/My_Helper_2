@@ -9,6 +9,7 @@ import { ExpirationWarningCard } from "./_components/expiration-warning-card";
 import { LoadingSkeleton } from "./_components/loading-skeleton";
 import { NoSubscription } from "./_components/no-subscription";
 import { PaymentHistoryCard } from "./_components/payment-history-card";
+import { PilotDiscountProvider } from "./_components/pilot-discount";
 import { PlanUnreadableCard } from "./_components/plan-unreadable-card";
 import { RenewalCard } from "./_components/renewal-card";
 import { SubscriptionHeader } from "./_components/subscription-header";
@@ -25,6 +26,7 @@ export default function SubscriptionPage() {
     purchaseBlockedUntil,
     aiTier,
     staffOverBasicLimit,
+    pilotDiscount,
     loading,
     error,
     expirationData,
@@ -39,100 +41,102 @@ export default function SubscriptionPage() {
   } = useSubscriptionData();
 
   return (
-    // Limit osób planu Basic dla każdego miejsca zakupu na stronie (PanelPurchase).
+    // Limit osób planu Basic i rabat pilotażowy dla każdego miejsca zakupu na stronie (PanelPurchase).
     <BasicPlanStaffProvider value={staffOverBasicLimit}>
-      <div className="container mx-auto p-6 max-w-4xl">
-        {/* Activation toast handler */}
-        <Suspense fallback={null}>
-          <ActivationToast />
-        </Suspense>
+      <PilotDiscountProvider value={pilotDiscount}>
+        <div className="container mx-auto p-6 max-w-4xl">
+          {/* Activation toast handler */}
+          <Suspense fallback={null}>
+            <ActivationToast />
+          </Suspense>
 
-        {/* Header */}
-        <SubscriptionHeader />
+          {/* Header */}
+          <SubscriptionHeader />
 
-        {/* Loading State */}
-        {loading && <LoadingSkeleton />}
+          {/* Loading State */}
+          {loading && <LoadingSkeleton />}
 
-        {/* Error State */}
-        {!loading && error && (
-          <ErrorState
-            error={error}
-            onRetry={() => {
-              setLoading(true);
-              fetchSubscription();
-            }}
-          />
-        )}
-
-        {/* No Subscription */}
-        {/* Lista planów ładuje się razem z subskrypcją, także gdy wiersza subskrypcji nie ma. */}
-        {!loading && !error && !subscription && (
-          <NoSubscription
-            allPlans={allPlans}
-            aiTier={aiTier}
-            changePlanLoading={changePlanLoading}
-            onChangePlan={handleChangePlan}
-          />
-        )}
-
-        {/* Wiersz subskrypcji bez planu (np. plan usunięty) */}
-        {!loading && !error && subscription && !plan && (
-          <PlanUnreadableCard
-            subscription={subscription}
-            access={access}
-            purchaseBlockedUntil={purchaseBlockedUntil}
-          />
-        )}
-
-        {/* Active Subscription */}
-        {!loading && !error && subscription && plan && (
-          <div className="space-y-6">
-            <CurrentPlanCard
-              subscription={subscription}
-              plan={plan}
-              allPlans={allPlans}
-              scheduledPlan={scheduledPlan}
-              access={access}
-              purchaseBlockedUntil={purchaseBlockedUntil}
-              aiTier={aiTier}
-              changePlanLoading={changePlanLoading}
-              cancelLoading={cancelLoading}
-              cancelDowngradeLoading={cancelDowngradeLoading}
-              onChangePlan={handleChangePlan}
-              onCancel={handleCancel}
-              onCancelDowngrade={handleCancelDowngrade}
-              onRefresh={() => {
+          {/* Error State */}
+          {!loading && error && (
+            <ErrorState
+              error={error}
+              onRetry={() => {
                 setLoading(true);
                 fetchSubscription();
               }}
             />
+          )}
 
-            <PaymentHistoryCard />
+          {/* No Subscription */}
+          {/* Lista planów ładuje się razem z subskrypcją, także gdy wiersza subskrypcji nie ma. */}
+          {!loading && !error && !subscription && (
+            <NoSubscription
+              allPlans={allPlans}
+              aiTier={aiTier}
+              changePlanLoading={changePlanLoading}
+              onChangePlan={handleChangePlan}
+            />
+          )}
 
-            {/* Expiration Warning Card */}
-            {(subscription.status === "active" ||
-              subscription.status === "trialing") &&
-              expirationData && (
-                <ExpirationWarningCard
+          {/* Wiersz subskrypcji bez planu (np. plan usunięty) */}
+          {!loading && !error && subscription && !plan && (
+            <PlanUnreadableCard
+              subscription={subscription}
+              access={access}
+              purchaseBlockedUntil={purchaseBlockedUntil}
+            />
+          )}
+
+          {/* Active Subscription */}
+          {!loading && !error && subscription && plan && (
+            <div className="space-y-6">
+              <CurrentPlanCard
+                subscription={subscription}
+                plan={plan}
+                allPlans={allPlans}
+                scheduledPlan={scheduledPlan}
+                access={access}
+                purchaseBlockedUntil={purchaseBlockedUntil}
+                aiTier={aiTier}
+                changePlanLoading={changePlanLoading}
+                cancelLoading={cancelLoading}
+                cancelDowngradeLoading={cancelDowngradeLoading}
+                onChangePlan={handleChangePlan}
+                onCancel={handleCancel}
+                onCancelDowngrade={handleCancelDowngrade}
+                onRefresh={() => {
+                  setLoading(true);
+                  fetchSubscription();
+                }}
+              />
+
+              <PaymentHistoryCard />
+
+              {/* Expiration Warning Card */}
+              {(subscription.status === "active" ||
+                subscription.status === "trialing") &&
+                expirationData && (
+                  <ExpirationWarningCard
+                    subscription={subscription}
+                    expirationData={expirationData}
+                  />
+                )}
+
+              {/* Automatic Renewal Card */}
+              {subscription.status === "active" && (
+                <RenewalCard
                   subscription={subscription}
-                  expirationData={expirationData}
+                  plan={plan}
+                  scheduledPlan={scheduledPlan}
                 />
               )}
 
-            {/* Automatic Renewal Card */}
-            {subscription.status === "active" && (
-              <RenewalCard
-                subscription={subscription}
-                plan={plan}
-                scheduledPlan={scheduledPlan}
-              />
-            )}
-
-            {/* Technical Info */}
-            <TechnicalInfoCard subscription={subscription} />
-          </div>
-        )}
-      </div>
+              {/* Technical Info */}
+              <TechnicalInfoCard subscription={subscription} />
+            </div>
+          )}
+        </div>
+      </PilotDiscountProvider>
     </BasicPlanStaffProvider>
   );
 }

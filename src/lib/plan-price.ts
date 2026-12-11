@@ -38,13 +38,18 @@ export function netGrosze(price: string | number): number {
   return result;
 }
 
+/** Brutto z netto w groszach, połówka grosza w górę (np. 4900 przy 23% → 6027, 2450 → 3014). */
+function grossFromNetGrosze(netGr: number, rate: number): number {
+  return Math.floor((netGr * (100 + rate) + 50) / 100);
+}
+
 /** Cena brutto w groszach, np. "49.00" przy 23% → 6027. */
 export function grossGrosze(
   price: string | number,
   rate: number = DEFAULT_VAT_RATE
 ): number {
   assertRate(rate);
-  return Math.floor((netGrosze(price) * (100 + rate) + 50) / 100);
+  return grossFromNetGrosze(netGrosze(price), rate);
 }
 
 /** Podział kwoty brutto w groszach na netto i VAT, np. 6027 przy 23% → { net: 4900, vat: 1127 }. */
@@ -183,4 +188,107 @@ export function priceFor(slug: string, stored: string): string {
     return PLANS[slug as keyof typeof PLANS].priceMonthly.toFixed(2);
   }
   return stored;
+}
+
+/**
+ * Rabat pilotażowy: procent i liczba pierwszych miesięcznych opłat z rabatem
+ * (decyzja właściciela z 10.12.2026). Te same liczby sprawdza trasa zakupu
+ * w kuponie Stripe (`pilotCouponMismatches`), więc tekst w panelu i kupon nie
+ * mogą się rozjechać.
+ */
+export const PILOT_DISCOUNT_PERCENT = 50;
+export const PILOT_DISCOUNT_PAYMENTS = 6;
+
+/**
+ * Cena netto po rabacie pilotażowym w groszach, połówka grosza w górę,
+ * np. "49.00" → 2450, "79.00" → 3950.
+ */
+export function pilotDiscountNetGrosze(price: string | number): number {
+  return Math.floor((netGrosze(price) * (100 - PILOT_DISCOUNT_PERCENT) + 50) / 100);
+}
+
+/**
+ * Kwota brutto po rabacie pilotażowym w groszach: brutto z netto po rabacie
+ * (tak liczą teksty prawne pilotażu), np. "49.00" → 3014, "79.00" → 4859.
+ *
+ * Stripe liczy rabat od ceny brutto (6027 i 9717 gr), a 50% z tych kwot to
+ * połówka grosza (3013,5 i 4858,5). Jeśli Stripe zaokrągli ją w drugą stronę,
+ * pobierze o 1 grosz mniej niż kwota w panelu — sprawdzane raz w trybie
+ * testowym Stripe przed wdrożeniem (docs/operations/fakturowanie-planow.md).
+ */
+export function pilotDiscountGrossGrosze(
+  price: string | number,
+  rate: number = DEFAULT_VAT_RATE
+): number {
+  assertRate(rate);
+  return grossFromNetGrosze(pilotDiscountNetGrosze(price), rate);
+}
+
+/** Kwota miesięczna brutto po rabacie bez dopisku, np. "30,14 zł/miesiąc" dla "49.00". */
+export function pilotPriceMonthly(price: string | number): string {
+  return `${formatZl(pilotDiscountGrossGrosze(price))}/miesiąc`;
+}
+
+/**
+ * Dopisek przy kwocie po rabacie: netto po rabacie, VAT i zakres rabatu,
+ * np. "brutto (24,50 zł netto + 23% VAT) przez pierwsze 6 miesięcznych opłat,
+ * z rabatem pilotażowym 50%.".
+ */
+export function pilotPriceBreakdown(price: string | number): string {
+  return `brutto (${formatZl(pilotDiscountNetGrosze(price))} netto + ${DEFAULT_VAT_RATE}% VAT) przez pierwsze ${PILOT_DISCOUNT_PAYMENTS} miesięcznych opłat, z rabatem pilotażowym ${PILOT_DISCOUNT_PERCENT}%.`;
+}
+
+/** Pełna cena od pierwszej opłaty bez rabatu, np. "Od 7. opłaty: 60,27 zł/miesiąc brutto (49 zł netto + 23% VAT).". */
+export function pilotRegularPriceText(price: string | number): string {
+  return `Od ${PILOT_DISCOUNT_PAYMENTS + 1}. opłaty: ${planPriceMonthly(price)} ${planPriceBreakdown(price)}.`;
+}
+
+/**
+ * Pełny tekst ceny w oknie zakupu z rabatem pilotażowym (teksty prawne
+ * pilotażu, §3.2). Taki sam tekst widać w PilotPlanPriceHeadline. Bez daty
+ * 7. opłaty: dzień obciążenia ustala Stripe.
+ */
+export function pilotPriceHeadline(price: string | number): string {
+  return `${pilotPriceMonthly(price)} ${pilotPriceBreakdown(price)} ${pilotRegularPriceText(price)}`;
+}
+
+/**
+ * Zdanie o cenach po pilotażu z cenami netto z gwiazdką (przypis
+ * PRICE_NET_FOOTNOTE stoi na dole karty planu), z cen planów w kodzie (`PLANS`),
+ * np. "Pierwsze 6 miesięcznych opłat jest o 50% niższe: Basic 24,50 zł*,
+ * Pro 39,50 zł* miesięcznie, potem 49 zł* albo 79 zł*.".
+ */
+export function pilotOfferPricesText(): string {
+  const basic = PLANS.basic.priceMonthly;
+  const pro = PLANS.pro.priceMonthly;
+  const star = (grosze: number) => `${formatZl(grosze)}*`;
+  return (
+    `Pierwsze ${PILOT_DISCOUNT_PAYMENTS} miesięcznych opłat jest o ${PILOT_DISCOUNT_PERCENT}% niższe: ` +
+    `${PLANS.basic.name} ${star(pilotDiscountNetGrosze(basic))}, ${PLANS.pro.name} ${star(pilotDiscountNetGrosze(pro))} miesięcznie, ` +
+    `potem ${planNetStarText(basic)} albo ${planNetStarText(pro)}.`
+  );
+}
+
+/**
+ * Zdanie karty planu w czasie pilotażu (teksty prawne pilotażu, §3.1) zamiast
+ * zdania o okresie próbnym; `endDateText` to dzień końca pilotażu w tekście.
+ * `fullAi` — salon ma teraz pełne AI (poziom AI z serwera `full`); bez niego
+ * zdanie nie obiecuje AI (np. przy wyłączonym AI_IN_PLAN).
+ */
+export function pilotTrialNoticeText(endDateText: string, fullAi: boolean): string {
+  return (
+    `Pilotaż: do ${endDateText} masz bezpłatnie plan Pro${fullAi ? " z pełnym AI" : ""}. Potem wybierasz plan Basic albo Pro. ` +
+    `${pilotOfferPricesText()} ` +
+    `Jeśli do ${endDateText} nie kupisz planu, panel przejdzie w tryb tylko do odczytu, a dane zostaną.`
+  );
+}
+
+/**
+ * Zdanie o terminie rabatu pilotażowego w oknie zakupu, np. „Rabat 50%
+ * przysługuje przy zakupie planu do 12 marca 2027.” — `untilDateText` to
+ * ostatni dzień okna rabatu (`pilotDiscount.until`) na zegarze salonu.
+ * Warunki pilotażu (porozumienie z salonem) podają to samo okno.
+ */
+export function pilotDiscountDeadlineText(untilDateText: string): string {
+  return `Rabat ${PILOT_DISCOUNT_PERCENT}% przysługuje przy zakupie planu do ${untilDateText}.`;
 }
