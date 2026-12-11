@@ -65,6 +65,7 @@ describe("trialForfeitApplies", () => {
           currentPeriodStart: null,
           currentPeriodEnd: null,
           createdAt: new Date("2026-11-24T12:00:00.000Z"),
+          pilotEndsAt: null,
         },
       ],
       NOW,

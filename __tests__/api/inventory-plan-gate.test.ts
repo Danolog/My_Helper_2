@@ -134,10 +134,10 @@ const CRON_PRODUCT = "1c7a4d2f-9e3b-4a8c-8d4f-6b2e3f4a5b6c";
 const UNTIL = new Date("2027-01-01T00:00:00.000Z");
 
 const ACCESS = {
-  basic: { state: "active", mode: "full", planSlug: "basic", until: null },
-  pro: { state: "active", mode: "full", planSlug: "pro", until: null },
-  trial: { state: "trialing", mode: "full", planSlug: "basic", until: UNTIL },
-  readOnly: { state: "expired", mode: "read_only", planSlug: "basic", until: null },
+  basic: { state: "active", mode: "full", planSlug: "basic", until: null, pilot: false },
+  pro: { state: "active", mode: "full", planSlug: "pro", until: null, pilot: false },
+  trial: { state: "trialing", mode: "full", planSlug: "basic", until: UNTIL, pilot: false },
+  readOnly: { state: "expired", mode: "read_only", planSlug: "basic", until: null, pilot: false },
 } satisfies Record<string, SalonAccess>;
 
 /** Wiersz pasujący do każdego zapytania tras magazynu (produkt, kategoria, wizyta, materiał, powiązanie). */
@@ -354,7 +354,7 @@ describe("trasy magazynu: plan Basic przy włączonym przełączniku", () => {
   });
 
   it("błąd odczytu dostępu (unavailable) → 403 PLAN_UPGRADE_REQUIRED (fail-closed)", async () => {
-    mockReadAccess.mockResolvedValue({ state: "unavailable", mode: "read_only", planSlug: null, until: null });
+    mockReadAccess.mockResolvedValue({ state: "unavailable", mode: "read_only", planSlug: null, until: null, pilot: false });
     const { status, body } = await call(ROUTES[0]!);
     expect(status).toBe(403);
     expect(body.code).toBe("PLAN_UPGRADE_REQUIRED");

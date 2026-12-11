@@ -2555,7 +2555,7 @@ describe("POST /api/subscriptions/checkout", () => {
       // Warunek wstępny: ten sam stan dostępu liczą bramki zapisu panelu.
       expect(
         resolveSalonAccess(
-          [{ status: "trialing", planSlug: "basic", trialEndsAt, currentPeriodStart: null, currentPeriodEnd: null, createdAt }],
+          [{ status: "trialing", planSlug: "basic", trialEndsAt, currentPeriodStart: null, currentPeriodEnd: null, createdAt, pilotEndsAt: null }],
           NOW,
         ),
       ).toMatchObject({ state: "expired", mode: "read_only" });
@@ -2584,7 +2584,7 @@ describe("POST /api/subscriptions/checkout", () => {
       const createdAt = new Date("2026-09-01T10:00:00.000Z");
       expect(
         resolveSalonAccess(
-          [{ status: "past_due", planSlug: "basic", trialEndsAt: null, currentPeriodStart: null, currentPeriodEnd, createdAt }],
+          [{ status: "past_due", planSlug: "basic", trialEndsAt: null, currentPeriodStart: null, currentPeriodEnd, createdAt, pilotEndsAt: null }],
           NOW,
         ),
       ).toMatchObject({ state: "past_due", mode: "read_only" });

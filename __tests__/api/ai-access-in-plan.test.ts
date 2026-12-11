@@ -82,7 +82,11 @@ const SALON = "salon-1";
 const DAY = 86_400_000;
 
 /** Wiersz subskrypcji w kształcie odczytu `readSalonAccess`. */
-function sub(planSlug: "basic" | "pro", status: string, dates: { trialEndsAt?: Date; currentPeriodEnd?: Date } = {}) {
+function sub(
+  planSlug: "basic" | "pro",
+  status: string,
+  dates: { trialEndsAt?: Date; currentPeriodEnd?: Date; pilotEndsAt?: Date } = {}
+) {
   return {
     planSlug,
     planName: planSlug === "pro" ? "Pro" : "Basic",
@@ -91,6 +95,7 @@ function sub(planSlug: "basic" | "pro", status: string, dates: { trialEndsAt?: D
     currentPeriodStart: null,
     currentPeriodEnd: dates.currentPeriodEnd ?? null,
     createdAt: new Date(Date.now() - 30 * DAY),
+    pilotEndsAt: dates.pilotEndsAt ?? null,
   };
 }
 const inDays = (n: number) => new Date(Date.now() + n * DAY);
@@ -159,8 +164,8 @@ describe("isAIInPlanOpen — tylko dokładne \"on\"", () => {
 });
 
 describe("aiAccessFor / aiTierFor / aiAvailableFor — reguła na stanie dostępu", () => {
-  const full = (planSlug: string) => ({ state: "active" as const, mode: "full" as const, planSlug, until: null });
-  const readOnly = { state: "expired" as const, mode: "read_only" as const, planSlug: null, until: null };
+  const full = (planSlug: string) => ({ state: "active" as const, mode: "full" as const, planSlug, until: null, pilot: false });
+  const readOnly = { state: "expired" as const, mode: "read_only" as const, planSlug: null, until: null, pilot: false };
 
   it("flaga zamknięta: żaden plan nie ma AI, także Pro (wyłącznik)", () => {
     expect(aiAccessFor(full("pro"))).toEqual({ tier: "none", planSlug: null, switchedOff: true });
@@ -351,6 +356,38 @@ describe("hasAIAccess — salon z argumentu", () => {
     rows(BASIC_TRIAL);
     expect(await hasAIAccess("salon-x")).toBe(true);
     expect(m.getUserSalonId).not.toHaveBeenCalled();
+  });
+});
+
+describe("requireProAI — salon pilotażowy (flaga on)", () => {
+  beforeEach(flagOn);
+
+  const PILOT_TRIAL = [sub("basic", "trialing", { trialEndsAt: inDays(60), pilotEndsAt: inDays(60) })];
+  const PILOT_ENDED = [sub("basic", "trialing", { trialEndsAt: inDays(10), pilotEndsAt: inDays(-1) })];
+  const PILOT_AFTER_PURCHASE = [sub("basic", "active", { currentPeriodEnd: inDays(20), pilotEndsAt: inDays(20) })];
+
+  it("pilot w okresie próbnym na wierszu basic: droga funkcja przechodzi, budżet z limitami planu Pro", async () => {
+    rows(PILOT_TRIAL);
+    expect(await requireProAI(EXPENSIVE)).toEqual({ salonId: SALON });
+    expect(m.checkAIBudget).toHaveBeenLastCalledWith(SALON, { plan: "pro", ...EXPENSIVE });
+    rows(PILOT_TRIAL);
+    expect(await requireProAI(CHEAP)).toEqual({ salonId: SALON });
+    expect(m.checkAIBudget).toHaveBeenLastCalledWith(SALON, { plan: "pro", ...CHEAP });
+    rows(PILOT_TRIAL);
+    expect(await requireProPlan()).toEqual({ salonId: SALON });
+  });
+
+  it("pilotaż po terminie przy trwającym okresie próbnym → tanie AI planu Basic", async () => {
+    rows(PILOT_ENDED);
+    await expectProOnly(await requireProAI(EXPENSIVE));
+    rows(PILOT_ENDED);
+    expect(await requireProAI(CHEAP)).toEqual({ salonId: SALON });
+    expect(m.checkAIBudget).toHaveBeenLastCalledWith(SALON, { plan: "basic", ...CHEAP });
+  });
+
+  it("po zakupie Basic oznaczenie nie działa → tylko tanie AI", async () => {
+    rows(PILOT_AFTER_PURCHASE);
+    await expectProOnly(await requireProAI(EXPENSIVE));
   });
 });
 

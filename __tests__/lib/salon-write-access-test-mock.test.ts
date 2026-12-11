@@ -31,7 +31,7 @@ describe("atrapa salon-write-access z setupu", () => {
   it("setup testów pg: salon w pełnym dostępie na planie Pro (zakres pro przy włączonych planach)", async () => {
     const mock = salonWriteAccessFullMock(FULL_PRO_SALON_ACCESS);
     const access = await mock.readSalonWriteAccess("salon-1");
-    expect(access).toEqual({ state: "active", mode: "full", planSlug: "pro", until: null });
+    expect(access).toEqual({ state: "active", mode: "full", planSlug: "pro", until: null, pilot: false });
     expect(planScopeFor(access, true)).toBe("pro");
     // Domyślna atrapa (testy jednostkowe) bez planu: zakres Basic przy włączonych planach.
     expect(planScopeFor(FULL_SALON_ACCESS, true)).toBe("basic");

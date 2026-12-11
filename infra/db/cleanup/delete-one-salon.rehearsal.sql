@@ -225,6 +225,7 @@ BEGIN
        AND NOT EXISTS (SELECT 1 FROM public.waiting_list w WHERE w.created_by_user_id = u.id AND w.salon_id <> $1)
        AND NOT EXISTS (SELECT 1 FROM public.favorite_salons f WHERE f.client_user_id = u.id AND f.salon_id <> $1)
        AND NOT EXISTS (SELECT 1 FROM public.legal_acceptances l WHERE l.user_id = u.id AND l.salon_id <> $1)
+       AND NOT EXISTS (SELECT 1 FROM public.salon_subscriptions ps WHERE ps.pilot_set_by = u.id AND ps.salon_id <> $1)
   $rule$ USING target_salon, owner_input, demo_user;
   GET DIAGNOSTICS users_to_delete = ROW_COUNT;
   SELECT count(*) INTO candidates FROM public."user" u

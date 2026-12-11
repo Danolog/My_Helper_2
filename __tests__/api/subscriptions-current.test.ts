@@ -13,7 +13,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { GET } from "@/app/api/subscriptions/current/route";
 import { logger } from "@/lib/logger";
 import { PLAN_FEATURES } from "@/lib/plan-features";
-import { getCurrentPlan } from "@/lib/subscription";
+import { getSalonPlanAccess } from "@/lib/server/plan-gate";
+import { getCurrentPlan, getSalonAIAccess } from "@/lib/subscription";
 import type { SQL } from "drizzle-orm";
 
 const { queue, log, mockForSalon, mockRequireAuth, mockIsAuthError, mockGetUserSalonId } = vi.hoisted(() => ({
@@ -66,6 +67,10 @@ vi.mock("@/lib/subscription", async (importActual) => ({
 vi.mock("@/lib/logger", () => ({
   logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() },
 }));
+
+// Prawdziwa bramka zapisu (setup testów podmienia ją na pełny dostęp): zgodność
+// `/current` z `getSalonPlanAccess` liczy się z tych samych wierszy subskrypcji.
+vi.mock("@/lib/salon-write-access", async (importActual) => importActual());
 
 // Przełącznik planów według wielkości salonu: w tym pliku domyślnie wyłączony
 // (testy odczytu i kształtu odpowiedzi nie zależą od planu, a przy włączonym
@@ -343,7 +348,7 @@ describe("GET /api/subscriptions/current — wiersz karty i access", () => {
       subscription: null,
       plan: null,
       effectivePlanSlug: "basic",
-      access: { state: "none", mode: "read_only", planSlug: null, until: null },
+      access: { state: "none", mode: "read_only", planSlug: null, until: null, pilot: false },
       aiAvailable: false,
       aiTier: "none",
       // Przełącznik wyłączony (dziś): zakres pro w każdym stanie.
@@ -359,7 +364,7 @@ describe("GET /api/subscriptions/current — wiersz karty i access", () => {
     queue.push([row({ status: "trialing", trialEndsAt: ends })]);
     const b = await body();
     expect(b.effectivePlanSlug).toBe("pro");
-    expect(b.access).toEqual({ state: "trialing", mode: "full", planSlug: "pro", until: ends.toISOString() });
+    expect(b.access).toEqual({ state: "trialing", mode: "full", planSlug: "pro", until: ends.toISOString(), pilot: false });
   });
 
   it("trialing Pro po terminie -> expired, basic; karta nadal trialing/Pro", async () => {
@@ -368,7 +373,7 @@ describe("GET /api/subscriptions/current — wiersz karty i access", () => {
     expect(b.subscription.status).toBe("trialing");
     expect(b.plan.slug).toBe("pro");
     expect(b.effectivePlanSlug).toBe("basic");
-    expect(b.access).toEqual({ state: "expired", mode: "read_only", planSlug: null, until: null });
+    expect(b.access).toEqual({ state: "expired", mode: "read_only", planSlug: null, until: null, pilot: false });
   });
 
   it("trialing Pro bez daty końca -> expired, basic", async () => {
@@ -376,7 +381,7 @@ describe("GET /api/subscriptions/current — wiersz karty i access", () => {
     const b = await body();
     expect(b.subscription.status).toBe("trialing");
     expect(b.effectivePlanSlug).toBe("basic");
-    expect(b.access).toEqual({ state: "expired", mode: "read_only", planSlug: null, until: null });
+    expect(b.access).toEqual({ state: "expired", mode: "read_only", planSlug: null, until: null, pilot: false });
   });
 
   it("active Pro z końcem okresu -> pełny dostęp, until = currentPeriodEnd", async () => {
@@ -384,19 +389,19 @@ describe("GET /api/subscriptions/current — wiersz karty i access", () => {
     queue.push([row({ currentPeriodEnd: end })]);
     const b = await body();
     expect(b.effectivePlanSlug).toBe("pro");
-    expect(b.access).toEqual({ state: "active", mode: "full", planSlug: "pro", until: end.toISOString() });
+    expect(b.access).toEqual({ state: "active", mode: "full", planSlug: "pro", until: end.toISOString(), pilot: false });
   });
 
   it("active Pro bez końca okresu -> pełny dostęp, until null; active Basic -> basic", async () => {
     queue.push([row()]);
     const b = await body();
     expect(b.effectivePlanSlug).toBe("pro");
-    expect(b.access).toEqual({ state: "active", mode: "full", planSlug: "pro", until: null });
+    expect(b.access).toEqual({ state: "active", mode: "full", planSlug: "pro", until: null, pilot: false });
 
     queue.push([row({ planId: "plan-basic" }, "basic")]);
     const basic = await body();
     expect(basic.effectivePlanSlug).toBe("basic");
-    expect(basic.access).toEqual({ state: "active", mode: "full", planSlug: "basic", until: null });
+    expect(basic.access).toEqual({ state: "active", mode: "full", planSlug: "basic", until: null, pilot: false });
   });
 
   it("past_due w łasce -> karta past_due, pełny dostęp do końca okresu + 7 dni, plan wiersza", async () => {
@@ -413,6 +418,7 @@ describe("GET /api/subscriptions/current — wiersz karty i access", () => {
       mode: "full",
       planSlug: "pro",
       until: new Date(end.getTime() + 7 * DAY).toISOString(),
+      pilot: false,
     });
   });
 
@@ -427,7 +433,7 @@ describe("GET /api/subscriptions/current — wiersz karty i access", () => {
     const b = await body();
     expect(b.subscription.status).toBe("past_due");
     expect(b.effectivePlanSlug).toBe("basic");
-    expect(b.access).toEqual({ state: "past_due", mode: "read_only", planSlug: null, until: null });
+    expect(b.access).toEqual({ state: "past_due", mode: "read_only", planSlug: null, until: null, pilot: false });
   });
 
   it("past_due bez currentPeriodEnd (currentPeriodStart wczoraj) -> karta past_due, tylko odczyt, basic", async () => {
@@ -435,7 +441,7 @@ describe("GET /api/subscriptions/current — wiersz karty i access", () => {
     const b = await body();
     expect(b.subscription.status).toBe("past_due");
     expect(b.effectivePlanSlug).toBe("basic");
-    expect(b.access).toEqual({ state: "past_due", mode: "read_only", planSlug: null, until: null });
+    expect(b.access).toEqual({ state: "past_due", mode: "read_only", planSlug: null, until: null, pilot: false });
   });
 
   it("sam canceled Pro bez końca okresu -> karta canceled/Pro, tylko odczyt, basic", async () => {
@@ -444,7 +450,7 @@ describe("GET /api/subscriptions/current — wiersz karty i access", () => {
     expect(b.subscription.status).toBe("canceled");
     expect(b.plan.slug).toBe("pro");
     expect(b.effectivePlanSlug).toBe("basic");
-    expect(b.access).toEqual({ state: "canceled", mode: "read_only", planSlug: null, until: null });
+    expect(b.access).toEqual({ state: "canceled", mode: "read_only", planSlug: null, until: null, pilot: false });
   });
 
   it("sam canceled Pro z końcem okresu w przyszłości -> karta canceled/Pro, pełny dostęp do końca okresu, pro", async () => {
@@ -454,7 +460,7 @@ describe("GET /api/subscriptions/current — wiersz karty i access", () => {
     expect(b.subscription.status).toBe("canceled");
     expect(b.plan.slug).toBe("pro");
     expect(b.effectivePlanSlug).toBe("pro");
-    expect(b.access).toEqual({ state: "canceled", mode: "full", planSlug: "pro", until: end.toISOString() });
+    expect(b.access).toEqual({ state: "canceled", mode: "full", planSlug: "pro", until: end.toISOString(), pilot: false });
   });
 
   it("sam canceled Pro po końcu okresu -> karta canceled/Pro, tylko odczyt, basic", async () => {
@@ -469,7 +475,7 @@ describe("GET /api/subscriptions/current — wiersz karty i access", () => {
     expect(b.subscription.status).toBe("canceled");
     expect(b.plan.slug).toBe("pro");
     expect(b.effectivePlanSlug).toBe("basic");
-    expect(b.access).toEqual({ state: "canceled", mode: "read_only", planSlug: null, until: null });
+    expect(b.access).toEqual({ state: "canceled", mode: "read_only", planSlug: null, until: null, pilot: false });
   });
 
   it.each([
@@ -483,7 +489,7 @@ describe("GET /api/subscriptions/current — wiersz karty i access", () => {
     expect(b.subscription.id).toBe("sub-active");
     expect(b.subscription.status).toBe("active");
     expect(b.effectivePlanSlug).toBe("pro");
-    expect(b.access).toEqual({ state: "active", mode: "full", planSlug: "pro", until: null });
+    expect(b.access).toEqual({ state: "active", mode: "full", planSlug: "pro", until: null, pilot: false });
   });
 
   it("starszy canceled + nowszy past_due -> karta past_due", async () => {
@@ -499,6 +505,7 @@ describe("GET /api/subscriptions/current — wiersz karty i access", () => {
       mode: "full",
       planSlug: "pro",
       until: new Date(end.getTime() + 7 * DAY).toISOString(),
+      pilot: false,
     });
   });
 
@@ -511,7 +518,7 @@ describe("GET /api/subscriptions/current — wiersz karty i access", () => {
     expect(b.subscription.id).toBe("sub-incomplete");
     expect(b.subscription.status).toBe("incomplete");
     expect(b.effectivePlanSlug).toBe("basic");
-    expect(b.access).toEqual({ state: "inactive", mode: "read_only", planSlug: null, until: null });
+    expect(b.access).toEqual({ state: "inactive", mode: "read_only", planSlug: null, until: null, pilot: false });
   });
 
   it.each([
@@ -594,7 +601,7 @@ describe("GET /api/subscriptions/current — kształt odpowiedzi", () => {
     );
     expect(Object.keys(b.subscription).sort()).toEqual(Object.keys(subscriptionRow()).sort());
     expect(Object.keys(b.plan).sort()).toEqual(["features", "id", "isActive", "name", "priceMonthly", "slug"]);
-    expect(Object.keys(b.access).sort()).toEqual(["mode", "planSlug", "state", "until"]);
+    expect(Object.keys(b.access).sort()).toEqual(["mode", "pilot", "planSlug", "state", "until"]);
     expect(b.access.until).toBe("2026-12-09T10:00:00.000Z");
   });
 
@@ -892,4 +899,70 @@ describe("GET /api/subscriptions/current — staffOverBasicLimit (blokada wyboru
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual(ERROR_BODY);
   });
+});
+
+describe("GET /api/subscriptions/current — salon pilotażowy (zgodność z bramkami serwera)", () => {
+  const future = new Date(NOW.getTime() + 7 * DAY);
+  const past = new Date(NOW.getTime() - DAY);
+
+  /** Ten sam wiersz w kształcie odczytu bramek (`selectSalonAccessRows`: płaskie pola z planem). */
+  function gateRow(r: ReturnType<typeof row>) {
+    const s = r.subscription as ReturnType<typeof subscriptionRow> & { pilotEndsAt?: Date | null };
+    return {
+      planSlug: r.plan.slug,
+      planName: r.plan.name,
+      status: s.status,
+      trialEndsAt: s.trialEndsAt,
+      currentPeriodStart: s.currentPeriodStart,
+      currentPeriodEnd: s.currentPeriodEnd,
+      createdAt: s.createdAt,
+      pilotEndsAt: s.pilotEndsAt ?? null,
+    };
+  }
+
+  const CASES = {
+    "pilot aktywny (okres próbny, wiersz basic)": {
+      rows: () => [row({ status: "trialing", trialEndsAt: future, planId: "plan-basic", pilotEndsAt: future }, "basic")],
+      expected: { pilot: true, planScope: "pro", aiTier: "full", aiPlanSlug: "pro" },
+    },
+    "pilot po terminie przy trwającym okresie próbnym": {
+      rows: () => [row({ status: "trialing", trialEndsAt: future, planId: "plan-basic", pilotEndsAt: past }, "basic")],
+      expected: { pilot: false, planScope: "pro", aiTier: "cheap", aiPlanSlug: "basic" },
+    },
+    "pilot po zakupie (active basic, oznaczenie zostaje na wierszu)": {
+      rows: () => [
+        row({ status: "active", currentPeriodEnd: future, planId: "plan-basic", pilotEndsAt: future }, "basic"),
+      ],
+      expected: { pilot: false, planScope: "basic", aiTier: "cheap", aiPlanSlug: "basic" },
+    },
+    "pilot wyłączony (pilotEndsAt null)": {
+      rows: () => [row({ status: "trialing", trialEndsAt: future, planId: "plan-basic", pilotEndsAt: null }, "basic")],
+      expected: { pilot: false, planScope: "pro", aiTier: "cheap", aiPlanSlug: "basic" },
+    },
+  } as const;
+
+  for (const [label, { rows, expected }] of Object.entries(CASES)) {
+    it(`${label}: /current = getSalonPlanAccess = getSalonAIAccess`, async () => {
+      vi.stubEnv("AI_IN_PLAN", "on");
+      planTiers.enforced = true;
+      const source = rows();
+
+      // /current (przy włączonym przełączniku trasa liczy jeszcze osoby salonu).
+      queue.push(source, [{ count: 0 }]);
+      const b = await body();
+      // Bramki serwera: ten sam wiersz w kształcie ich odczytu.
+      queue.push(source.map(gateRow));
+      const gate = await getSalonPlanAccess("salon-1");
+      queue.push(source.map(gateRow));
+      const ai = await getSalonAIAccess("salon-1");
+
+      expect(b.access.pilot).toBe(expected.pilot);
+      expect(gate.access.pilot).toBe(expected.pilot);
+      expect(b.planScope).toBe(expected.planScope);
+      expect(gate.scope).toBe(expected.planScope);
+      expect(b.aiTier).toBe(expected.aiTier);
+      expect(ai.tier).toBe(expected.aiTier);
+      expect(ai.planSlug).toBe(expected.aiPlanSlug);
+    });
+  }
 });

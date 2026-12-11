@@ -58,12 +58,16 @@ export type SalonAccessMode = "full" | "read_only";
 /**
  * Stan dostępu salonu. `planSlug` jest ustawiony tylko przy pełnym dostępie;
  * `until` to koniec pełnego dostępu (null, gdy brak terminu albo tylko odczyt).
+ * `pilot` — salon pilotażowy w trwającym pilotażu (`isPilotRunning`); pole
+ * wymagane celowo: każde miejsce budujące dostęp musi je podać jawnie, więc
+ * żadne nie zostawi cichego `undefined` (rozjazd zakresu między bramkami).
  */
 export type SalonAccess = {
   state: SalonAccessState;
   mode: SalonAccessMode;
   planSlug: string | null;
   until: Date | null;
+  pilot: boolean;
 };
 
 /** Wiersz subskrypcji salonu z planem, z którego liczony jest dostęp. */
@@ -74,6 +78,8 @@ export type SalonSubscriptionAccessRow = {
   currentPeriodStart: Date | null;
   currentPeriodEnd: Date | null;
   createdAt: Date;
+  /** Koniec pilotażu salonu (`salon_subscriptions.pilot_ends_at`); null = wiersz bez pilotażu. */
+  pilotEndsAt: Date | null;
 };
 
 /** Wiersz dostępu z identyfikatorem subskrypcji Stripe (wejście `purchaseBlock`). */
@@ -91,6 +97,7 @@ export function toSalonPurchaseAccessRow(
     currentPeriodEnd: Date | null;
     createdAt: Date;
     stripeSubscriptionId: string | null;
+    pilotEndsAt: Date | null;
   },
   planSlug: string
 ): SalonPurchaseAccessRow {
@@ -102,6 +109,7 @@ export function toSalonPurchaseAccessRow(
     currentPeriodEnd: subscription.currentPeriodEnd,
     createdAt: subscription.createdAt,
     stripeSubscriptionId: subscription.stripeSubscriptionId,
+    pilotEndsAt: subscription.pilotEndsAt,
   };
 }
 
@@ -111,14 +119,15 @@ export const SALON_ACCESS_UNAVAILABLE: SalonAccess = {
   mode: "read_only",
   planSlug: null,
   until: null,
+  pilot: false,
 };
 
 function readOnly(state: SalonAccessState): SalonAccess {
-  return { state, mode: "read_only", planSlug: null, until: null };
+  return { state, mode: "read_only", planSlug: null, until: null, pilot: false };
 }
 
-function full(state: SalonAccessState, planSlug: string, until: Date | null): SalonAccess {
-  return { state, mode: "full", planSlug, until };
+function full(state: SalonAccessState, planSlug: string, until: Date | null, pilot = false): SalonAccess {
+  return { state, mode: "full", planSlug, until, pilot };
 }
 
 /**
@@ -150,6 +159,15 @@ export function isTrialRunning(trialEndsAt: Date | string | null, now: Date): bo
 }
 
 /**
+ * Czy pilotaż trwa w chwili `now`: do `pilotEndsAt`, wyłącznie (jak
+ * `isTrialRunning`). Brak daty = brak pilotażu (oznaczenie wyłączone).
+ */
+export function isPilotRunning(pilotEndsAt: Date | string | null, now: Date): boolean {
+  if (pilotEndsAt === null) return false;
+  return new Date(pilotEndsAt).getTime() > now.getTime();
+}
+
+/**
  * Stan dostępu salonu z wszystkich jego wierszy subskrypcji w chwili `now`.
  * Terminy są wyłączne, porównanie w JS (kolumny są bez strefy):
  * - brak wierszy → `none`, tylko odczyt;
@@ -161,6 +179,11 @@ export function isTrialRunning(trialEndsAt: Date | string | null, now: Date): bo
  *   `currentPeriodEnd` → tylko odczyt;
  * - inny status → `inactive`, tylko odczyt.
  * `currentPeriodStart` nie wpływa na wynik.
+ *
+ * `pilot` jest `true` tylko przy pełnym dostępie w stanie `trialing`
+ * i trwającym pilotażu wybranego wiersza (`isPilotRunning`); każdy inny stan
+ * (zakup, zaległość, anulowanie, tylko odczyt, błąd odczytu) → `false`
+ * (fail-closed). Po zakupie oznaczenie zostaje na wierszu jako ślad, ale nie działa.
  */
 export function resolveSalonAccess(rows: readonly SalonSubscriptionAccessRow[], now: Date): SalonAccess {
   const row = pickSalonAccessRow(rows);
@@ -170,7 +193,7 @@ export function resolveSalonAccess(rows: readonly SalonSubscriptionAccessRow[], 
   switch (row.status) {
     case "trialing":
       return isTrialRunning(row.trialEndsAt, now)
-        ? full("trialing", row.planSlug, row.trialEndsAt)
+        ? full("trialing", row.planSlug, row.trialEndsAt, isPilotRunning(row.pilotEndsAt, now))
         : readOnly("expired");
     case "active":
       return full("active", row.planSlug, row.currentPeriodEnd);

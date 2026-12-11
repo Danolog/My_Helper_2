@@ -39,6 +39,7 @@ function access(status: string, planSlug: string, dates: Partial<SalonSubscripti
         currentPeriodStart: null,
         currentPeriodEnd: null,
         createdAt: new Date("2026-12-01T00:00:00.000Z"),
+        pilotEndsAt: null,
         ...dates,
       },
     ],
@@ -95,11 +96,11 @@ describe("planScopeFor — przełącznik włączony (stan po wdrożeniu)", () =>
 
   it("nieznany slug przy opłaconej subskrypcji → basic (deny by default)", () => {
     expect(planScopeFor(FULL_STATES.active("gold"), true)).toBe("basic");
-    expect(planScopeFor({ mode: "full", state: "active", planSlug: null }, true)).toBe("basic");
+    expect(planScopeFor({ mode: "full", state: "active", planSlug: null, pilot: false }, true)).toBe("basic");
   });
 
   it("tryb inny niż full (także nieznany napis) → basic", () => {
-    expect(planScopeFor({ mode: "FULL", state: "active", planSlug: "pro" }, true)).toBe("basic");
+    expect(planScopeFor({ mode: "FULL", state: "active", planSlug: "pro", pilot: false }, true)).toBe("basic");
   });
 });
 
@@ -119,7 +120,7 @@ describe("planScopeFor — przełącznik wyłączony (zachowanie sprzed planów)
   }
 
   it("tryb inny niż full (także nieznany napis) → pro", () => {
-    expect(planScopeFor({ mode: "FULL", state: "active", planSlug: null }, false)).toBe("pro");
+    expect(planScopeFor({ mode: "FULL", state: "active", planSlug: null, pilot: false }, false)).toBe("pro");
   });
 
   it("bez drugiego argumentu bierze PLAN_TIERS_ENFORCED", () => {

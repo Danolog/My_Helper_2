@@ -37,13 +37,13 @@ const { requireWritableSalon, isOnlineBookingOpen, salonFullAccessEndedAt } =
 const SALON_ID = "00000000-0000-4000-8000-0000000000aa";
 const FUTURE = new Date("2099-01-01T00:00:00Z");
 
-const TRIALING: SalonAccess = { state: "trialing", mode: "full", planSlug: "basic", until: FUTURE };
-const ACTIVE: SalonAccess = { state: "active", mode: "full", planSlug: "pro", until: null };
-const PAST_DUE_GRACE: SalonAccess = { state: "past_due", mode: "full", planSlug: "basic", until: FUTURE };
-const EXPIRED: SalonAccess = { state: "expired", mode: "read_only", planSlug: null, until: null };
-const CANCELED: SalonAccess = { state: "canceled", mode: "read_only", planSlug: null, until: null };
-const NONE: SalonAccess = { state: "none", mode: "read_only", planSlug: null, until: null };
-const UNAVAILABLE: SalonAccess = { state: "unavailable", mode: "read_only", planSlug: null, until: null };
+const TRIALING: SalonAccess = { state: "trialing", mode: "full", planSlug: "basic", until: FUTURE, pilot: false };
+const ACTIVE: SalonAccess = { state: "active", mode: "full", planSlug: "pro", until: null, pilot: false };
+const PAST_DUE_GRACE: SalonAccess = { state: "past_due", mode: "full", planSlug: "basic", until: FUTURE, pilot: false };
+const EXPIRED: SalonAccess = { state: "expired", mode: "read_only", planSlug: null, until: null, pilot: false };
+const CANCELED: SalonAccess = { state: "canceled", mode: "read_only", planSlug: null, until: null, pilot: false };
+const NONE: SalonAccess = { state: "none", mode: "read_only", planSlug: null, until: null, pilot: false };
+const UNAVAILABLE: SalonAccess = { state: "unavailable", mode: "read_only", planSlug: null, until: null, pilot: false };
 
 beforeEach(() => {
   mockGetSalonAccess.mockReset();

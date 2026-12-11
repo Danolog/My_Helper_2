@@ -67,10 +67,10 @@ vi.mock("@/lib/server/frozen-guard", async (importActual) => ({
 }));
 
 const UNTIL = new Date("2099-01-01T00:00:00.000Z");
-const BASIC: SalonAccess = { state: "active", mode: "full", planSlug: "basic", until: UNTIL };
-const PRO: SalonAccess = { state: "active", mode: "full", planSlug: "pro", until: UNTIL };
-const TRIAL: SalonAccess = { state: "trialing", mode: "full", planSlug: "basic", until: UNTIL };
-const READ_ONLY: SalonAccess = { state: "expired", mode: "read_only", planSlug: null, until: null };
+const BASIC: SalonAccess = { state: "active", mode: "full", planSlug: "basic", until: UNTIL, pilot: false };
+const PRO: SalonAccess = { state: "active", mode: "full", planSlug: "pro", until: UNTIL, pilot: false };
+const TRIAL: SalonAccess = { state: "trialing", mode: "full", planSlug: "basic", until: UNTIL, pilot: false };
+const READ_ONLY: SalonAccess = { state: "expired", mode: "read_only", planSlug: null, until: null, pilot: false };
 
 const PROMO_ID = "11111111-1111-4111-8111-111111111111";
 const CODE_ID = "22222222-2222-4222-8222-222222222222";
@@ -202,7 +202,7 @@ beforeEach(() => {
 afterEach(() => {
   flags.enforced = true;
   accessMock.mockReset();
-  accessMock.mockResolvedValue({ state: "active", mode: "full", planSlug: null, until: null });
+  accessMock.mockResolvedValue({ state: "active", mode: "full", planSlug: null, until: null, pilot: false });
 });
 
 describe("rabaty na planie Basic (przełącznik włączony)", () => {

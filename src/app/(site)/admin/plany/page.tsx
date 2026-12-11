@@ -27,6 +27,7 @@ export default async function AdminPlansPage() {
   const rows: SalonPlanRow[] = entries.map((e) => ({
     ...e,
     trialEndsAt: e.trialEndsAt ? e.trialEndsAt.toISOString() : null,
+    pilotEndsAt: e.pilotEndsAt ? e.pilotEndsAt.toISOString() : null,
   }));
 
   return (
@@ -38,7 +39,7 @@ export default async function AdminPlansPage() {
         <div>
           <h1 className="text-3xl font-bold">Plany salonów</h1>
           <p className="text-muted-foreground">
-            Zmiana planu i przedłużenie okresu próbnego bez płatności. Subskrypcje ze Stripe są wyłączone.
+            Zmiana planu, przedłużenie okresu próbnego i pilotaż bez płatności. Subskrypcje ze Stripe są wyłączone.
           </p>
         </div>
       </div>

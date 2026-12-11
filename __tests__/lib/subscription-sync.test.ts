@@ -42,6 +42,10 @@ function row(overrides: Partial<SubscriptionRow> = {}): SubscriptionRow {
     scheduledPlanId: null,
     scheduledChangeAt: null,
     createdAt: ROW_CREATED_AT,
+    pilotEndsAt: null,
+    pilotSetAt: null,
+    pilotSetBy: null,
+    pilotAcceptedOn: null,
     ...overrides,
   };
 }

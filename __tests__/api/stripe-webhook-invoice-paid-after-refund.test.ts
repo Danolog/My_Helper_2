@@ -222,6 +222,7 @@ function accessRow(r: Row): SalonPurchaseAccessRow {
     currentPeriodEnd: r.currentPeriodEnd,
     createdAt: CREATED_AT,
     stripeSubscriptionId: r.stripeSubscriptionId,
+    pilotEndsAt: null,
   };
 }
 

@@ -12,6 +12,7 @@
  *   tylko do odczytu i przy błędzie odczytu — zachowanie sprzed planów
  *   (zapis w trybie tylko do odczytu nadal blokuje bramka trybu, nie zakres);
  * - bez pełnego dostępu (tylko do odczytu, błąd odczytu subskrypcji) → `basic`;
+ * - salon pilotażowy (`pilot`) → `pro` (jawnie, niezależnie od reguły okresu próbnego);
  * - okres próbny (stan `trialing`) → `pro`, niezależnie od planu wiersza
  *   (okres próbny i beta mają zakres Pro; limity AI liczy osobno plan wiersza);
  * - plan `pro` przy pełnym dostępie (`active`, `past_due` w okresie łaski,
@@ -110,6 +111,7 @@ export type PlanAccessInput = {
   mode: string;
   state: string;
   planSlug: string | null;
+  pilot: boolean;
 };
 
 /**
@@ -122,8 +124,26 @@ export type PlanAccessInput = {
 export function planScopeFor(access: PlanAccessInput, enforced: boolean = PLAN_TIERS_ENFORCED): PlanScope {
   if (!enforced) return "pro";
   if (access.mode !== "full") return "basic";
+  // Dziś nadmiarowe (pilot jest zawsze w okresie próbnym), ale celowe: pilotaż
+  // ma dawać Pro przez tę jedną regułę, także gdy okres próbny dostanie kiedyś
+  // zakres Basic (wymóg recenzji #865: pilotaż tylko przez PlanAccessInput).
+  if (access.pilot) return "pro";
   if (access.state === "trialing") return "pro";
   return access.planSlug === "pro" ? "pro" : "basic";
+}
+
+/**
+ * Plan, którego limity AI dostaje salon (`aiAccessFor` → `requireProAI` →
+ * `checkAIBudget`). Salon pilotażowy z zakresem Pro dostaje AI planu Pro;
+ * inaczej plan wiersza. Pilotaż wchodzi tu przez wynik `planScopeFor`, a nie
+ * przez własny warunek: bez pełnego dostępu zakres jest `basic`, więc pilot
+ * w trybie tylko do odczytu nie dostaje pełnego AI.
+ */
+export function aiPlanSlugFor(access: PlanAccessInput): string | null {
+  // Przełącznik planów jawnie włączony: wyłączony daje `pro` także bez pełnego
+  // dostępu, a pełne AI wymaga pełnego dostępu niezależnie od przełącznika.
+  if (access.pilot && planScopeFor(access, true) === "pro") return "pro";
+  return access.planSlug;
 }
 
 /** Limit osób przyjmujących klientów w zakresie; `null` = bez limitu. */

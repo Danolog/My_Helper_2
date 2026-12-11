@@ -3144,9 +3144,9 @@ describe("POST /api/appointments/[id]/complete — linki „Twoja wizyta”", ()
 
 describe("POST /api/appointments/[id]/complete — magazyn w planie", () => {
   const ACCESS = {
-    basic: { state: "active", mode: "full", planSlug: "basic", until: null },
-    pro: { state: "active", mode: "full", planSlug: "pro", until: null },
-    trial: { state: "trialing", mode: "full", planSlug: "basic", until: new Date("2027-01-01T00:00:00.000Z") },
+    basic: { state: "active", mode: "full", planSlug: "basic", until: null, pilot: false },
+    pro: { state: "active", mode: "full", planSlug: "pro", until: null, pilot: false },
+    trial: { state: "trialing", mode: "full", planSlug: "basic", until: new Date("2027-01-01T00:00:00.000Z"), pilot: false },
   } satisfies Record<string, SalonAccess>;
 
   // Produkt przypięty do usługi (np. z czasów, gdy salon miał magazyn).
@@ -3267,7 +3267,7 @@ describe("POST /api/appointments/[id]/complete — magazyn w planie", () => {
 
   it.each([true, false])("tryb tylko do odczytu (przełącznik %s) → 403 SALON_READ_ONLY przed bazą", async (enforced) => {
     planTiers.enforced = enforced;
-    vi.mocked(readSalonWriteAccess).mockResolvedValueOnce({ state: "expired", mode: "read_only", planSlug: null, until: null });
+    vi.mocked(readSalonWriteAccess).mockResolvedValueOnce({ state: "expired", mode: "read_only", planSlug: null, until: null, pilot: false });
 
     const { status, body } = await complete();
 

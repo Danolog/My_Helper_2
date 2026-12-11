@@ -42,6 +42,7 @@ function row(
     currentPeriodStart: dates.currentPeriodStart ?? null,
     currentPeriodEnd: dates.currentPeriodEnd ?? null,
     createdAt: dates.createdAt ?? at(-60 * DAY),
+    pilotEndsAt: null,
   };
 }
 
@@ -51,13 +52,13 @@ describe("resolveSalonAccess — stałe", () => {
   });
 
   it("dostęp niedostępny: unavailable, tylko do odczytu, bez planu i terminu", () => {
-    expect(SALON_ACCESS_UNAVAILABLE).toEqual({ state: "unavailable", mode: "read_only", planSlug: null, until: null });
+    expect(SALON_ACCESS_UNAVAILABLE).toEqual({ state: "unavailable", mode: "read_only", planSlug: null, until: null, pilot: false });
   });
 });
 
 describe("resolveSalonAccess — brak wierszy", () => {
   it("brak wierszy -> none, tylko do odczytu", () => {
-    expect(resolveSalonAccess([], NOW)).toEqual({ state: "none", mode: "read_only", planSlug: null, until: null });
+    expect(resolveSalonAccess([], NOW)).toEqual({ state: "none", mode: "read_only", planSlug: null, until: null, pilot: false });
   });
 });
 
@@ -69,6 +70,7 @@ describe("resolveSalonAccess — trialing", () => {
       mode: "full",
       planSlug: "pro",
       until: end,
+      pilot: false,
     });
   });
 
@@ -78,6 +80,7 @@ describe("resolveSalonAccess — trialing", () => {
       mode: "read_only",
       planSlug: null,
       until: null,
+      pilot: false,
     });
   });
 
@@ -87,6 +90,7 @@ describe("resolveSalonAccess — trialing", () => {
       mode: "read_only",
       planSlug: null,
       until: null,
+      pilot: false,
     });
   });
 
@@ -120,6 +124,7 @@ describe("resolveSalonAccess — active", () => {
       mode: "full",
       planSlug: "pro",
       until: end,
+      pilot: false,
     });
   });
 
@@ -129,6 +134,7 @@ describe("resolveSalonAccess — active", () => {
       mode: "full",
       planSlug: "basic",
       until: null,
+      pilot: false,
     });
   });
 
@@ -136,12 +142,12 @@ describe("resolveSalonAccess — active", () => {
     const end = at(-10 * DAY);
     expect(
       resolveSalonAccess([row("active", { currentPeriodEnd: end, trialEndsAt: at(-30 * DAY) })], NOW)
-    ).toEqual({ state: "active", mode: "full", planSlug: "pro", until: end });
+    ).toEqual({ state: "active", mode: "full", planSlug: "pro", until: end, pilot: false });
   });
 });
 
 describe("resolveSalonAccess — past_due (łaska 7 dni od currentPeriodEnd)", () => {
-  const READ_ONLY = { state: "past_due", mode: "read_only", planSlug: null, until: null };
+  const READ_ONLY = { state: "past_due", mode: "read_only", planSlug: null, until: null, pilot: false };
 
   it("currentPeriodEnd w przyszłości -> past_due, pełny dostęp do currentPeriodEnd + 7 dni", () => {
     const end = at(20 * DAY);
@@ -152,6 +158,7 @@ describe("resolveSalonAccess — past_due (łaska 7 dni od currentPeriodEnd)", (
       mode: "full",
       planSlug: "pro",
       until: new Date(end.getTime() + GRACE),
+      pilot: false,
     });
   });
 
@@ -164,6 +171,7 @@ describe("resolveSalonAccess — past_due (łaska 7 dni od currentPeriodEnd)", (
       mode: "full",
       planSlug: "basic",
       until: new Date(end.getTime() + GRACE),
+      pilot: false,
     });
   });
 
@@ -196,6 +204,7 @@ describe("resolveSalonAccess — past_due (łaska 7 dni od currentPeriodEnd)", (
       mode: "full",
       planSlug: "pro",
       until: new Date(end.getTime() + GRACE),
+      pilot: false,
     });
   });
 
@@ -212,6 +221,7 @@ describe("resolveSalonAccess — past_due (łaska 7 dni od currentPeriodEnd)", (
       mode: "full",
       planSlug: "pro",
       until: new Date(end.getTime() + GRACE),
+      pilot: false,
     });
   });
 
@@ -233,6 +243,7 @@ describe("resolveSalonAccess — past_due (łaska 7 dni od currentPeriodEnd)", (
       mode: "full",
       planSlug: "pro",
       until: new Date(end.getTime() + GRACE),
+      pilot: false,
     });
   });
 
@@ -248,7 +259,7 @@ describe("resolveSalonAccess — past_due (łaska 7 dni od currentPeriodEnd)", (
 });
 
 describe("resolveSalonAccess — canceled (pełny dostęp do currentPeriodEnd)", () => {
-  const READ_ONLY = { state: "canceled", mode: "read_only", planSlug: null, until: null };
+  const READ_ONLY = { state: "canceled", mode: "read_only", planSlug: null, until: null, pilot: false };
 
   it("currentPeriodEnd w przyszłości -> canceled, pełny dostęp z planem wiersza do currentPeriodEnd", () => {
     const end = at(10 * DAY);
@@ -259,6 +270,7 @@ describe("resolveSalonAccess — canceled (pełny dostęp do currentPeriodEnd)",
       mode: "full",
       planSlug: "pro",
       until: end,
+      pilot: false,
     });
   });
 
@@ -283,6 +295,7 @@ describe("resolveSalonAccess — canceled (pełny dostęp do currentPeriodEnd)",
       mode: "full",
       planSlug: "basic",
       until: end,
+      pilot: false,
     });
   });
 
@@ -305,6 +318,7 @@ describe("resolveSalonAccess — canceled (pełny dostęp do currentPeriodEnd)",
       mode: "full",
       planSlug: "pro",
       until: end,
+      pilot: false,
     });
   });
 });
@@ -313,7 +327,7 @@ describe("resolveSalonAccess — nieznany status", () => {
   it.each(["incomplete", "paused", "unpaid", ""])("status %j -> inactive, tylko do odczytu", (status) => {
     expect(
       resolveSalonAccess([row(status, { trialEndsAt: at(DAY), currentPeriodEnd: at(DAY) })], NOW)
-    ).toEqual({ state: "inactive", mode: "read_only", planSlug: null, until: null });
+    ).toEqual({ state: "inactive", mode: "read_only", planSlug: null, until: null, pilot: false });
   });
 });
 
@@ -340,7 +354,7 @@ describe("resolveSalonAccess — wybór wiersza", () => {
       { currentPeriodStart: at(-33 * DAY), currentPeriodEnd: end, createdAt: at(-20 * DAY) },
       "basic"
     );
-    const expected = { state: "past_due", mode: "full", planSlug: "basic", until: new Date(end.getTime() + GRACE) };
+    const expected = { state: "past_due", mode: "full", planSlug: "basic", until: new Date(end.getTime() + GRACE), pilot: false };
     expect(resolveSalonAccess([older, newer], NOW)).toEqual(expected);
     expect(resolveSalonAccess([newer, older], NOW)).toEqual(expected);
   });
@@ -353,7 +367,7 @@ describe("resolveSalonAccess — wybór wiersza", () => {
     );
     const end = at(10 * DAY);
     const newer = row("canceled", { currentPeriodEnd: end, createdAt: at(-20 * DAY) });
-    const expected = { state: "canceled", mode: "full", planSlug: "pro", until: end };
+    const expected = { state: "canceled", mode: "full", planSlug: "pro", until: end, pilot: false };
     expect(resolveSalonAccess([older, newer], NOW)).toEqual(expected);
     expect(resolveSalonAccess([newer, older], NOW)).toEqual(expected);
   });
@@ -365,7 +379,7 @@ describe("resolveSalonAccess — wybór wiersza", () => {
       "basic"
     );
     const newer = row("canceled", { currentPeriodEnd: at(-DAY), createdAt: at(-20 * DAY) });
-    const expected = { state: "canceled", mode: "read_only", planSlug: null, until: null };
+    const expected = { state: "canceled", mode: "read_only", planSlug: null, until: null, pilot: false };
     expect(resolveSalonAccess([older, newer], NOW)).toEqual(expected);
     expect(resolveSalonAccess([newer, older], NOW)).toEqual(expected);
   });
@@ -380,6 +394,7 @@ describe("resolveSalonAccess — wybór wiersza", () => {
         mode: "full",
         planSlug: "basic",
         until: at(5 * DAY),
+        pilot: false,
       });
     }
   });
@@ -517,6 +532,8 @@ describe("toSalonPurchaseAccessRow — mapowanie wiersza subskrypcji", () => {
       createdAt: new Date("2026-09-17T00:00:00.000Z"),
       stripeSubscriptionId: "sub_test_1",
       stripeCustomerId: "cus_test_1",
+      pilotEndsAt: new Date("2026-10-01T00:00:00.000Z"),
+      pilotSetAt: new Date("2026-08-01T00:00:00.000Z"),
     };
     expect(toSalonPurchaseAccessRow(source, "pro")).toEqual({
       status: "canceled",
@@ -526,6 +543,7 @@ describe("toSalonPurchaseAccessRow — mapowanie wiersza subskrypcji", () => {
       currentPeriodEnd: new Date("2026-11-15T00:00:00.000Z"),
       createdAt: new Date("2026-09-17T00:00:00.000Z"),
       stripeSubscriptionId: "sub_test_1",
+      pilotEndsAt: new Date("2026-10-01T00:00:00.000Z"),
     });
   });
 
@@ -538,6 +556,7 @@ describe("toSalonPurchaseAccessRow — mapowanie wiersza subskrypcji", () => {
         currentPeriodEnd: null,
         createdAt: new Date("2026-09-17T00:00:00.000Z"),
         stripeSubscriptionId: null,
+        pilotEndsAt: null,
       },
       "basic"
     );

@@ -307,6 +307,25 @@ describe("kolejność", () => {
     }
   });
 
+  /**
+   * Klucze SET NULL, których blok celowo nie zeruje w zachowanym wierszu: kolumna zostaje,
+   * dopóki istnieje rodzic, a znika tylko kaskadą przy usunięciu rodzica.
+   */
+  const SET_NULL_LEFT_TO_CASCADE: Readonly<Record<string, string>> = {
+    // Kto włączył pilotaż: pseudonimowy identyfikator pracownika platformy, nie dana salonu.
+    // Zostaje na zachowanej subskrypcji (z płatnościami) jako dowód, kto przyznał warunki;
+    // czyści go SET NULL dopiero przy usunięciu konta administratora.
+    "salon_subscriptions → user": "pilot_set_by",
+  };
+
+  it("zachowana subskrypcja zostawia pilot_set_by (kto włączył pilotaż); czyści je tylko kaskada konta", () => {
+    const scope = DELETE_SALON_SCOPES.salon_subscriptions!;
+    expect(scope.kind).toBe("split");
+    if (scope.kind !== "split") return;
+    expect(scope.anonymize.set).not.toContain("pilot_set_by");
+    expect(scope.anonymize.done).not.toContain("pilot_set_by");
+  });
+
   it("zachowany wiersz nie znika przez kaskadę ani nie zmienia się przez SET NULL rodzica", () => {
     const edges = configs.flatMap((config) =>
       config.foreignKeys.map((fk) => ({
@@ -332,6 +351,11 @@ describe("kolejność", () => {
         expect(RETAINED_CHILD_GUARDS[name], name).toBeDefined();
         expect(parentWhere, name).toContain(`NOT `);
         expect(parentWhere, name).toContain(RETAINED_CHILD_GUARDS[name]!);
+      } else if (edge.onDelete === "set null" && SET_NULL_LEFT_TO_CASCADE[name] === edge.column) {
+        // Celowo zostawione kaskadzie (lista wyżej): blok nie zeruje tej kolumny.
+        const scope = DELETE_SALON_SCOPES[edge.child]!;
+        const set = scope.kind === "anonymize" || scope.kind === "split" ? scope.anonymize.set : "";
+        expect(set, name).not.toContain(`${edge.column} = NULL`);
       } else if (edge.onDelete === "set null") {
         // Anonimizacja (przed usunięciem) już zeruje tę kolumnę w zachowanym wierszu.
         const scope = DELETE_SALON_SCOPES[edge.child]!;

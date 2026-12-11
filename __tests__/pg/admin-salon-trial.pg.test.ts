@@ -216,6 +216,37 @@ suite("przedłużenie okresu próbnego — prawdziwy Postgres", () => {
     expect(await rows()).toEqual(before);
   });
 
+  it("salon w pilotażu: przedłużenie zmienia tylko trial_ends_at, kolumny pilot_* bez zmian", async () => {
+    const pilotEnd = salonDayEnd(addDaysToDayKey(todayKey(), 20));
+    await insertRow({
+      trialEndsAt: pilotEnd,
+      pilotEndsAt: pilotEnd,
+      pilotSetAt: new Date(Date.now() - DAY_MS),
+      pilotSetBy: USER_ID,
+      pilotAcceptedOn: addDaysToDayKey(todayKey(), -2),
+    });
+    const [before] = await rows();
+    const day = addDaysToDayKey(todayKey(), 60);
+
+    const { status, body } = await post(day);
+
+    expect(status).toBe(200);
+    expect(body.data).toEqual(expect.objectContaining({ pilotEndsAt: pilotEnd.toISOString() }));
+    const [after] = await rows();
+    expect(after).toEqual({ ...before, trialEndsAt: salonDayEnd(day) });
+    expect({
+      pilotEndsAt: after!.pilotEndsAt,
+      pilotSetAt: after!.pilotSetAt,
+      pilotSetBy: after!.pilotSetBy,
+      pilotAcceptedOn: after!.pilotAcceptedOn,
+    }).toEqual({
+      pilotEndsAt: before!.pilotEndsAt,
+      pilotSetAt: before!.pilotSetAt,
+      pilotSetBy: USER_ID,
+      pilotAcceptedOn: before!.pilotAcceptedOn,
+    });
+  });
+
   it("salon bez bieżącej subskrypcji → 404", async () => {
     const { status } = await post(addDaysToDayKey(todayKey(), 30));
     expect(status).toBe(404);

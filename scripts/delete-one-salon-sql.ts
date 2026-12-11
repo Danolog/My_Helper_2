@@ -25,8 +25,9 @@
  * Konta (`ACCOUNT_RULE`): kandydaci to konto właściciela i konta personelu salonu. Konto
  * znika tylko wtedy, gdy nie ma śladu poza tym salonem: nie jest właścicielem ani
  * pracownikiem innego salonu, nie rezerwowało wizyt w innym salonie, nie dodało wpisu na
- * listę oczekujących innego salonu, nie ma innego salonu w ulubionych i nie akceptowało
- * dokumentów dla innego salonu. Konta klientek portalu nie są kandydatami: zostają, a znikają
+ * listę oczekujących innego salonu, nie ma innego salonu w ulubionych, nie akceptowało
+ * dokumentów dla innego salonu i nie włączało pilotażu innemu salonowi (konto administratora).
+ * Konta klientek portalu nie są kandydatami: zostają, a znikają
  * tylko ich dane w tym salonie (wizyty, karta klienta, ulubiony salon).
  *
  * Dokumenty (decyzja Ethana i Ryana): faktury salonu (`invoices`) wystawia salon swoim
@@ -215,7 +216,7 @@ export const DELETE_SALON_SCOPES: Readonly<Record<string, DeleteSalonScope>> = {
       set: "status = 'canceled', canceled_at = coalesce(t.canceled_at, now()), scheduled_plan_id = NULL, scheduled_change_at = NULL",
       done: "t.status = 'canceled' AND t.canceled_at IS NOT NULL AND t.scheduled_plan_id IS NULL AND t.scheduled_change_at IS NULL",
       reason:
-        "Subskrypcja z płatnościami jest rodzicem płatności (klucz obcy z kaskadą), więc zostaje jako anulowana, a subskrypcja bez płatności znika.",
+        "Subskrypcja z płatnościami jest rodzicem płatności (klucz obcy z kaskadą), więc zostaje jako anulowana, a subskrypcja bez płatności znika. Identyfikator konta, które włączyło pilotaż (pilot_set_by), zostaje jako dowód, kto przyznał warunki; czyści go tylko SET NULL przy usunięciu tego konta.",
     },
   },
   salons: {
@@ -326,6 +327,7 @@ export const ACCOUNT_RULE = [
   "   AND NOT EXISTS (SELECT 1 FROM public.waiting_list w WHERE w.created_by_user_id = u.id AND w.salon_id <> $1)",
   "   AND NOT EXISTS (SELECT 1 FROM public.favorite_salons f WHERE f.client_user_id = u.id AND f.salon_id <> $1)",
   "   AND NOT EXISTS (SELECT 1 FROM public.legal_acceptances l WHERE l.user_id = u.id AND l.salon_id <> $1)",
+  "   AND NOT EXISTS (SELECT 1 FROM public.salon_subscriptions ps WHERE ps.pilot_set_by = u.id AND ps.salon_id <> $1)",
 ].join("\n");
 
 /**
