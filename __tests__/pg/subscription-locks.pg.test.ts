@@ -1059,13 +1059,13 @@ suite("blokady subskrypcji — prawdziwy Postgres", () => {
 
       const accessA = await getSalonAccess(salonId);
       expect(accessA.state, "unavailable = brak roli myhelper_app albo GRANT na bazie testowej").not.toBe("unavailable");
-      expect(accessA).toEqual({ state: "active", mode: "full", planSlug: testPlanSlug, until: periodEnd });
+      expect(accessA).toEqual({ state: "active", mode: "full", planSlug: testPlanSlug, until: periodEnd, pilot: false });
       expect(await getCurrentPlan(salonId)).toEqual({ slug: testPlanSlug, name: "IT T3", status: "active" });
       expect(await getCurrentPlan()).toEqual({ slug: testPlanSlug, name: "IT T3", status: "active" });
 
       const accessB = await getSalonAccess(otherSalonId);
       expect(accessB.state).not.toBe("unavailable");
-      expect(accessB).toEqual({ state: "expired", mode: "read_only", planSlug: null, until: null });
+      expect(accessB).toEqual({ state: "expired", mode: "read_only", planSlug: null, until: null, pilot: false });
       expect(await getCurrentPlan(otherSalonId)).toEqual({ slug: "basic", name: "Basic", status: "trial_expired" });
       expect(logger.error).not.toHaveBeenCalled();
 
@@ -1078,7 +1078,7 @@ suite("blokady subskrypcji — prawdziwy Postgres", () => {
     });
 
     it("salon bez wiersza subskrypcji → none (odczyt wykonany, nie unavailable)", async () => {
-      expect(await getSalonAccess(salonId)).toEqual({ state: "none", mode: "read_only", planSlug: null, until: null });
+      expect(await getSalonAccess(salonId)).toEqual({ state: "none", mode: "read_only", planSlug: null, until: null, pilot: false });
       expect(logger.error).not.toHaveBeenCalled();
     });
   });

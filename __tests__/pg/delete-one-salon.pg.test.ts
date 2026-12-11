@@ -354,6 +354,7 @@ describe.skipIf(!INTEGRATION_URL)("blok usunięcia jednego salonu na prawdziwym 
   let C: SalonFixture;
   let portal: string;
   let sharedStaff: string;
+  let pilotAdmin: string;
   let fileA: { rehearsal: string; production: string };
 
   beforeAll(async () => {
@@ -379,6 +380,18 @@ describe.skipIf(!INTEGRATION_URL)("blok usunięcia jednego salonu na prawdziwym 
     await insertAccount(db, sharedStaff);
     await db.insert(schema.employees).values({ salonId: A.salonId, userId: sharedStaff, firstName: "IT", lastName: "Wspólna" });
     await db.insert(schema.favoriteSalons).values({ clientUserId: sharedStaff, salonId: B.salonId });
+    // Pracownica salonu A z kontem administratora, które włączyło pilotaż salonom A i B
+    // (salon_subscriptions.pilot_set_by): ślad poza A, konto zostaje. Zachowana subskrypcja A
+    // zachowuje pilot_set_by (dowód, kto przyznał warunki); SET NULL tylko przy usunięciu konta.
+    pilotAdmin = `it-delsalon-${RUN}-pilot-admin`;
+    await insertAccount(db, pilotAdmin);
+    await db.insert(schema.employees).values({ salonId: A.salonId, userId: pilotAdmin, firstName: "IT", lastName: "Administratorka" });
+    for (const salonId of [A.salonId, B.salonId]) {
+      await db
+        .update(schema.salonSubscriptions)
+        .set({ pilotEndsAt: new Date(Date.UTC(2099, 0, 1)), pilotSetAt: new Date(), pilotSetBy: pilotAdmin, pilotAcceptedOn: "2026-12-01" })
+        .where(eq(schema.salonSubscriptions.salonId, salonId));
+    }
 
     fileA = { rehearsal: withIds(REHEARSAL, A.salonId, A.owner), production: withIds(PRODUCTION, A.salonId, A.owner) };
   }, 240_000);
@@ -396,9 +409,9 @@ describe.skipIf(!INTEGRATION_URL)("blok usunięcia jednego salonu na prawdziwym 
     const { summary, report } = await runBlock(fileA.rehearsal);
     expect(summary).toMatchObject({
       wariant: "PRÓBA",
-      konta_kandydaci: 3,
+      konta_kandydaci: 4,
       konta_do_usuniecia: 2,
-      konta_zachowane: 1,
+      konta_zachowane: 2,
       salon_zachowany_bez_danych: 1,
       zachowane_platnosci_subskrypcji: 1,
       po_wizyty: 0,
@@ -508,7 +521,7 @@ describe.skipIf(!INTEGRATION_URL)("blok usunięcia jednego salonu na prawdziwym 
   it("produkcja, salon z płatnością abonamentu (A): salon bez danych, faktury usunięte, płatność zostaje, konta według reguły", async () => {
     const othersBefore = await Promise.all([B.salonId, DEMO_SALON_ID].map((id) => salonFingerprint(observer, id)));
     const { summary, report } = await runBlock(fileA.production);
-    expect(summary).toMatchObject({ wariant: "PRODUKCJA", konta_do_usuniecia: 2, konta_zachowane: 1, salon_zachowany_bez_danych: 1, po_konta: 0, po_faktury: 0, kolejka_sms_dostawcy: 2 });
+    expect(summary).toMatchObject({ wariant: "PRODUKCJA", konta_do_usuniecia: 2, konta_zachowane: 2, salon_zachowany_bez_danych: 1, po_konta: 0, po_faktury: 0, kolejka_sms_dostawcy: 2 });
     // Identyfikator SMS-a jest w kolejce, choć notifications salonu już nie ma.
     const queued = await observer.unsafe(
       "select provider, provider_message_id, source from sms_provider_deletions where salon_id = $1 order by provider_message_id nulls last",
@@ -562,6 +575,17 @@ describe.skipIf(!INTEGRATION_URL)("blok usunięcia jednego salonu na prawdziwym 
       // Klientka portalu: zostaje ulubiony salon B (A i C usunięte).
       portal_favorites: 1,
     });
+
+    // Pilotaż: konto, które włączyło pilotaż salonowi B, zostaje; zachowana subskrypcja A
+    // zachowuje pilot_set_by (blok go nie zeruje), subskrypcja B bez zmian.
+    const [pilot] = await observer.unsafe(
+      `select (select count(*) from "user" where id = $1)::int as admin_kept,
+              (select count(*) from salon_subscriptions where salon_id = $2 and pilot_set_by = $1)::int as a_kept,
+              (select count(*) from salon_subscriptions where salon_id = $2)::int as a_rows,
+              (select count(*) from salon_subscriptions where salon_id = $3 and pilot_set_by = $1)::int as b_kept`,
+      [pilotAdmin, A.salonId, B.salonId],
+    );
+    expect(pilot).toEqual({ admin_kept: 1, a_kept: 1, a_rows: 1, b_kept: 1 });
   });
 
   it("ponowne uruchomienie po usunięciu: odmowa (salon nie ma już właściciela), baza bez zmian", async () => {

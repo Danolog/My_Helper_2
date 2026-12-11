@@ -72,6 +72,8 @@ const EXCEPTIONS: Record<string, string> = {
   "src/app/api/admin/salon-plans/route.ts#POST": "administrator platformy ustawia plan salonu — droga wyjścia z trybu tylko do odczytu",
   "src/app/api/admin/salon-trial/route.ts#POST":
     "administrator platformy przedłuża okres próbny salonu (porozumienie z salonem bety) — droga wyjścia z trybu tylko do odczytu po końcu okresu próbnego",
+  "src/app/api/admin/salon-pilot/route.ts#POST":
+    "administrator platformy włącza albo wyłącza pilotaż salonu (po akceptacji warunków przez salon) — włączenie wydłuża okres próbny, więc to też droga wyjścia z trybu tylko do odczytu",
   "src/app/api/seed/route.ts#POST": "administrator platformy (requirePlatformAdmin), dane testowe",
   // Darmowe narzędzie bez konta: POST z tekstem do modelu, bez salonu i bez zapisu w bazie.
   "src/app/api/narzedzia/opis-profilu/route.ts#POST":

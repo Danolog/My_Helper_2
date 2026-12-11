@@ -331,7 +331,7 @@ describe("getCurrentPlan", () => {
 describe("getSalonAccess", () => {
   it("brak wiersza -> none, tylko do odczytu", async () => {
     mockDbOrderBy.mockResolvedValue([]);
-    expect(await getSalonAccess("salon-123")).toEqual({ state: "none", mode: "read_only", planSlug: null, until: null });
+    expect(await getSalonAccess("salon-123")).toEqual({ state: "none", mode: "read_only", planSlug: null, until: null, pilot: false });
     expect(mockLoggerError).not.toHaveBeenCalled();
   });
 
@@ -343,6 +343,7 @@ describe("getSalonAccess", () => {
       mode: "read_only",
       planSlug: null,
       until: null,
+      pilot: false,
     });
     expect(mockLoggerError).toHaveBeenCalledTimes(1);
     expect(mockLoggerError).toHaveBeenCalledWith(expect.any(String), { error, salonId: "salon-123" });
@@ -356,6 +357,7 @@ describe("getSalonAccess", () => {
       mode: "full",
       planSlug: "pro",
       until: end,
+      pilot: false,
     });
   });
 
@@ -366,6 +368,7 @@ describe("getSalonAccess", () => {
       mode: "read_only",
       planSlug: null,
       until: null,
+      pilot: false,
     });
   });
 
@@ -377,6 +380,7 @@ describe("getSalonAccess", () => {
       mode: "full",
       planSlug: "basic",
       until: new Date(end.getTime() + 7 * DAY),
+      pilot: false,
     });
   });
 
@@ -389,6 +393,7 @@ describe("getSalonAccess", () => {
       mode: "read_only",
       planSlug: null,
       until: null,
+      pilot: false,
     });
   });
 
@@ -440,6 +445,7 @@ describe("#193 S1a: odczyt przez forSalon(salonId).raw", () => {
       mode: "read_only",
       planSlug: null,
       until: null,
+      pilot: false,
     });
     expect(mockForSalon).toHaveBeenCalledWith("");
     expect(mockRaw).not.toHaveBeenCalled();

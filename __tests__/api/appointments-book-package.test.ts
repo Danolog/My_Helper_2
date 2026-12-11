@@ -494,7 +494,7 @@ describe("POST /api/appointments/book-package — kolizja półotwarta (#165)", 
 });
 
 describe("POST /api/appointments/book-package — bramka planu (rabaty tylko w Pro)", () => {
-  const BASIC = { state: "active", mode: "full", planSlug: "basic", until: new Date("2099-01-01T00:00:00.000Z") } as const;
+  const BASIC = { state: "active", mode: "full", planSlug: "basic", until: new Date("2099-01-01T00:00:00.000Z"), pilot: false } as const;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -523,7 +523,7 @@ describe("POST /api/appointments/book-package — bramka planu (rabaty tylko w P
 
   afterEach(() => {
     planFlags.enforced = false;
-    vi.mocked(readSalonWriteAccess).mockResolvedValue({ state: "active", mode: "full", planSlug: null, until: null });
+    vi.mocked(readSalonWriteAccess).mockResolvedValue({ state: "active", mode: "full", planSlug: null, until: null, pilot: false });
   });
 
   it("przełącznik włączony, salon Basic → 403 PLAN_UPGRADE_REQUIRED bez odczytu promocji i zapisu", async () => {
@@ -564,7 +564,7 @@ describe("POST /api/appointments/book-package — bramka planu (rabaty tylko w P
 
   it("tryb tylko do odczytu → 403 SALON_READ_ONLY (pierwszeństwo przed planem)", async () => {
     planFlags.enforced = true;
-    vi.mocked(readSalonWriteAccess).mockResolvedValue({ state: "expired", mode: "read_only", planSlug: null, until: null });
+    vi.mocked(readSalonWriteAccess).mockResolvedValue({ state: "expired", mode: "read_only", planSlug: null, until: null, pilot: false });
 
     const res = await bookPackage(request());
     const { status, body } = await parseResponse(res);

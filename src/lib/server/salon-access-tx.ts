@@ -28,6 +28,7 @@ export function selectSalonAccessRows(tx: DbTx, salonId: string): Promise<SalonA
       currentPeriodStart: salonSubscriptions.currentPeriodStart,
       currentPeriodEnd: salonSubscriptions.currentPeriodEnd,
       createdAt: salonSubscriptions.createdAt,
+      pilotEndsAt: salonSubscriptions.pilotEndsAt,
     })
     .from(salonSubscriptions)
     .innerJoin(subscriptionPlans, eq(salonSubscriptions.planId, subscriptionPlans.id))

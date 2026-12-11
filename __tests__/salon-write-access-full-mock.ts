@@ -17,7 +17,7 @@ import type * as SalonWriteAccess from "@/lib/salon-write-access";
 import type { SalonAccess } from "@/lib/subscription-predicates";
 
 /** Pełny dostęp bez planu i terminu — stan, który atrapa zwraca dla każdego salonu. */
-export const FULL_SALON_ACCESS: SalonAccess = { state: "active", mode: "full", planSlug: null, until: null };
+export const FULL_SALON_ACCESS: SalonAccess = { state: "active", mode: "full", planSlug: null, until: null, pilot: false };
 
 /**
  * Pełny dostęp na planie Pro — domyślny stan salonów w testach pg

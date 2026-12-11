@@ -334,8 +334,8 @@ function chainMock(result: unknown[] = []) {
 // podmienia ją na „pełny dostęp”) na atrapie stanu dostępu salonu. Domyślnie
 // okres próbny przed terminem — pozostałe scenariusze zapisu bez zmian.
 const FUTURE_TRIAL_END = new Date("2099-01-01T00:00:00Z");
-const TRIAL_ACCESS: SalonAccess = { state: "trialing", mode: "full", planSlug: "basic", until: FUTURE_TRIAL_END };
-const EXPIRED_TRIAL_ACCESS: SalonAccess = { state: "expired", mode: "read_only", planSlug: null, until: null };
+const TRIAL_ACCESS: SalonAccess = { state: "trialing", mode: "full", planSlug: "basic", until: FUTURE_TRIAL_END, pilot: false };
+const EXPIRED_TRIAL_ACCESS: SalonAccess = { state: "expired", mode: "read_only", planSlug: null, until: null, pilot: false };
 const mockGetSalonAccess = vi.fn(async (_salonId: string): Promise<SalonAccess> => TRIAL_ACCESS);
 vi.mock("@/lib/subscription", async (orig) => ({
   ...(await orig<typeof import("@/lib/subscription")>()),
@@ -1688,8 +1688,8 @@ describe("POST /api/appointments — rabat liczony przez serwer (P1)", () => {
   // pominięcie kodu, żeby kwota nie zmieniła się bez wiedzy recepcji.
   describe("bramka planu: kod rabatowy na planie Basic", () => {
     const UNTIL = new Date("2099-01-01T00:00:00Z");
-    const BASIC_ACCESS: SalonAccess = { state: "active", mode: "full", planSlug: "basic", until: UNTIL };
-    const PRO_ACCESS: SalonAccess = { state: "active", mode: "full", planSlug: "pro", until: UNTIL };
+    const BASIC_ACCESS: SalonAccess = { state: "active", mode: "full", planSlug: "basic", until: UNTIL, pilot: false };
+    const PRO_ACCESS: SalonAccess = { state: "active", mode: "full", planSlug: "pro", until: UNTIL, pilot: false };
 
     beforeEach(() => {
       planFlags.enforced = true;

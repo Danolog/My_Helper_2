@@ -160,12 +160,12 @@ describe("koniec okresu próbnego — getSalonAccess", () => {
   it("trial w terminie -> trialing, pełny dostęp do trialEndsAt", async () => {
     const end = new Date(NOW.getTime() + DAY);
     mockRows.mockReturnValue([row("trialing", end)]);
-    expect(await getSalonAccess(SALON)).toEqual({ state: "trialing", mode: "full", planSlug: "pro", until: end });
+    expect(await getSalonAccess(SALON)).toEqual({ state: "trialing", mode: "full", planSlug: "pro", until: end, pilot: false });
   });
 
   it("trial po terminie -> expired, tylko do odczytu", async () => {
     mockRows.mockReturnValue([row("trialing", new Date(NOW.getTime() - DAY))]);
-    expect(await getSalonAccess(SALON)).toEqual({ state: "expired", mode: "read_only", planSlug: null, until: null });
+    expect(await getSalonAccess(SALON)).toEqual({ state: "expired", mode: "read_only", planSlug: null, until: null, pilot: false });
     expect(mockWarn).not.toHaveBeenCalled();
     expect(mockRows).toHaveBeenCalledTimes(1);
   });
@@ -179,11 +179,11 @@ describe("koniec okresu próbnego — getSalonAccess", () => {
 
   it("przedłużenie: przesunięcie trialEndsAt z przeszłości na przyszłość przy statusie trialing zdejmuje tryb tylko do odczytu", async () => {
     mockRows.mockReturnValue([row("trialing", new Date(NOW.getTime() - DAY))]);
-    expect(await getSalonAccess(SALON)).toEqual({ state: "expired", mode: "read_only", planSlug: null, until: null });
+    expect(await getSalonAccess(SALON)).toEqual({ state: "expired", mode: "read_only", planSlug: null, until: null, pilot: false });
     // Ten sam wiersz po UPDATE samej kolumny trial_ends_at (status bez zmian).
     const extended = new Date(NOW.getTime() + 90 * DAY);
     mockRows.mockReturnValue([row("trialing", extended)]);
-    expect(await getSalonAccess(SALON)).toEqual({ state: "trialing", mode: "full", planSlug: "pro", until: extended });
+    expect(await getSalonAccess(SALON)).toEqual({ state: "trialing", mode: "full", planSlug: "pro", until: extended, pilot: false });
     expect(await isProPlan(SALON)).toBe(true);
   });
 

@@ -76,14 +76,14 @@ const dialect = new PgDialect();
 
 const UNTIL = new Date("2027-01-01T00:00:00.000Z");
 const ACCESS: Record<string, SalonAccess> = {
-  trialBasic: { state: "trialing", mode: "full", planSlug: "basic", until: UNTIL },
-  activeBasic: { state: "active", mode: "full", planSlug: "basic", until: UNTIL },
-  activePro: { state: "active", mode: "full", planSlug: "pro", until: UNTIL },
-  pastDueGracePro: { state: "past_due", mode: "full", planSlug: "pro", until: UNTIL },
-  canceledBeforeEndBasic: { state: "canceled", mode: "full", planSlug: "basic", until: UNTIL },
-  activeUnknown: { state: "active", mode: "full", planSlug: "gold", until: UNTIL },
-  expired: { state: "expired", mode: "read_only", planSlug: null, until: null },
-  unavailable: { state: "unavailable", mode: "read_only", planSlug: null, until: null },
+  trialBasic: { state: "trialing", mode: "full", planSlug: "basic", until: UNTIL, pilot: false },
+  activeBasic: { state: "active", mode: "full", planSlug: "basic", until: UNTIL, pilot: false },
+  activePro: { state: "active", mode: "full", planSlug: "pro", until: UNTIL, pilot: false },
+  pastDueGracePro: { state: "past_due", mode: "full", planSlug: "pro", until: UNTIL, pilot: false },
+  canceledBeforeEndBasic: { state: "canceled", mode: "full", planSlug: "basic", until: UNTIL, pilot: false },
+  activeUnknown: { state: "active", mode: "full", planSlug: "gold", until: UNTIL, pilot: false },
+  expired: { state: "expired", mode: "read_only", planSlug: null, until: null, pilot: false },
+  unavailable: { state: "unavailable", mode: "read_only", planSlug: null, until: null, pilot: false },
 };
 
 /** Atrapa transakcji: `execute` (blokada) i `select … from … where` (liczba osób). */

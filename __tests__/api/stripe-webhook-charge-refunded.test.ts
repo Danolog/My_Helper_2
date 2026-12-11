@@ -151,6 +151,7 @@ function accessAfter(row: LocalRow): SalonPurchaseAccessRow {
     currentPeriodEnd: (merged.currentPeriodEnd as Date | null | undefined) ?? null,
     createdAt: CREATED_AT,
     stripeSubscriptionId: row.stripeSubscriptionId,
+    pilotEndsAt: null,
   };
 }
 
