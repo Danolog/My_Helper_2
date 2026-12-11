@@ -55,10 +55,24 @@ function currentRow(overrides: Record<string, unknown> = {}) {
   };
 }
 
-/** Wyniki odczytów w kolejności: salon → bieżący wiersz (FOR UPDATE) → plan (po zapisie). */
-function queueHappyPath(row = currentRow()) {
+/**
+ * Włączenie — wyniki odczytów w kolejności: salon → bieżący wiersz (FOR UPDATE)
+ * → wcześniejsze pilotaże salonu (wszystkie wiersze) → plan (po zapisie).
+ */
+function queueHappyPath(row = currentRow(), usedPilots: Record<string, unknown>[] = []) {
+  f.selects.push([SALON], [row], usedPilots, [PLAN_BASIC]);
+}
+
+/** Wyłączenie — salon → bieżący wiersz (FOR UPDATE) → plan (po zapisie). */
+function queueDisable(row = currentRow({ pilotEndsAt: PILOT_END })) {
   f.selects.push([SALON], [row], [PLAN_BASIC]);
 }
+
+// Ślad wcześniejszego pilotażu (dowolny wiersz salonu): włączony 01.10.2026.
+const USED_PILOT = {
+  pilotSetAt: new Date("2026-10-01T09:00:00.000Z"),
+  pilotEndsAt: new Date("2026-11-20T10:00:00.000Z"),
+};
 
 const LOCKED_PREFIX = ["execute", "execute", "lock_timeout", `lock:salon:${SALON_ID}`];
 const dialect = new PgDialect();
@@ -68,7 +82,7 @@ const updateWhere = () => {
   return w ? dialect.sqlToQuery(w.cond as SQL) : null;
 };
 const pilotLogs = () =>
-  h.logger.info.mock.calls.filter(([msg]) => msg === "[Admin] Salon pilot set" || msg === "[Admin] Salon pilot cleared");
+  h.logger.info.mock.calls.filter(([msg]) => msg === "[Admin] Salon pilot set" || msg === "[Admin] Salon pilot ended");
 
 async function post(body: unknown) {
   const res = await POST(createMockRequest("http://localhost:3000/api/admin/salon-pilot", { method: "POST", body }));
@@ -189,6 +203,7 @@ describe("włączenie — 200", () => {
       "select",
       "for:update",
       "select",
+      "select",
       "update:salon_subscriptions",
       "select",
       "commit",
@@ -226,7 +241,7 @@ describe("włączenie — 200", () => {
     expect(subWrites()[0]?.values).toEqual(expect.objectContaining({ trialEndsAt: PILOT_END }));
   });
 
-  it("zapis ma warunki: ten wiersz i salon, trialing, brak Stripe, wiersz jeszcze bez oznaczenia", async () => {
+  it("zapis ma warunki: ten wiersz i salon, trialing, brak Stripe, wiersz bez oznaczenia i bez śladu pilotażu", async () => {
     queueHappyPath();
     await post(enable());
 
@@ -239,6 +254,7 @@ describe("włączenie — 200", () => {
       '("salon_subscriptions"."stripe_subscription_id" is null or starts_with("salon_subscriptions"."stripe_subscription_id", \'sim_\'))'
     );
     expect(q!.sql).toContain('"salon_subscriptions"."pilot_ends_at" is null');
+    expect(q!.sql).toContain('"salon_subscriptions"."pilot_set_at" is null');
     expect(q!.params.slice(0, 3)).toEqual(["sub-1", SALON_ID, "trialing"]);
   });
 
@@ -273,37 +289,44 @@ describe("włączenie — 200", () => {
 });
 
 describe("wyłączenie — 200", () => {
-  it("czyści tylko pilot_ends_at; okres próbny i ślad włączenia zostają", async () => {
-    queueHappyPath(currentRow({ pilotEndsAt: PILOT_END, trialEndsAt: PILOT_END }));
+  it("kończy pilotaż teraz: pilot_ends_at = teraz (data końca zostaje), okres próbny i ślad włączenia bez zmian", async () => {
+    queueDisable(currentRow({ pilotEndsAt: PILOT_END, trialEndsAt: PILOT_END }));
 
     const { status, body } = await post(disable());
 
     expect(status).toBe(200);
-    expect(subWrites()).toEqual([{ op: "update", table: "salon_subscriptions", values: { pilotEndsAt: null } }]);
+    expect(subWrites()).toEqual([{ op: "update", table: "salon_subscriptions", values: { pilotEndsAt: NOW } }]);
     expect(body.data).toEqual(
-      expect.objectContaining({ trialEndsAt: PILOT_END.toISOString(), pilotEndsAt: null, status: "trialing" })
+      expect.objectContaining({ trialEndsAt: PILOT_END.toISOString(), pilotEndsAt: NOW.toISOString(), status: "trialing" })
     );
-    expect(updateWhere()!.sql).toContain('"salon_subscriptions"."pilot_ends_at" is not null');
+    // Zapis tylko trwającego pilotażu (koniec później niż teraz).
+    const q = updateWhere()!;
+    expect(q.sql).toContain('"salon_subscriptions"."pilot_ends_at" > $');
+    expect(q.params).toContainEqual(NOW.toISOString());
     expect(pilotLogs()).toEqual([
       [
-        "[Admin] Salon pilot cleared",
-        { salonId: SALON_ID, adminUserId: ADMIN.id, pilotEndsAt: PILOT_END.toISOString(), reason: "salon zrezygnował" },
+        "[Admin] Salon pilot ended",
+        {
+          salonId: SALON_ID,
+          adminUserId: ADMIN.id,
+          plannedEndsAt: PILOT_END.toISOString(),
+          pilotEndsAt: NOW.toISOString(),
+          reason: "salon zrezygnował",
+        },
       ],
     ]);
   });
 
   it("wyłączenie nie wymaga dnia akceptacji (pole ignorowane)", async () => {
-    queueHappyPath(currentRow({ pilotEndsAt: PILOT_END }));
+    queueDisable();
     expect((await post(disable({ acceptedOn: "nie-data" }))).status).toBe(200);
   });
 });
 
-describe("409: tylko trialing bez Stripe, bez podwójnego oznaczenia", () => {
+describe("409: tylko trialing bez Stripe, pilotaż raz na salon", () => {
   it.each([
     ["wiersz active (kupiony plan)", currentRow({ status: "active", trialEndsAt: null }), "NOT_IN_TRIAL"],
     ["trialing ze Stripe (okres próbny w Stripe)", currentRow({ stripeSubscriptionId: "sub_live_1" }), "STRIPE_MANAGED"],
-    ["pilotaż już włączony", currentRow({ pilotEndsAt: PILOT_END }), "ALREADY_PILOT"],
-    ["pilotaż po terminie (oznaczenie zostało)", currentRow({ pilotEndsAt: new Date("2026-12-01T10:00:00.000Z") }), "ALREADY_PILOT"],
   ] as const)("włączenie: %s → %s, bez zapisu i śladu", async (_n, row, code) => {
     queueHappyPath(row);
     const { status, body } = await post(enable());
@@ -314,10 +337,32 @@ describe("409: tylko trialing bez Stripe, bez podwójnego oznaczenia", () => {
   });
 
   it.each([
+    ["pilotaż trwa na bieżącym wierszu", currentRow({ pilotEndsAt: PILOT_END }), [{ pilotSetAt: NOW, pilotEndsAt: PILOT_END }]],
+    ["pilotaż wyłączony albo po terminie (ślad na bieżącym wierszu)", currentRow({ pilotEndsAt: USED_PILOT.pilotEndsAt }), [USED_PILOT]],
+    ["pilotaż na starszym wierszu salonu (np. anulowanym)", currentRow(), [USED_PILOT]],
+  ] as const)("włączenie: %s → 409 PILOT_ALREADY_USED z datą, bez zapisu i śladu", async (_n, row, used) => {
+    queueHappyPath(row, [...used]);
+    const { status, body } = await post(enable());
+    expect(status).toBe(409);
+    expect(body.code).toBe("PILOT_ALREADY_USED");
+    expect(body.error).toMatch(/pilotaż przysługuje raz/i);
+    expect(subWrites()).toEqual([]);
+    expect(pilotLogs()).toEqual([]);
+  });
+
+  it("włączenie: komunikat podaje dzień włączenia wcześniejszego pilotażu", async () => {
+    queueHappyPath(currentRow(), [USED_PILOT]);
+    const { body } = await post(enable());
+    expect(body.error).toContain("01.10.2026");
+  });
+
+  it.each([
     ["salon bez oznaczenia", currentRow(), "NOT_PILOT"],
+    ["pilotaż już się zakończył (termin minął albo wyłączony)", currentRow({ pilotEndsAt: USED_PILOT.pilotEndsAt }), "NOT_PILOT"],
+    ["koniec pilotażu dokładnie teraz", currentRow({ pilotEndsAt: NOW }), "NOT_PILOT"],
     ["wiersz active z oznaczeniem (po zakupie)", currentRow({ status: "active", pilotEndsAt: PILOT_END }), "NOT_IN_TRIAL"],
   ] as const)("wyłączenie: %s → %s, bez zapisu", async (_n, row, code) => {
-    queueHappyPath(row);
+    queueDisable(row);
     const { status, body } = await post(disable());
     expect(status).toBe(409);
     expect(body.code).toBe(code);
@@ -325,10 +370,10 @@ describe("409: tylko trialing bez Stripe, bez podwójnego oznaczenia", () => {
   });
 
   it.each([
-    ["włączenie", enable, currentRow()],
-    ["wyłączenie", disable, currentRow({ pilotEndsAt: PILOT_END })],
-  ] as const)("%s: zapis warunkowy nie objął wiersza → 409 PILOT_NOT_CHANGED, bez śladu", async (_n, build, row) => {
-    queueHappyPath(row);
+    ["włączenie", enable, () => queueHappyPath()],
+    ["wyłączenie", disable, () => queueDisable()],
+  ] as const)("%s: zapis warunkowy nie objął wiersza → 409 PILOT_NOT_CHANGED, bez śladu", async (_n, build, queue) => {
+    queue();
     await withEmptyReturning(async () => {
       const { status, body } = await post(build());
       expect(status).toBe(409);

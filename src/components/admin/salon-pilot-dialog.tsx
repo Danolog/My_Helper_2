@@ -33,10 +33,14 @@ const GENERIC_ERROR = "Nie udało się zmienić pilotażu";
 /**
  * Czy wiersz pokazuje akcję pilotażu. Te same warunki co trasa
  * `POST /api/admin/salon-pilot` (409): `trialing`, bez Stripe, bez salonu demo —
- * jak przedłużenie okresu próbnego.
+ * jak przedłużenie okresu próbnego — i pilotaż do włączenia (bez oznaczenia)
+ * albo do wyłączenia (trwa). Zakończony pilotaż jest wykorzystany: przysługuje
+ * raz, więc bez akcji. Ślad na starszym wierszu salonu sprawdza trasa (409
+ * PILOT_ALREADY_USED, komunikat w oknie).
  */
-export function canChangePilot(row: SalonPlanRow): boolean {
-  return canExtendTrial(row);
+export function canChangePilot(row: SalonPlanRow, now: Date = new Date()): boolean {
+  if (!canExtendTrial(row)) return false;
+  return row.pilotEndsAt === null || isPilotRunning(row.pilotEndsAt, now);
 }
 
 function formatDay(dayKey: string): string {
@@ -66,7 +70,7 @@ async function readJson(res: Response): Promise<PilotResponse | null> {
 
 /**
  * Okno pilotażu: dla salonu bez oznaczenia włączenie (dzień akceptacji
- * warunków przez salon i powód), dla salonu z oznaczeniem wyłączenie (powód).
+ * warunków przez salon i powód), dla trwającego pilotażu wyłączenie (powód).
  * Drugi krok z podsumowaniem i potwierdzeniem, jak przy przedłużeniu okresu próbnego.
  */
 export function SalonPilotDialog({
@@ -159,9 +163,7 @@ export function SalonPilotDialog({
           <DialogDescription>
             {enabling
               ? `${row.name}. Plan Pro z pełnym AI przez ${PILOT_DURATION_MONTHS} miesiące, do ${formatDay(lastDay)} (włącznie). Okres próbny trwa co najmniej do tego dnia. Włącz dopiero po akceptacji warunków przez salon.`
-              : isPilotRunning(row.pilotEndsAt, now)
-                ? `${row.name}. Pilotaż do ${formatIso(row.pilotEndsAt)}. Po wyłączeniu salon wraca do zwykłego okresu próbnego (tanie AI), okres próbny się nie skraca.`
-                : `${row.name}. Pilotaż zakończył się ${formatIso(row.pilotEndsAt)}. Wyłączenie zdejmuje oznaczenie; potem można włączyć pilotaż ponownie.`}
+              : `${row.name}. Pilotaż do ${formatIso(row.pilotEndsAt)}. Po wyłączeniu pilotaż kończy się dziś, a salon wraca do zwykłego okresu próbnego (tanie AI); okres próbny się nie skraca. Pilotaż przysługuje raz: po wyłączeniu nie da się go włączyć ponownie.`}
           </DialogDescription>
         </DialogHeader>
 

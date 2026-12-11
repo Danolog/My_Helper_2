@@ -209,17 +209,57 @@ suite("pilotaż salonu — prawdziwy Postgres", () => {
     expect(seen.ai.planSlug).toBe("basic");
   });
 
-  it("wyłączenie: tylko pilot_ends_at = NULL, okres próbny i ślad włączenia zostają", async () => {
+  it("wyłączenie: pilot_ends_at = chwila wyłączenia (data końca zostaje), okres próbny i ślad włączenia bez zmian", async () => {
     await insertTrial();
     await post({ enabled: true, acceptedOn: dayKeyInSalonZone(new Date()) });
     const [before] = await rows();
+    const disabledFrom = Date.now();
 
     const { status } = await post({ enabled: false });
 
     expect(status).toBe(200);
     const [after] = await rows();
-    expect(after).toEqual({ ...before, pilotEndsAt: null });
-    expect((await accessEverywhere()).ai.tier).toBe("cheap");
+    expect(after!.pilotEndsAt).toBeInstanceOf(Date);
+    expect(after!.pilotEndsAt!.getTime()).toBeGreaterThanOrEqual(disabledFrom);
+    expect(after!.pilotEndsAt!.getTime()).toBeLessThanOrEqual(Date.now());
+    expect(after).toEqual({ ...before, pilotEndsAt: after!.pilotEndsAt });
+    expect(after!.pilotSetAt).not.toBeNull();
+    expect(after!.pilotSetBy).toBe(ADMIN_ID);
+    expect(after!.pilotAcceptedOn).not.toBeNull();
+    const seen = await accessEverywhere();
+    expect(seen.current.pilot).toBe(false);
+    expect(seen.ai.tier).toBe("cheap");
+  });
+
+  it("pilotaż raz na salon: wyłącz → włącz → 409 PILOT_ALREADY_USED, wiersz bez zmian", async () => {
+    await insertTrial();
+    await post({ enabled: true, acceptedOn: dayKeyInSalonZone(new Date()) });
+    await post({ enabled: false });
+    const [before] = await rows();
+
+    const { status, body } = await post({ enabled: true, acceptedOn: dayKeyInSalonZone(new Date()) });
+
+    expect(status).toBe(409);
+    expect(body.code).toBe("PILOT_ALREADY_USED");
+    expect(await rows()).toEqual([before]);
+  });
+
+  it("pilotaż raz na salon: ślad na starszym, anulowanym wierszu salonu → 409 PILOT_ALREADY_USED", async () => {
+    await insertTrial({
+      status: "canceled",
+      pilotEndsAt: new Date(Date.now() - 30 * DAY_MS),
+      pilotSetAt: new Date(Date.now() - 90 * DAY_MS),
+      pilotSetBy: ADMIN_ID,
+      pilotAcceptedOn: addDaysToDayKey(dayKeyInSalonZone(new Date()), -91),
+    });
+    await insertTrial();
+
+    const { status, body } = await post({ enabled: true, acceptedOn: dayKeyInSalonZone(new Date()) });
+
+    expect(status).toBe(409);
+    expect(body.code).toBe("PILOT_ALREADY_USED");
+    const current = (await rows()).find((r) => r.status === "trialing");
+    expect(current).toEqual(expect.objectContaining({ pilotEndsAt: null, pilotSetAt: null }));
   });
 
   it("wiersz active z oznaczeniem (po zakupie) → 409 NOT_IN_TRIAL, oznaczenie nie daje pełnego AI", async () => {

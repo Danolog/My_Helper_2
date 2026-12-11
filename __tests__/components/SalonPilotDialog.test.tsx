@@ -60,6 +60,7 @@ describe("canChangePilot — te same warunki co trasa", () => {
   it.each([
     ["trialing bez Stripe", makeRow(), true],
     ["trialing z pilotażem", makeRow({ pilotEndsAt: PILOT_END }), true],
+    ["trialing po pilotażu (wykorzystany)", makeRow({ pilotEndsAt: "2026-12-01T22:59:59.999Z" }), false],
     ["active", makeRow({ status: "active", trialEndsAt: null }), false],
     ["trialing ze Stripe", makeRow({ hasStripe: true }), false],
     ["brak subskrypcji", makeRow({ status: null, plan: null, trialEndsAt: null }), false],
@@ -97,11 +98,11 @@ describe("pilotLabel — trwający i zakończony pilotaż", () => {
     expect(pilotLabel(makeRow({ pilotEndsAt }), now)).toBe(expected);
   });
 
-  it("tabela i okno odróżniają zakończony pilotaż od trwającego", () => {
+  it("zakończony pilotaż: etykieta „zakończony”, informacja o wykorzystaniu, bez przycisków", () => {
     render(<SalonPlansTable initialRows={[makeRow({ pilotEndsAt: "2026-12-01T22:59:59.999Z" })]} />);
     expect(pilotCell("s-trial").getByText("zakończony 01.12.2026")).toBeInTheDocument();
-    fireEvent.click(pilotCell("s-trial").getByRole("button", { name: "Wyłącz" }));
-    expect(screen.getByRole("dialog")).toHaveTextContent("Pilotaż zakończył się 01.12.2026");
+    expect(pilotCell("s-trial").getByText("wykorzystany, przysługuje raz")).toBeInTheDocument();
+    expect(pilotCell("s-trial").queryByRole("button")).not.toBeInTheDocument();
   });
 });
 
@@ -150,15 +151,15 @@ describe("SalonPilotDialog — włączenie", () => {
     expect(mockMutationFetch).not.toHaveBeenCalled();
   });
 
-  it("409 z trasy → komunikat trasy w oknie, wiersz bez zmian", async () => {
+  it("409 PILOT_ALREADY_USED (pilotaż na starszym wierszu) → komunikat trasy w oknie, wiersz bez zmian", async () => {
     render(<SalonPlansTable initialRows={[makeRow()]} />);
     const dialog = openEnableAndFill("2026-12-09", "pilotaż");
-    mockMutationFetch.mockResolvedValue(
-      jsonResponse(409, { success: false, code: "ALREADY_PILOT", error: "Salon ma już oznaczenie pilotażu" })
-    );
+    const message =
+      "Salon wykorzystał już pilotaż (włączony 01.10.2026). Pilotaż przysługuje raz; przedłużenie to osobna decyzja";
+    mockMutationFetch.mockResolvedValue(jsonResponse(409, { success: false, code: "PILOT_ALREADY_USED", error: message }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Potwierdź włączenie" }));
 
-    await waitFor(() => expect(within(dialog).getByRole("alert")).toHaveTextContent("Salon ma już oznaczenie pilotażu"));
+    await waitFor(() => expect(within(dialog).getByRole("alert")).toHaveTextContent(message));
     expect(pilotCell("s-trial").getByText("—")).toBeInTheDocument();
     expect(toast.success).not.toHaveBeenCalled();
   });
@@ -173,16 +174,19 @@ describe("SalonPilotDialog — włączenie", () => {
 });
 
 describe("SalonPilotDialog — wyłączenie", () => {
-  it("200: bez dnia akceptacji, wysyła enabled false i powód; kolumna wraca do kreski", async () => {
+  it("200: bez dnia akceptacji, wysyła enabled false i powód; kolumna pokazuje koniec dziś, bez ponownego włączenia", async () => {
     render(<SalonPlansTable initialRows={[makeRow({ pilotEndsAt: PILOT_END })]} />);
     fireEvent.click(pilotCell("s-trial").getByRole("button", { name: "Wyłącz" }));
     const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("Pilotaż przysługuje raz: po wyłączeniu nie da się go włączyć ponownie.");
     expect(within(dialog).queryByLabelText("Dzień akceptacji warunków przez salon (e-mail)")).not.toBeInTheDocument();
     fireEvent.change(within(dialog).getByLabelText("Powód"), { target: { value: "salon zrezygnował" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Dalej" }));
     expect(within(dialog).getByTestId("salon-pilot-summary")).toHaveTextContent("Wyłączyć pilotaż salonu Salon Próba?");
 
-    mockMutationFetch.mockResolvedValue(jsonResponse(200, { success: true, data: makeRow({ pilotEndsAt: null }) }));
+    mockMutationFetch.mockResolvedValue(
+      jsonResponse(200, { success: true, data: makeRow({ pilotEndsAt: NOW.toISOString() }) })
+    );
     fireEvent.click(within(dialog).getByRole("button", { name: "Potwierdź wyłączenie" }));
 
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Salon Próba: pilotaż wyłączony"));
@@ -192,6 +196,7 @@ describe("SalonPilotDialog — wyłączenie", () => {
         body: JSON.stringify({ salonId: "s-trial", enabled: false, reason: "salon zrezygnował" }),
       })
     );
-    await waitFor(() => expect(pilotCell("s-trial").getByText("—")).toBeInTheDocument());
+    await waitFor(() => expect(pilotCell("s-trial").getByText("zakończony 10.12.2026")).toBeInTheDocument());
+    expect(pilotCell("s-trial").queryByRole("button")).not.toBeInTheDocument();
   });
 });

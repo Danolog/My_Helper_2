@@ -21,7 +21,7 @@ export interface SalonPlanRow {
   trialEndsAt: string | null;
   hasStripe: boolean;
   hasScheduledChange: boolean;
-  /** Koniec pilotażu (ISO); null = bez oznaczenia pilotażu. */
+  /** Koniec pilotażu (ISO); null = bez oznaczenia; data minęła = pilotaż zakończony (termin albo wyłączenie). */
   pilotEndsAt: string | null;
 }
 
@@ -62,7 +62,7 @@ export function isTrialExpired(row: SalonPlanRow, now: number = Date.now()): boo
 
 /**
  * Opis pilotażu w tabeli: „—” bez oznaczenia, „do dd.mm.rrrr” w trakcie,
- * „zakończony dd.mm.rrrr” po terminie (oznaczenie zostaje do wyłączenia).
+ * „zakończony dd.mm.rrrr” po terminie albo po wyłączeniu (data końca zostaje).
  * Termin jak w dostępie salonu (`isPilotRunning`): „dokładnie teraz” = koniec.
  */
 export function pilotLabel(row: SalonPlanRow, now: number = Date.now()): string {
@@ -193,6 +193,9 @@ export function SalonPlansTable({ initialRows }: { initialRows: SalonPlanRow[] }
                 <td className="px-4 py-3">
                   <div className="flex flex-col items-start gap-1" data-testid={`salon-pilot-${row.id}`}>
                     {pilotLabel(row)}
+                    {row.pilotEndsAt !== null && !isPilotRunning(row.pilotEndsAt, new Date()) && (
+                      <span className="text-xs text-muted-foreground">wykorzystany, przysługuje raz</span>
+                    )}
                     {canChangePilot(row) && (
                       <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setPilotId(row.id)}>
                         {row.pilotEndsAt ? "Wyłącz" : "Włącz"}
