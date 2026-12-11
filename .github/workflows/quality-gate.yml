@@ -9,12 +9,49 @@ on:
   # jedyna droga, by E2E Full (@full) przeszło przed scaleniem.
   workflow_dispatch:
 
+# Tylko odczyt repozytorium; żaden job nie potrzebuje więcej (artefakty idą
+# tokenem runnera, nie GITHUB_TOKEN).
+permissions:
+  contents: read
+
+# Nowy push do PR anuluje poprzedni przebieg tego PR (płatne minuty, repo
+# prywatne). Push na main i ręczne uruchomienie biegną do końca: każdy commit
+# main ma pełny wynik, a wdrożenie czeka na zielony main.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # PR tylko z dokumentacją (scripts/ci-docs-only.sh) pomija E2E Smoke.
+  # Merge commit PR ma dwóch rodziców: HEAD^1 = czubek main, więc diff
+  # HEAD^1..HEAD to dokładnie zmiany PR. Każdy błąd = "false" (pełna bramka).
+  changes:
+    name: Changes (docs only?)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.classify.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Classify changed files
+        id: classify
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          docs_only=false
+          if [ "$EVENT_NAME" = "pull_request" ] && files="$(git diff --name-only HEAD^1 HEAD)"; then
+            docs_only="$(printf '%s\n' "$files" | bash scripts/ci-docs-only.sh)" || docs_only=false
+          fi
+          echo "Zmienione pliki tylko dokumentacja: $docs_only"
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+
   typecheck:
+    # timeout-minutes przed name: sonda F9 w quality-gate-db-guard.test.ts
+    # kotwiczy się na "name / runs-on / steps" tego joba.
+    timeout-minutes: 15
     name: TypeScript Check
     runs-on: ubuntu-latest
     steps:
@@ -39,6 +76,8 @@ jobs:
   unit-tests:
     name: Unit Tests
     runs-on: ubuntu-latest
+    # Na publicznym repo ~10 min (4 rdzenie); prywatne repo = 2 rdzenie, więc zapas.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -67,6 +106,10 @@ jobs:
 
   e2e-smoke:
     name: E2E Smoke Tests
+    # PR tylko z dokumentacją: pominięty (skipped liczy się jako zaliczony
+    # wymagany check). Pusty wynik "changes" (job padł) → E2E biegnie.
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-24.04 # Playwright 1.58.2 nie obsługuje Ubuntu 26 (ubuntu-latest)
     timeout-minutes: 10
     services:
@@ -327,6 +370,7 @@ jobs:
   security:
     name: Security Audit
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
