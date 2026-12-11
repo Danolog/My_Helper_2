@@ -4,7 +4,7 @@ import { useId, useState } from "react";
 import { CreditCard, Loader2 } from "lucide-react";
 import { CheckoutDpaConsentField } from "@/components/subscription/checkout-dpa-consent";
 import { CheckoutTermsConsentField } from "@/components/subscription/checkout-terms-consent";
-import { PlanPriceHeadline } from "@/components/subscription/plan-price-headline";
+import { PilotPlanPriceHeadline, PlanPriceHeadline } from "@/components/subscription/plan-price-headline";
 import { Button } from "@/components/ui/button";
 import type { AITier } from "@/lib/ai/plan-ai-limits";
 import { isPlanPurchaseOpen } from "@/lib/features";
@@ -23,6 +23,7 @@ import { hasRealStripeSubscription } from "@/lib/subscription-predicates";
 import { SUPPORT_CONTACT } from "@/lib/support-contact";
 import { cn } from "@/lib/utils";
 import { useStaffOverBasicLimit } from "./basic-plan-staff";
+import { pilotOfferRunning, usePilotDiscount } from "./pilot-discount";
 import { PlanChoice, hasPlanChoice, validPriceOrNull } from "./plan-choice";
 import { purchaseRefusalCode, type AllPlansMap, type ChangePlanHandler, type SubscriptionData } from "../_types";
 
@@ -108,6 +109,11 @@ interface PanelPurchaseProps {
  * przycisk działa tylko przy obu zaznaczonych polach, a żądanie wysyła obie wersje.
  * Przy zamkniętym zakupie zamiast tego zdanie z adresem kontaktowym.
  *
+ * Rabat pilotażowy (`usePilotDiscount`, z serwera): kwota po rabacie z ceną od
+ * 7. opłaty (PilotPlanPriceHeadline), dopisek o cenie z rabatem w polu zgody,
+ * a w trakcie pilotażu zdanie o przepadających dniach pilotażu zamiast dni
+ * okresu próbnego. Bez rabatu z serwera — zwykłe teksty.
+ *
  * Limit osób planu Basic: gdy salon ma więcej osób przyjmujących klientów,
  * niż obejmuje Basic (`useStaffOverBasicLimit`, z serwera), albo trasa zakupu
  * odmówiła 409 `EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN`, opcja Basic jest
@@ -133,6 +139,8 @@ export function PanelPurchase({
   // Plan, przy którym zaznaczono zgodę (zgoda obejmuje jego cenę); null = brak zgody.
   const [termsAcceptedFor, setTermsAcceptedFor] = useState<PlanOnSale | null>(null);
   const staffOverBasicLimit = useStaffOverBasicLimit();
+  // Rabat pilotażowy z serwera (ta sama reguła co kupon w trasie zakupu); null = zwykła cena.
+  const pilotDiscount = usePilotDiscount();
   // Odmowa trasy zakupu z powodu limitu osób, także gdy karta planu jeszcze jej nie zna.
   const [basicRefused, setBasicRefused] = useState(false);
   // Pole DPA tylko po odmowie trasy: salon z DPA w bieżącej wersji go nie widzi.
@@ -223,7 +231,7 @@ export function PanelPurchase({
           Bez prawidłowej ceny zgoda nie obejmowałaby kwoty, więc zamiast niej zdanie z kontaktem, a przycisk jest nieaktywny. */}
       {validPrice ? (
         <span className={cn("text-sm", textClassName)}>
-          <PlanPriceHeadline price={validPrice} />
+          {pilotDiscount !== null ? <PilotPlanPriceHeadline price={validPrice} /> : <PlanPriceHeadline price={validPrice} />}
         </span>
       ) : (
         <span className={cn("text-sm", textClassName)} data-testid="panel-purchase-price-missing">
@@ -237,6 +245,8 @@ export function PanelPurchase({
         onCheckedChange={setTermsAccepted}
         disabled={changePlanLoading}
         trialActive={trialActive}
+        pilotDiscount={pilotDiscount !== null}
+        pilotRunning={pilotOfferRunning(pilotDiscount)}
       />
       {termsChanged && (
         <p role="status" className={cn("text-sm", textClassName)} data-testid="panel-purchase-terms-changed">

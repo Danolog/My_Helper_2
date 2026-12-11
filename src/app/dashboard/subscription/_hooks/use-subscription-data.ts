@@ -6,6 +6,7 @@ import { parseAITier, type AITier } from "@/lib/ai/plan-ai-limits";
 import { mutationFetch } from "@/lib/api-client";
 import { TERMS_VERSION_MISMATCH_CODE, documentVersionFromResponse } from "@/lib/legal/checkout-consent";
 import { parseStaffOverBasicLimit, type StaffOverBasicLimit } from "../_components/basic-plan-staff";
+import { parsePilotDiscount, type PilotDiscountOffer } from "../_components/pilot-discount";
 import { cancelSuccessDescription } from "../_types";
 import type {
   AccessData,
@@ -33,6 +34,8 @@ interface UseSubscriptionDataReturn {
   aiTier: AITier;
   /** Więcej osób przyjmujących klientów, niż obejmuje Basic (z serwera); null = Basic do wyboru. */
   staffOverBasicLimit: StaffOverBasicLimit | null;
+  /** Rabat pilotażowy przy zakupie (z serwera); null = zwykłe ceny. */
+  pilotDiscount: PilotDiscountOffer | null;
   loading: boolean;
   error: string | null;
   expirationData: ExpirationData | null;
@@ -60,6 +63,7 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
   >(null);
   const [aiTier, setAiTier] = useState<AITier>("none");
   const [staffOverBasicLimit, setStaffOverBasicLimit] = useState<StaffOverBasicLimit | null>(null);
+  const [pilotDiscount, setPilotDiscount] = useState<PilotDiscountOffer | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [cancelLoading, setCancelLoading] = useState(false);
@@ -112,6 +116,7 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
         setPurchaseBlockedUntil(subData.purchaseBlockedUntil ?? null);
         setAiTier(subData.aiAvailable === true ? parseAITier(subData.aiTier) : "none");
         setStaffOverBasicLimit(parseStaffOverBasicLimit(subData.staffOverBasicLimit));
+        setPilotDiscount(parsePilotDiscount(subData.pilotDiscount));
 
         // Build a map of all plans by slug for price comparison
         if (plansData.success && Array.isArray(plansData.data)) {
@@ -124,6 +129,7 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
       } catch (error) {
         if (error instanceof Error && error.name === "AbortError") return;
         setAiTier("none");
+        setPilotDiscount(null);
         setError(
           "Nie udało się załadować informacji o subskrypcji. Spróbuj ponownie później.",
         );
@@ -269,6 +275,7 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
     purchaseBlockedUntil,
     aiTier,
     staffOverBasicLimit,
+    pilotDiscount,
     loading,
     error,
     expirationData,

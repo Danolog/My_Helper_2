@@ -32,8 +32,22 @@ Skutek: jeśli Darek wie, że nie będzie mógł wystawiać faktur dłużej niż
 - **Nabywca:** dane do faktury, które salon wpisał w ustawieniach aplikacji. Jeśli ich brakuje albo są niepełne, nie zgadujemy. Piszemy do salonu z prośbą o uzupełnienie i wystawiamy fakturę po odpowiedzi, nadal w terminie ustawowym. Jeśli salon nie odpowie przed piętnastym dniem następnego miesiąca, wystawiamy fakturę w terminie na dane, które są w ustawieniach, a dane nabywcy poprawiamy fakturą korygującą po odpowiedzi salonu.
 - **Data otrzymania zapłaty:** dzień, w którym Stripe obciążył kartę salonu, a nie dzień wystawienia faktury i nie dzień wypłaty pieniędzy na nasze konto.
 - **Pozycja:** „Plan Basic MyHelper” albo „Plan Pro MyHelper”, z okresem od–do, za który salon zapłacił. Okres odczytujemy w Stripe przy płatności.
-- **Kwoty:** cena netto, stawka 23% i kwota brutto. Kwota brutto musi być dokładnie równa kwocie pobranej z karty: 60,27 zł za Basic i 97,17 zł za Pro. Jeśli się nie zgadza, nie wystawiamy faktury, tylko zgłaszamy sprawę Felixowi, bo oznacza to złą cenę ustawioną w Stripe.
+- **Kwoty:** cena netto, stawka 23% i kwota brutto. Kwota brutto musi być dokładnie równa kwocie pobranej z karty: 60,27 zł za Basic i 97,17 zł za Pro. Jeśli się nie zgadza, nie wystawiamy faktury, tylko zgłaszamy sprawę Felixowi, bo oznacza to złą cenę ustawioną w Stripe. Wyjątkiem są salony z rabatem pilotażowym, opisane w części niżej.
 - **Powiązanie z płatnością:** w uwagach numer płatności ze Stripe. Bez tego przy uzgodnieniu miesięcznym nie da się szybko sprawdzić, która faktura odpowiada której płatności. Numeru nie przepisujemy do repozytorium ani do zgłoszeń w zespole.
+
+## Salony z rabatem pilotażowym
+
+Salony, które wzięły udział w pilotażu, płacą przez pierwsze sześć miesięcznych opłat połowę ceny planu. Rabat dodaje aplikacja przy zakupie, jako kupon Stripe o nazwie `pilot-50-6m`: pięćdziesiąt procent przez sześć miesięcy, jeden kupon dla obu planów. Salon nie wpisuje żadnego kodu. Rabat dostaje tylko pierwszy zakup salonu po pilotażu, najpóźniej trzydziestego dnia po jego końcu.
+
+Fakturę za taką płatność wystawiamy **od kwoty brutto, którą Stripe faktycznie pobrał z karty**, a nie od ceny netto planu. W Fakturowni wpisujemy kwotę brutto i pozwalamy programowi wyliczyć z niej netto i VAT. Powód jest prosty: połowa ceny brutto daje pół grosza (połowa z 60,27 zł to 30,135 zł, a z 97,17 zł to 48,585 zł), a Stripe zaokrągla to po swojemu. Panel salonu pokazuje 30,14 zł za Basic i 48,59 zł za Pro, ale gdyby Stripe zaokrąglił w dół, pobierze grosz mniej. Faktura liczona od netto rozjechałaby się wtedy z płatnością o ten grosz. Rzeczywiste kwoty po rabacie dla obu planów sprawdzamy raz w trybie testowym Stripe, zanim pierwszy salon kupi plan z rabatem, i wpisujemy je tutaj: Basic: [do uzupełnienia po próbie], Pro: [do uzupełnienia po próbie]. Jeśli kwota ze Stripe różni się od kwoty w panelu, salon zgodził się na inną kwotę niż pobrana. Różnicę oddajemy wtedy według procedury zwrotu, z korektą faktury, i zgłaszamy sprawę Felixowi i Ethanowi.
+
+Pozycja na fakturze ma tę samą nazwę co zwykle („Plan Basic MyHelper” albo „Plan Pro MyHelper”), a w uwagach obok numeru płatności dopisujemy „rabat pilotażowy 50%, opłata X z 6”. Dzięki temu przy uzgodnieniu miesięcznym od razu widać, dlaczego kwota jest niższa niż w cenniku.
+
+Siódma faktura salonu pilotażowego wraca do pełnej kwoty, bo kupon wygasa po sześciu opłatach. Przy uzgodnieniu miesięcznym sprawdzamy, że salon, który miał już sześć opłat z rabatem, w kolejnym miesiącu zapłacił pełną cenę. Jeśli zapłacił mniej, zgłaszamy to Ethanowi, bo oznacza to kupon o innych warunkach niż w porozumieniu.
+
+Zmiana planu w trakcie rabatu nie przedłuża go: nowy plan ma rabat do końca tych samych sześciu opłat, od kolejnego okresu, tak jak każda zmiana planu.
+
+Kuponu nie zdejmujemy ręcznie z subskrypcji salonu w Stripe i nie zmieniamy jego warunków. Zdjęcie kuponu oznaczałoby pełną cenę wbrew porozumieniu z salonem. Zmiana warunków kuponu (procent, liczba miesięcy, zawężenie do produktów) sprawi, że aplikacja wstrzyma zakupy z rabatem i pokaże salonowi, że zakup jest chwilowo niedostępny, a w logach pojawi się błąd `Subscription checkout refused: pilot coupon does not match pilot terms`. To celowe: lepiej wstrzymać zakup niż pobrać kwotę inną niż obiecana.
 
 ## Numeracja
 
@@ -136,5 +150,6 @@ Uzgodnienia, wypowiedzenia z naszymi odpowiedziami i oświadczenia o odstąpieni
 - Nie wystawiać faktury za nieudaną płatność.
 - Nie usuwać faktur i nie poprawiać ich inaczej niż korektą.
 - Nie robić zwrotu bez faktury korygującej tego samego dnia.
+- Nie zdejmować ręcznie kuponu pilotażowego z subskrypcji salonu i nie zmieniać jego warunków w Stripe.
 - Nie zostawiać wypowiedzenia od salonu bez anulowania subskrypcji w Stripe w tym samym dniu.
 - Nie wpisywać do tej instrukcji, do repozytorium ani do zgłoszeń w zespole danych salonów, adresów e-mail, numerów płatności i subskrypcji, numerów kont ani numerów podatkowych.

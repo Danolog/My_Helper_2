@@ -14,6 +14,7 @@ import {
   isLegalPagePublished,
   type LegalDocuments,
 } from "@/lib/legal/documents";
+import { PILOT_DISCOUNT_PAYMENTS, PILOT_DISCOUNT_PERCENT } from "@/lib/plan-price";
 import { PAST_DUE_GRACE_DAYS, isTrialRunning } from "@/lib/subscription-predicates";
 
 /** 409: wersja regulaminu z żądania różni się od bieżącej (np. strona otwarta przed zmianą regulaminu). */
@@ -58,6 +59,20 @@ export const DPA_VERSION_MISMATCH_MESSAGE =
  */
 export const TRIAL_FORFEIT_ON_PURCHASE_TEXT =
   "Płatność pobierzemy od razu, a niewykorzystane dni okresu próbnego przepadają.";
+
+/**
+ * Zdanie przy zgodzie na regulamin zamiast `TRIAL_FORFEIT_ON_PURCHASE_TEXT`,
+ * gdy salon kupuje plan w trakcie pilotażu (teksty prawne pilotażu, §3.4):
+ * zakup kończy bezpłatny pilotaż od razu, a rabat liczy się od tej płatności.
+ */
+export const PILOT_FORFEIT_ON_PURCHASE_TEXT =
+  "Płatność pobierzemy od razu, a niewykorzystane dni bezpłatnego pilotażu przepadają. Rabat liczymy od tej płatności.";
+
+/**
+ * Dopisek do zgody na regulamin przy zakupie z rabatem pilotażowym (teksty
+ * prawne pilotażu, §3.3): zgoda obejmuje cenę po rabacie (regulamin pkt 12.3).
+ */
+export const PILOT_DISCOUNT_CONSENT_TEXT = `Akceptuję też cenę z rabatem pilotażowym: pierwsze ${PILOT_DISCOUNT_PAYMENTS} miesięcznych opłat o ${PILOT_DISCOUNT_PERCENT}% niższe, potem pełna cena planu. Rabat przysługuje raz i nie wraca po rezygnacji.`;
 
 /**
  * Czy pokazać `TRIAL_FORFEIT_ON_PURCHASE_TEXT`: status "trialing" i okres

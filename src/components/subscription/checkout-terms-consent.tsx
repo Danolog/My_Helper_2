@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
+  PILOT_DISCOUNT_CONSENT_TEXT,
+  PILOT_FORFEIT_ON_PURCHASE_TEXT,
   TRIAL_FORFEIT_ON_PURCHASE_TEXT,
   checkoutTermsConsentRest,
   type CheckoutTermsConsent,
@@ -18,6 +20,13 @@ interface CheckoutTermsConsentFieldProps {
   disabled?: boolean;
   /** Salon w trwającym okresie próbnym (`trialForfeitApplies`): zdanie o utracie pozostałych dni. */
   trialActive?: boolean;
+  /** Zakup z rabatem pilotażowym (serwer doda kupon): zgoda obejmuje też cenę po rabacie. */
+  pilotDiscount?: boolean;
+  /**
+   * Pilotaż salonu jeszcze trwa: przy trwającym okresie próbnym zdanie o
+   * przepadających dniach mówi o dniach pilotażu i o rabacie od tej płatności.
+   */
+  pilotRunning?: boolean;
 }
 
 /**
@@ -32,6 +41,8 @@ export function CheckoutTermsConsentField({
   id,
   disabled = false,
   trialActive = false,
+  pilotDiscount = false,
+  pilotRunning = false,
 }: CheckoutTermsConsentFieldProps) {
   if (consent === null) return null;
   return (
@@ -61,9 +72,14 @@ export function CheckoutTermsConsentField({
           regulamin
         </Link>
         {checkoutTermsConsentRest(consent.version)}
+        {pilotDiscount && (
+          <span className="mt-1 block" data-testid="checkout-pilot-discount-consent">
+            {PILOT_DISCOUNT_CONSENT_TEXT}
+          </span>
+        )}
         {trialActive && (
           <span className="mt-1 block" data-testid="checkout-trial-forfeit">
-            {TRIAL_FORFEIT_ON_PURCHASE_TEXT}
+            {pilotDiscount && pilotRunning ? PILOT_FORFEIT_ON_PURCHASE_TEXT : TRIAL_FORFEIT_ON_PURCHASE_TEXT}
           </span>
         )}
       </span>

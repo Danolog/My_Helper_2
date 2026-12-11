@@ -12,6 +12,7 @@ import { forSalon } from "@/lib/server/repository";
 import { aiTierFor } from "@/lib/subscription";
 import {
   pickSalonAccessRow,
+  pilotDiscountFor,
   purchaseBlock,
   resolveSalonAccess,
   toSalonPurchaseAccessRow,
@@ -45,7 +46,8 @@ function toAccessRow(source: SubscriptionWithPlan): AccessRow {
  *     aiAvailable: boolean, aiTier: "none" | "cheap" | "full",
  *     planScope: "basic" | "pro", employeeLimit: number | null,
  *     staffOverBasicLimit: { staff: number, limit: number } | null,
- *     purchaseBlockedUntil: string | null }
+ *     purchaseBlockedUntil: string | null,
+ *     pilotDiscount: { eligible: boolean, pilotEndsAt: string | null, until: string | null } }
  *
  * `plan` opisuje plan wybranego wiersza; cena planów Basic i Pro pochodzi
  * z kodu (`priceFor`), nie z kolumny `price_monthly`. `access` — stan dostępu wyliczony
@@ -74,7 +76,11 @@ function toAccessRow(source: SubscriptionWithPlan): AccessRow {
  * `purchaseBlockedUntil` (ISO albo null) to termin, do
  * którego trasa zakupu odmawia nowego zakupu; liczy go `purchaseBlock`, ta
  * sama funkcja co odmowę, na tych samych wierszach i w tej samej chwili co
- * `access`. Błąd odczytu → 500.
+ * `access`. `pilotDiscount` — rabat pilotażowy przy zakupie planu: liczy go
+ * `pilotDiscountFor`, ta sama funkcja, która w trasie zakupu decyduje
+ * o kuponie, na tych samych wierszach i w tej samej chwili; `pilotEndsAt` to
+ * koniec pilotażu (do tekstów panelu), `until` koniec okna rabatu (ISO albo
+ * null). Panel pokazuje ceny po rabacie tylko przy `eligible`. Błąd odczytu → 500.
  */
 export async function GET() {
   try {
@@ -132,6 +138,15 @@ export async function GET() {
     const aiTier = aiTierFor(access);
     const aiAvailable = aiTier !== "none";
     const purchaseBlockedUntil = purchaseBlock(rows, now)?.until.toISOString() ?? null;
+    const discount = pilotDiscountFor(
+      rows.map((r) => r.source.subscription),
+      now,
+    );
+    const pilotDiscount = {
+      eligible: discount.eligible,
+      pilotEndsAt: discount.pilotEndsAt?.toISOString() ?? null,
+      until: discount.until?.toISOString() ?? null,
+    };
     const planScope = planScopeFor(access, PLAN_TIERS_ENFORCED);
     const employeeLimit = employeeLimitFor(planScope);
     const staffOverBasicLimit =
@@ -152,6 +167,7 @@ export async function GET() {
         employeeLimit,
         staffOverBasicLimit,
         purchaseBlockedUntil,
+        pilotDiscount,
       });
     }
 
@@ -200,6 +216,7 @@ export async function GET() {
       employeeLimit,
       staffOverBasicLimit,
       purchaseBlockedUntil,
+      pilotDiscount,
     });
   } catch (error) {
     logger.error("[Subscriptions API] Error fetching current subscription", { error: error });
