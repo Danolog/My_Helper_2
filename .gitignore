@@ -73,7 +73,6 @@ nul
 !scripts/verify-seed.ts
 !scripts/verify-seed-checks.ts
 !scripts/seed-host-guard.ts
-!scripts/ci-docs-only.sh
 !scripts/db-schema-guard.ts
 !scripts/logs/
 !scripts/db-reset-local.ts
