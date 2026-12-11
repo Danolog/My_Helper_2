@@ -12,7 +12,7 @@
  * - `salons`: id, name, slug;
  * - `salon_subscriptions` (tylko wiersz bieżący: `trialing` albo `active`,
  *   co najwyżej jeden na salon — indeks `salon_subscriptions_salon_current_uq`):
- *   status, trial_ends_at, oraz `stripeSubscriptionId`, `scheduledPlanId` i `scheduledChangeAt`
+ *   status, trial_ends_at, pilot_ends_at, oraz `stripeSubscriptionId`, `scheduledPlanId` i `scheduledChangeAt`
  *   wyłącznie do wyliczenia flag `hasStripe` / `hasScheduledChange`;
  * - `subscription_plans`: slug planu bieżącego wiersza.
  *
@@ -43,6 +43,8 @@ export interface AdminSalonPlanEntry {
   hasStripe: boolean;
   /** Bieżący wiersz ma zaplanowaną zmianę planu (sprzed zasady „zmiana planu przez obsługę”); przełącznik ją czyści. */
   hasScheduledChange: boolean;
+  /** Koniec pilotażu bieżącego wiersza; null = bez pilotażu (oznaczenie wyłączone albo nigdy nie włączone). */
+  pilotEndsAt: Date | null;
 }
 
 function toAdminPlanSlug(slug: string | null): AdminPlanSlug | null {
@@ -62,6 +64,7 @@ export async function listSalonPlansForAdmin(): Promise<AdminSalonPlanEntry[]> {
       stripeSubscriptionId: salonSubscriptions.stripeSubscriptionId,
       scheduledPlanId: salonSubscriptions.scheduledPlanId,
       scheduledChangeAt: salonSubscriptions.scheduledChangeAt,
+      pilotEndsAt: salonSubscriptions.pilotEndsAt,
     })
     .from(salons)
     .leftJoin(
@@ -83,5 +86,6 @@ export async function listSalonPlansForAdmin(): Promise<AdminSalonPlanEntry[]> {
     trialEndsAt: row.trialEndsAt,
     hasStripe: hasRealStripeSubscription(row.stripeSubscriptionId),
     hasScheduledChange: row.scheduledPlanId !== null || row.scheduledChangeAt !== null,
+    pilotEndsAt: row.pilotEndsAt,
   }));
 }

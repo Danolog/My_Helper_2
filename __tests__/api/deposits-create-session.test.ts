@@ -851,8 +851,8 @@ describe("POST /api/deposits/create-session — blokada rezerwacji online", () =
 
 describe("POST /api/deposits/create-session — salon tylko do odczytu (D2)", () => {
   const FUTURE = new Date("2099-01-01T00:00:00Z");
-  const full = (state: SalonAccess["state"]): SalonAccess => ({ state, mode: "full", planSlug: "basic", until: FUTURE });
-  const readOnly = (state: SalonAccess["state"]): SalonAccess => ({ state, mode: "read_only", planSlug: null, until: null });
+  const full = (state: SalonAccess["state"]): SalonAccess => ({ state, mode: "full", planSlug: "basic", until: FUTURE, pilot: false });
+  const readOnly = (state: SalonAccess["state"]): SalonAccess => ({ state, mode: "read_only", planSlug: null, until: null, pilot: false });
 
   beforeEach(() => {
     vi.clearAllMocks();

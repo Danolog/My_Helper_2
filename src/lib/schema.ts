@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, timestamp, boolean, index, uniqueIndex, unique, uuid, jsonb, integer, numeric, check, customType, foreignKey } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, date, boolean, index, uniqueIndex, unique, uuid, jsonb, integer, numeric, check, customType, foreignKey } from "drizzle-orm/pg-core";
 // Ścieżka względna: drizzle-kit ładuje schemat bez aliasu "@/".
 import { BOOKING_SOURCE_VALUES } from "./booking-source";
 import {
@@ -2207,6 +2207,15 @@ export const salonSubscriptions = pgTable(
     scheduledPlanId: uuid("scheduled_plan_id"), // Plan to switch to at period end (for downgrades)
     scheduledChangeAt: timestamp("scheduled_change_at"), // When the scheduled plan change takes effect
     createdAt: timestamp("created_at").defaultNow().notNull(),
+    // Pilotaż salonu (POST /api/admin/salon-pilot): koniec pilotażu; null = bez
+    // pilotażu. Działa tylko na wierszu trialing (resolveSalonAccess).
+    pilotEndsAt: timestamp("pilot_ends_at"),
+    // Ślad ostatniego włączenia: kiedy, kto (id konta administratora, bez
+    // e-maila) i dzień, w którym salon zaakceptował warunki pilotażu e-mailem
+    // (admin włącza pilotaż dopiero po akceptacji). Wyłączenie ich nie czyści.
+    pilotSetAt: timestamp("pilot_set_at"),
+    pilotSetBy: text("pilot_set_by").references(() => user.id, { onDelete: "set null" }),
+    pilotAcceptedOn: date("pilot_accepted_on", { mode: "string" }),
   },
   (table) => [
     index("salon_subscriptions_salon_id_idx").on(table.salonId),
@@ -2217,6 +2226,12 @@ export const salonSubscriptions = pgTable(
     uniqueIndex("salon_subscriptions_salon_current_uq")
       .on(table.salonId)
       .where(sql`${table.status} in ('trialing', 'active')`),
+    // Pilotaż tylko z datą włączenia i akceptacji salonu. Bez pilot_set_by:
+    // FK z ON DELETE SET NULL (usunięcie konta administratora) nie może łamać CHECK-u.
+    check(
+      "salon_subscriptions_pilot_audit",
+      sql`${table.pilotEndsAt} IS NULL OR (${table.pilotSetAt} IS NOT NULL AND ${table.pilotAcceptedOn} IS NOT NULL)`
+    ),
   ]
 );
 

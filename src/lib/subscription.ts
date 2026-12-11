@@ -2,6 +2,7 @@ import { planAITier, type AITier } from "@/lib/ai/plan-ai-limits";
 import { isAIInPlanOpen } from "@/lib/features";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
+import { aiPlanSlugFor } from "@/lib/plan-access";
 import { forSalon } from "@/lib/server/repository";
 import { selectSalonAccessRows, type SalonAccessRow } from "@/lib/server/salon-access-tx";
 import {
@@ -95,15 +96,18 @@ const NO_AI: SalonAIAccess = { tier: "none", planSlug: null, switchedOff: false 
  * - flaga `AI_IN_PLAN` zamknięta (`isAIInPlanOpen()` false) → `none` dla
  *   KAŻDEGO planu, także Pro: flaga jest wyłącznikiem AI całej aplikacji;
  * - inaczej poziom planu z `PLAN_AI_LIMITS` (Basic `cheap`, Pro `full`);
- *   plan spoza rejestru → `none` (deny by default).
+ *   plan spoza rejestru → `none` (deny by default). Plan limitów wybiera
+ *   `aiPlanSlugFor`: salon pilotażowy dostaje AI planu Pro (poziom `full`,
+ *   limity Pro w `checkAIBudget`), reszta plan swojego wiersza.
  * Flaga czytana przy każdym wywołaniu.
  */
 export function aiAccessFor(access: SalonAccess): SalonAIAccess {
   if (access.mode !== "full") return NO_AI;
   if (!isAIInPlanOpen()) return { ...NO_AI, switchedOff: true };
-  const tier = planAITier(access.planSlug);
+  const planSlug = aiPlanSlugFor(access);
+  const tier = planAITier(planSlug);
   if (tier === "none") return NO_AI;
-  return { tier, planSlug: access.planSlug, switchedOff: false };
+  return { tier, planSlug, switchedOff: false };
 }
 
 /** Poziom AI ze stanu dostępu salonu (`aiAccessFor`). */

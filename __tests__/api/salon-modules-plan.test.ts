@@ -100,9 +100,9 @@ const URL_BASE = `http://localhost:3000/api/salons/${TEST_IDS.SALON_UUID}/module
 
 
 const UNTIL = new Date("2099-01-01T00:00:00.000Z");
-const BASIC: SalonAccess = { state: "active", mode: "full", planSlug: "basic", until: UNTIL };
-const PRO: SalonAccess = { state: "active", mode: "full", planSlug: "pro", until: UNTIL };
-const TRIAL: SalonAccess = { state: "trialing", mode: "full", planSlug: "basic", until: UNTIL };
+const BASIC: SalonAccess = { state: "active", mode: "full", planSlug: "basic", until: UNTIL, pilot: false };
+const PRO: SalonAccess = { state: "active", mode: "full", planSlug: "pro", until: UNTIL, pilot: false };
+const TRIAL: SalonAccess = { state: "trialing", mode: "full", planSlug: "basic", until: UNTIL, pilot: false };
 
 import { PUT as putModules } from "@/app/api/salons/[id]/modules/route";
 

@@ -1,17 +1,15 @@
 import { NextResponse } from "next/server";
-import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { adminTrialExtensionSchema, trialEndsAtForDay } from "@/lib/admin-trial-extension";
 import { parseBody } from "@/lib/api-validation";
 import { requirePlatformAdmin, isAuthError } from "@/lib/auth-middleware";
 import { DEMO_SALON_CODE, isDemoSalon } from "@/lib/demo-salon";
 import { logger } from "@/lib/logger";
 import { toErrorIdentity } from "@/lib/safe-error";
-import { salonSubscriptions, salons, subscriptionPlans } from "@/lib/schema";
-import type { AdminSalonPlanEntry } from "@/lib/server/system";
+import { salonSubscriptions } from "@/lib/schema";
+import { lockTrialRowInTx, trialEndsBefore, trialEntryInTx, trialRowWriteCondition } from "@/lib/server/admin-trial";
 // Odczyt bieżącego wiersza i zapis pod blokadą salonu (jak przełącznik planu):
 // bez przeplotu z potwierdzeniem zakupu i webhookiem, które biorą tę samą blokadę.
 import { isSubscriptionLockFailure, withSalonSubscriptionLock } from "@/lib/subscription-locks";
-import { CURRENT_LOCAL_STATUSES, hasRealStripeSubscription } from "@/lib/subscription-predicates";
 
 /**
  * Przedłużenie okresu próbnego salonu przez administratora platformy
@@ -43,9 +41,8 @@ import { CURRENT_LOCAL_STATUSES, hasRealStripeSubscription } from "@/lib/subscri
  * zapisu nadaje logger.
  */
 
+// NOT_IN_TRIAL i STRIPE_MANAGED: wspólne odmowy z `lockTrialRowInTx` (src/lib/server/admin-trial.ts).
 const CONFLICT = {
-  notInTrial: { code: "NOT_IN_TRIAL", error: "Salon nie jest w okresie próbnym (ma wykupiony plan)" },
-  stripe: { code: "STRIPE_MANAGED", error: "Okres próbny prowadzi Stripe, przedłużenie w panelu jest wyłączone" },
   notExtended: {
     code: "TRIAL_NOT_EXTENDED",
     error: "Nowa data musi być późniejsza niż obecny koniec okresu próbnego",
@@ -55,10 +52,6 @@ const CONFLICT = {
 
 function fail(status: number, body: { error: string; code?: string }) {
   return { response: NextResponse.json({ success: false, ...body }, { status }) } as const;
-}
-
-function toAdminPlanSlug(slug: string | null | undefined): AdminSalonPlanEntry["plan"] {
-  return slug === "basic" || slug === "pro" ? slug : null;
 }
 
 /**
@@ -92,35 +85,9 @@ export async function POST(request: Request) {
       // Prawo do salonu spoza sesji daje wyłącznie requirePlatformAdmin() na
       // początku POST; forSalon (w helperze) ustawia kontekst RLS tego salonu.
       result = await withSalonSubscriptionLock(salonId, async (tx) => {
-        const [salon] = await tx
-          .select({ id: salons.id, name: salons.name, slug: salons.slug })
-          .from(salons)
-          .where(eq(salons.id, salonId))
-          .limit(1);
-        if (!salon) return fail(404, { error: "Salon nie istnieje" });
-
-        const [current] = await tx
-          .select({
-            id: salonSubscriptions.id,
-            planId: salonSubscriptions.planId,
-            status: salonSubscriptions.status,
-            trialEndsAt: salonSubscriptions.trialEndsAt,
-            stripeSubscriptionId: salonSubscriptions.stripeSubscriptionId,
-            scheduledPlanId: salonSubscriptions.scheduledPlanId,
-            scheduledChangeAt: salonSubscriptions.scheduledChangeAt,
-          })
-          .from(salonSubscriptions)
-          .where(
-            and(
-              eq(salonSubscriptions.salonId, salonId),
-              inArray(salonSubscriptions.status, [...CURRENT_LOCAL_STATUSES])
-            )
-          )
-          .limit(1)
-          .for("update");
-        if (!current) return fail(404, { error: "Salon nie ma bieżącej subskrypcji" });
-        if (current.status !== "trialing") return fail(409, CONFLICT.notInTrial);
-        if (hasRealStripeSubscription(current.stripeSubscriptionId)) return fail(409, CONFLICT.stripe);
+        const lock = await lockTrialRowInTx(tx, salonId);
+        if (!lock.ok) return fail(lock.refusal.status, lock.refusal.body);
+        const { salon, current } = lock;
         if (current.trialEndsAt && current.trialEndsAt.getTime() >= newTrialEndsAt.getTime()) {
           return fail(409, CONFLICT.notExtended);
         }
@@ -130,37 +97,14 @@ export async function POST(request: Request) {
         const [updated] = await tx
           .update(salonSubscriptions)
           .set({ trialEndsAt: newTrialEndsAt })
-          .where(
-            and(
-              eq(salonSubscriptions.id, current.id),
-              eq(salonSubscriptions.salonId, salonId),
-              eq(salonSubscriptions.status, "trialing"),
-              or(
-                isNull(salonSubscriptions.stripeSubscriptionId),
-                sql`starts_with(${salonSubscriptions.stripeSubscriptionId}, 'sim_')`
-              ),
-              or(isNull(salonSubscriptions.trialEndsAt), lt(salonSubscriptions.trialEndsAt, newTrialEndsAt))
-            )
-          )
+          .where(trialRowWriteCondition(salonId, current, trialEndsBefore(newTrialEndsAt)))
           .returning({ id: salonSubscriptions.id });
         if (!updated) return fail(409, CONFLICT.notExtended);
 
-        const [plan] = await tx
-          .select({ slug: subscriptionPlans.slug })
-          .from(subscriptionPlans)
-          .where(eq(subscriptionPlans.id, current.planId))
-          .limit(1);
-
-        const entry: AdminSalonPlanEntry = {
-          id: salon.id,
-          name: salon.name,
-          slug: salon.slug,
-          plan: toAdminPlanSlug(plan?.slug),
-          status: current.status,
+        const entry = await trialEntryInTx(tx, salon, current, {
           trialEndsAt: newTrialEndsAt,
-          hasStripe: false,
-          hasScheduledChange: current.scheduledPlanId !== null || current.scheduledChangeAt !== null,
-        };
+          pilotEndsAt: current.pilotEndsAt,
+        });
         return { entry, previousTrialEndsAt: current.trialEndsAt } as const;
       });
     } catch (error) {

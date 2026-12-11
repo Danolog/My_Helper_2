@@ -323,6 +323,13 @@
       "when": 1796740000000,
       "tag": "0045_restore_visit_photo_guards",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797019254213,
+      "tag": "0046_salon_subscription_pilot",
+      "breakpoints": true
     }
   ]
 }

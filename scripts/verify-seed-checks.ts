@@ -150,6 +150,9 @@ export function checkSeedRows(rows: SeedRows, now: Date = new Date()): { ok: boo
         currentPeriodStart: s.current_period_start,
         currentPeriodEnd: s.current_period_end,
         createdAt: s.created_at,
+        // Seed nie ustawia pilotażu, a kontrola sprawdza tylko tryb, stan i plan;
+        // bez odczytu kolumny skrypt działa też na bazie sprzed migracji 0046.
+        pilotEndsAt: null,
       })),
       now,
     );

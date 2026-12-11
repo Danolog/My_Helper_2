@@ -138,6 +138,7 @@ export async function POST(request: Request) {
             stripeSubscriptionId: salonSubscriptions.stripeSubscriptionId,
             scheduledPlanId: salonSubscriptions.scheduledPlanId,
             scheduledChangeAt: salonSubscriptions.scheduledChangeAt,
+            pilotEndsAt: salonSubscriptions.pilotEndsAt,
           })
           .from(salonSubscriptions)
           .where(
@@ -206,6 +207,7 @@ export async function POST(request: Request) {
           trialEndsAt: current.trialEndsAt,
           hasStripe: false,
           hasScheduledChange: false,
+          pilotEndsAt: current.pilotEndsAt,
         };
         return { entry, fromSlug, clearedScheduledChange: hadScheduledChange } as const;
       });

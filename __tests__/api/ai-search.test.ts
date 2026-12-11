@@ -681,9 +681,9 @@ describe("POST /api/ai/search", () => {
 
   describe("magazyn w planie (produkty tylko w planie Pro)", () => {
     const ACCESS = {
-      basic: { state: "active", mode: "full", planSlug: "basic", until: null },
-      pro: { state: "active", mode: "full", planSlug: "pro", until: null },
-      trial: { state: "trialing", mode: "full", planSlug: "basic", until: new Date("2027-01-01T00:00:00.000Z") },
+      basic: { state: "active", mode: "full", planSlug: "basic", until: null, pilot: false },
+      pro: { state: "active", mode: "full", planSlug: "pro", until: null, pilot: false },
+      trial: { state: "trialing", mode: "full", planSlug: "basic", until: new Date("2027-01-01T00:00:00.000Z"), pilot: false },
     } satisfies Record<string, SalonAccess>;
 
     const LOW_STOCK_INTENT = {

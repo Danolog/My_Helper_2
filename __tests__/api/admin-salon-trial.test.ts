@@ -50,6 +50,7 @@ function currentRow(overrides: Record<string, unknown> = {}) {
     stripeSubscriptionId: null,
     scheduledPlanId: null,
     scheduledChangeAt: null,
+    pilotEndsAt: null,
     ...overrides,
   };
 }
@@ -143,6 +144,7 @@ describe("POST /api/admin/salon-trial — 200", () => {
         trialEndsAt: NEW_END.toISOString(),
         hasStripe: false,
         hasScheduledChange: false,
+        pilotEndsAt: null,
       },
     });
     expect(f.log).toEqual([
@@ -287,14 +289,22 @@ describe("niezmienniki: tylko trialing, nie skraca, bez Stripe", () => {
       currentPeriodStart: null,
       currentPeriodEnd: TRIAL_ENDS,
       createdAt: new Date("2026-12-06T10:00:00.000Z"),
+      pilotEndsAt: null,
     };
     expect(resolveSalonAccess([row], new Date(NEW_END.getTime() - 1))).toEqual({
       state: "trialing",
       mode: "full",
       planSlug: "basic",
       until: NEW_END,
+      pilot: false,
     });
-    expect(resolveSalonAccess([row], NEW_END)).toEqual({ state: "expired", mode: "read_only", planSlug: null, until: null });
+    expect(resolveSalonAccess([row], NEW_END)).toEqual({
+      state: "expired",
+      mode: "read_only",
+      planSlug: null,
+      until: null,
+      pilot: false,
+    });
   });
 });
 
