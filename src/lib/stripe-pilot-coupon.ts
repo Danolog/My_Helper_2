@@ -9,8 +9,8 @@
  * Kodów promocyjnych do kuponu nie zakładamy: kupon podpina wyłącznie trasa
  * zakupu (`discounts` sesji Checkout), salon nie wpisze go sam.
  */
-import type Stripe from "stripe";
 import { PILOT_DISCOUNT_PAYMENTS, PILOT_DISCOUNT_PERCENT } from "@/lib/plan-price";
+import type Stripe from "stripe";
 
 export const PILOT_COUPON_ID = "pilot-50-6m";
 
