@@ -8,7 +8,7 @@
  * - bez rabatu z serwera (`pilotDiscount` null) — zwykłe teksty (§3.5).
  * Oferta rabatu pochodzi wyłącznie z odpowiedzi serwera (`parsePilotDiscount`).
  */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   PilotDiscountProvider,
@@ -23,7 +23,7 @@ import {
   PILOT_FORFEIT_ON_PURCHASE_TEXT,
   TRIAL_FORFEIT_ON_PURCHASE_TEXT,
 } from "@/lib/legal/checkout-consent";
-import { pilotPriceHeadline, pilotTrialNoticeText, planPriceHeadline } from "@/lib/plan-price";
+import { pilotDiscountDeadlineText, pilotPriceHeadline, pilotTrialNoticeText, planPriceHeadline } from "@/lib/plan-price";
 
 const flags = vi.hoisted(() => ({ purchaseOpen: true }));
 
@@ -73,14 +73,14 @@ function trialSubscription(trialEndsAt: Date): SubscriptionData {
   };
 }
 
-function renderNotice(subscription: SubscriptionData, offer: PilotDiscountOffer | null) {
+function renderNotice(subscription: SubscriptionData, offer: PilotDiscountOffer | null, aiTier: "full" | "cheap" | "none" = "full") {
   render(
     <PilotDiscountProvider value={offer}>
       <TrialNotice
         subscription={subscription}
         plan={ALL_PLANS.basic!}
         allPlans={ALL_PLANS}
-        aiTier="full"
+        aiTier={aiTier}
         changePlanLoading={false}
         onChangePlan={vi.fn().mockResolvedValue(null)}
       />
@@ -125,8 +125,24 @@ describe("TrialNotice z rabatem pilotażowym — pilotaż trwa", () => {
   it("karta: zdanie o pilotażu z datą końca (zegar salonu) zamiast zdania o okresie próbnym (§3.1)", () => {
     renderNotice(trialSubscription(pilotEnd), offer);
     const endText = pilotEnd.toLocaleDateString("pl-PL", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Warsaw" });
-    expect(screen.getByText(pilotTrialNoticeText(endText))).toBeInTheDocument();
+    expect(screen.getByText(pilotTrialNoticeText(endText, true))).toBeInTheDocument();
     expect(screen.queryByText(/w okresie próbnym. Okres próbny kończy się/)).toBeNull();
+  });
+
+  it("bez pełnego AI (aiTier cheap/none): zdanie o pilotażu bez „z pełnym AI”", () => {
+    for (const tier of ["cheap", "none"] as const) {
+      renderNotice(trialSubscription(pilotEnd), offer, tier);
+      const endText = pilotEnd.toLocaleDateString("pl-PL", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Warsaw" });
+      expect(screen.getByText(pilotTrialNoticeText(endText, false))).toBeInTheDocument();
+      expect(screen.queryByText(/z pełnym AI/)).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("termin rabatu w oknie zakupu: data końca okna na zegarze salonu", () => {
+    renderNotice(trialSubscription(pilotEnd), offer);
+    const untilText = new Date(offer.until).toLocaleDateString("pl-PL", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Warsaw" });
+    expect(screen.getByTestId("panel-purchase-pilot-deadline").textContent).toBe(pilotDiscountDeadlineText(untilText));
   });
 
   it("okno zakupu: kwota po rabacie z ceną od 7. opłaty (§3.2), dopisek w zgodzie (§3.3), dni pilotażu (§3.4)", () => {
@@ -157,6 +173,8 @@ describe("TrialNotice z rabatem pilotażowym — pilotaż zakończony, okno raba
     expect(screen.getByTestId("checkout-pilot-discount-consent")).toBeInTheDocument();
     expect(screen.queryByTestId("checkout-trial-forfeit")).toBeNull();
     expect(screen.queryByText(/^Pilotaż: do/)).toBeNull();
+    const untilText = new Date(pilotEnd.getTime() + 30 * DAY_MS).toLocaleDateString("pl-PL", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Warsaw" });
+    expect(screen.getByTestId("panel-purchase-pilot-deadline").textContent).toBe(pilotDiscountDeadlineText(untilText));
   });
 
   it("pilotaż wyłączony przy trwającym okresie próbnym: zwykłe zdanie o dniach okresu próbnego, kwota po rabacie", () => {
@@ -179,5 +197,7 @@ describe("TrialNotice bez rabatu z serwera (§3.5)", () => {
     expect(screen.queryByTestId("checkout-pilot-discount-consent")).toBeNull();
     expect(screen.getByTestId("checkout-trial-forfeit").textContent).toBe(TRIAL_FORFEIT_ON_PURCHASE_TEXT);
     expect(screen.queryByText(/^Pilotaż: do/)).toBeNull();
+    expect(screen.queryByTestId("panel-purchase-pilot-deadline")).toBeNull();
+    expect(screen.queryByText(/przysługuje przy zakupie/)).toBeNull();
   });
 });

@@ -65,12 +65,13 @@ export function TrialNotice({
   const readOnlyAfterTrial =
     "Po zakończeniu okresu próbnego panel przejdzie w tryb tylko do odczytu.";
   // Trwający pilotaż z rabatem (z serwera): zdanie o pilotażu i cenach po nim
-  // zamiast zdania o okresie próbnym. Ceny netto z gwiazdką — przypis stoi
+  // zamiast zdania o okresie próbnym; „z pełnym AI” tylko przy pełnym AI z serwera. Ceny netto z gwiazdką — przypis stoi
   // na dole karty planu. Dzień końca na zegarze salonu (koniec dnia w Warszawie).
   const pilotText =
     pilotDiscount !== null && pilotOfferRunning(pilotDiscount, now)
       ? pilotTrialNoticeText(
           formatSalonDate(new Date(pilotDiscount.pilotEndsAt), { day: "numeric", month: "long", year: "numeric" }),
+          aiTier === "full",
         )
       : null;
 

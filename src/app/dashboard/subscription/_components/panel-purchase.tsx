@@ -19,6 +19,8 @@ import {
 } from "@/lib/legal/checkout-consent";
 import { EMPLOYEE_LIMIT_EXCEEDED_FOR_PLAN_CODE, employeeLimitExceededForPlanMessage } from "@/lib/plan-access";
 import { PLANS_ON_SALE, planOnSaleOr, type PlanOnSale } from "@/lib/plan-catalog";
+import { pilotDiscountDeadlineText } from "@/lib/plan-price";
+import { formatSalonDate } from "@/lib/salon-clock";
 import { hasRealStripeSubscription } from "@/lib/subscription-predicates";
 import { SUPPORT_CONTACT } from "@/lib/support-contact";
 import { cn } from "@/lib/utils";
@@ -236,6 +238,14 @@ export function PanelPurchase({
       ) : (
         <span className={cn("text-sm", textClassName)} data-testid="panel-purchase-price-missing">
           {PRICE_MISSING_CONTACT_TEXT}
+        </span>
+      )}
+      {/* Termin rabatu (koniec okna z serwera, zegar salonu): w trakcie pilotażu i po nim salon wie, do kiedy kupi z rabatem. */}
+      {pilotDiscount !== null && (
+        <span className={cn("text-sm", textClassName)} data-testid="panel-purchase-pilot-deadline">
+          {pilotDiscountDeadlineText(
+            formatSalonDate(new Date(pilotDiscount.until), { day: "numeric", month: "long", year: "numeric" }),
+          )}
         </span>
       )}
       <CheckoutTermsConsentField

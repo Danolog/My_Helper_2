@@ -15,6 +15,7 @@ import {
   pilotDiscountGrossGrosze,
   pilotDiscountNetGrosze,
   pilotOfferPricesText,
+  pilotDiscountDeadlineText,
   pilotPriceHeadline,
   pilotTrialNoticeText,
 } from "@/lib/plan-price";
@@ -207,8 +208,31 @@ describe("kwoty po rabacie pilotażowym (jeden helper; teksty Ryana §3)", () =>
     expect(pilotOfferPricesText()).toBe(
       "Pierwsze 6 miesięcznych opłat jest o 50% niższe: Basic 24,50 zł*, Pro 39,50 zł* miesięcznie, potem 49 zł* albo 79 zł*.",
     );
-    expect(pilotTrialNoticeText("10 lutego 2027")).toBe(
+    expect(pilotTrialNoticeText("10 lutego 2027", true)).toBe(
       "Pilotaż: do 10 lutego 2027 masz bezpłatnie plan Pro z pełnym AI. Potem wybierasz plan Basic albo Pro. Pierwsze 6 miesięcznych opłat jest o 50% niższe: Basic 24,50 zł*, Pro 39,50 zł* miesięcznie, potem 49 zł* albo 79 zł*. Jeśli do 10 lutego 2027 nie kupisz planu, panel przejdzie w tryb tylko do odczytu, a dane zostaną.",
     );
+  });
+});
+
+describe("teksty pilotażu zależne od stanu", () => {
+  it("bez pełnego AI zdanie karty nie obiecuje AI", () => {
+    expect(pilotTrialNoticeText("10 lutego 2027", false)).toBe(
+      "Pilotaż: do 10 lutego 2027 masz bezpłatnie plan Pro. Potem wybierasz plan Basic albo Pro. Pierwsze 6 miesięcznych opłat jest o 50% niższe: Basic 24,50 zł*, Pro 39,50 zł* miesięcznie, potem 49 zł* albo 79 zł*. Jeśli do 10 lutego 2027 nie kupisz planu, panel przejdzie w tryb tylko do odczytu, a dane zostaną.",
+    );
+  });
+
+  it("termin rabatu w oknie zakupu", () => {
+    expect(pilotDiscountDeadlineText("12 marca 2027")).toBe("Rabat 50% przysługuje przy zakupie planu do 12 marca 2027.");
+  });
+});
+
+describe("pilotDiscountFor — okno przez zmianę czasu", () => {
+  it("koniec pilotażu 01.03.2027 → okno do końca 31.03.2027 w Warszawie (po zmianie na czas letni 28.03)", () => {
+    const end = salonDayEnd("2027-03-01");
+    const result = pilotDiscountFor([pilotRow({ pilotEndsAt: end })], end);
+    // 31.03 w Warszawie to CEST (UTC+2): ostatnia milisekunda = 21:59:59.999 UTC.
+    expect(result.until).toEqual(new Date("2027-03-31T21:59:59.999Z"));
+    expect(pilotDiscountFor([pilotRow({ pilotEndsAt: end })], new Date("2027-03-31T21:59:59.999Z")).eligible).toBe(true);
+    expect(pilotDiscountFor([pilotRow({ pilotEndsAt: end })], new Date("2027-03-31T22:00:00.000Z")).eligible).toBe(false);
   });
 });

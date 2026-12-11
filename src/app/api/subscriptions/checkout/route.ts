@@ -524,6 +524,9 @@ export async function POST(request: Request) {
     const now = new Date();
     // Rabat pilotażowy z tych samych wierszy i tej samej chwili co odmowa zakupu
     // (ta sama reguła co pole `pilotDiscount` w /api/subscriptions/current).
+    // Liczy się chwila otwarcia sesji: sesja otwarta ostatniego dnia okna
+    // i opłacona po nim (najwyżej 35 min) zachowuje rabat — cenę, którą salon
+    // zaakceptował przy zgodzie.
     const pilotDiscount = pilotDiscountFor(
       salonRows.map(({ subscription }) => subscription),
       now,

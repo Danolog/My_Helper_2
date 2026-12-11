@@ -272,11 +272,23 @@ export function pilotOfferPricesText(): string {
 /**
  * Zdanie karty planu w czasie pilotażu (teksty prawne pilotażu, §3.1) zamiast
  * zdania o okresie próbnym; `endDateText` to dzień końca pilotażu w tekście.
+ * `fullAi` — salon ma teraz pełne AI (poziom AI z serwera `full`); bez niego
+ * zdanie nie obiecuje AI (np. przy wyłączonym AI_IN_PLAN).
  */
-export function pilotTrialNoticeText(endDateText: string): string {
+export function pilotTrialNoticeText(endDateText: string, fullAi: boolean): string {
   return (
-    `Pilotaż: do ${endDateText} masz bezpłatnie plan Pro z pełnym AI. Potem wybierasz plan Basic albo Pro. ` +
+    `Pilotaż: do ${endDateText} masz bezpłatnie plan Pro${fullAi ? " z pełnym AI" : ""}. Potem wybierasz plan Basic albo Pro. ` +
     `${pilotOfferPricesText()} ` +
     `Jeśli do ${endDateText} nie kupisz planu, panel przejdzie w tryb tylko do odczytu, a dane zostaną.`
   );
+}
+
+/**
+ * Zdanie o terminie rabatu pilotażowego w oknie zakupu, np. „Rabat 50%
+ * przysługuje przy zakupie planu do 12 marca 2027.” — `untilDateText` to
+ * ostatni dzień okna rabatu (`pilotDiscount.until`) na zegarze salonu.
+ * Warunki pilotażu (porozumienie z salonem) podają to samo okno.
+ */
+export function pilotDiscountDeadlineText(untilDateText: string): string {
+  return `Rabat ${PILOT_DISCOUNT_PERCENT}% przysługuje przy zakupie planu do ${untilDateText}.`;
 }

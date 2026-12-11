@@ -3139,6 +3139,27 @@ describe("POST /api/subscriptions/checkout", () => {
       expect(mockCouponsRetrieve).not.toHaveBeenCalled();
     });
 
+    it("salon bez pilotażu wysyła coupon/discounts w body: sesja bez rabatu (rabat tylko z serwera)", async () => {
+      vi.setSystemTime(new Date("2027-01-20T10:00:00.000Z"));
+      trialPurchase(PLAN_BASIC);
+
+      const res = await POST(
+        rawCheckoutRequest({
+          planSlug: "basic",
+          acceptedTermsVersion: TERMS_VERSION,
+          coupon: "pilot-50-6m",
+          discounts: [{ coupon: "pilot-50-6m" }],
+          allow_promotion_codes: true,
+        }),
+      );
+
+      expect(res.status).toBe(200);
+      const params = createParams();
+      expect(params).not.toHaveProperty("discounts");
+      expect(params).not.toHaveProperty("allow_promotion_codes");
+      expect(mockCouponsRetrieve).not.toHaveBeenCalled();
+    });
+
     it("30. dzień po końcu pilotażu (okres próbny wygasł, tylko odczyt): rabat", async () => {
       // 12.03.2027, 21:00 w Warszawie — ostatni dzień okna.
       vi.setSystemTime(new Date("2027-03-12T20:00:00.000Z"));

@@ -1013,6 +1013,20 @@ describe("GET /api/subscriptions/current — pilotDiscount (ta sama reguła co t
     });
   });
 
+  it("pilotaż wyłączony wcześniej: okno 30 dni od chwili wyłączenia (pilot_ends_at = wyłączenie)", async () => {
+    // Wyłączenie 01.11 o 13:00 w Warszawie; NOW = 19.11 → rabat, okno do końca 01.12.
+    const disabledAt = new Date("2026-11-01T12:00:00.000Z");
+    queue.push([row({ status: "trialing", trialEndsAt: PILOT_END, planId: "plan-basic", ...PILOT, pilotEndsAt: disabledAt }, "basic")]);
+    expect((await body()).pilotDiscount).toEqual({
+      eligible: true,
+      pilotEndsAt: "2026-11-01T12:00:00.000Z",
+      until: "2026-12-01T22:59:59.999Z",
+    });
+    vi.setSystemTime(new Date("2026-12-02T10:00:00.000Z"));
+    queue.push([row({ status: "trialing", trialEndsAt: PILOT_END, planId: "plan-basic", ...PILOT, pilotEndsAt: disabledAt }, "basic")]);
+    expect((await body()).pilotDiscount.eligible).toBe(false);
+  });
+
   it("po zakupie (wiersz z prawdziwą subskrypcją Stripe, oznaczenie zostaje) → bez rabatu", async () => {
     queue.push([
       row({ status: "active", stripeSubscriptionId: "sub_test_1", currentPeriodEnd: PILOT_END, planId: "plan-basic", ...PILOT }, "basic"),
